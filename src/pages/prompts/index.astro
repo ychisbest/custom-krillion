@@ -1,0 +1,177 @@
+---
+import OceanVisuals from '../../components/OceanVisuals.astro';
+import PromptExplorer from '../../components/PromptExplorer.tsx';
+import AdNative from '../../components/ads/AdNative.astro';
+import { EXTRA_PROMPT_IDEAS, WORD_PACKS } from '../../data/packs.ts';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+
+const title = 'Krillion Custom Prompts & Generator – 15 Graded Packs + Ideas';
+const description =
+  'Browse 15 ready-to-play Custom Krillion word packs graded across all 6 ocean rarity tiers, spin our random Krillion prompt generator, or copy high-debate prompt examples for friends, clubs, and classrooms.';
+
+const faqs = [
+  {
+    q: 'How do I import one of these prompt packs into the Custom Krillion Maker?',
+    a: 'Click "Remix in Maker" on any pack card above to open the Custom Krillion Maker pre-loaded with that topic and all 6 rarity tiers. You can also download the standalone .JSON file or click "Copy Prompt" to paste the prompt text directly.',
+  },
+  {
+    q: 'What makes a Custom Krillion prompt fun instead of frustrating?',
+    a: 'The best prompts have dozens of real answers split cleanly across obvious household picks (Plankton +10), slightly weird crowd favorites (Too Clever +15), and genuine niche knowledge (Deep Cut +90 and One in a Krillion +120). Avoid yes/no questions or prompts with only 5 possible answers.',
+  },
+  {
+    q: 'What is the "Too Clever" (+15 pt) trap in Krillion prompts?',
+    a: 'Players love trying to outsmart the group by typing the single most cliché "quirky" answer—like Vatican City for countries, Pineapple for pizza toppings, or Oganesson for chemical elements. Placing those predictable "clever" picks in Too Clever (+15) keeps the game hilarious and authentic.',
+  },
+  {
+    q: 'Can I mix multiple word packs into one 7-round Custom Krillion game?',
+    a: 'Yes! Inside the Custom Krillion Maker on our homepage or Friends 1v1 hub, every round card has its own Word Pack dropdown. Mix World Countries for Round 1, Minecraft Mobs for Round 2, and your own personal inside-joke prompt for Round 3.',
+  },
+  {
+    q: 'How is the .JSON pack format structured?',
+    a: 'Every exported pack uses standard CustomKrillion JSON with a title, timerSeconds, defaultMatchMode, and prompts array—making it directly compatible with GitHub deep-dive imports as well as our Bulk Paste format ("Word, tier" or "Word | tier | Answer Note | alias1;alias2").',
+  },
+  {
+    q: 'Can players still score if they misspell long answers like "Praseodymium" or "Cappuccino"?',
+    a: 'Yes. Every pack uses Smart Autocorrect by default, catching common transpositions, dropped letters, and phonetic misspellings on words of 4 or more characters without rewarding unrelated short words.',
+  },
+];
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    name: 'Custom Krillion Prompt Packs & Generator',
+    url: 'https://customkrillion.com/prompts/',
+    description,
+    numberOfItems: WORD_PACKS.length,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Custom Krillion Maker', item: 'https://customkrillion.com/' },
+      { '@type': 'ListItem', position: 2, name: 'Prompt Packs & Generator', item: 'https://customkrillion.com/prompts/' },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map((f) => ({
+      '@type': 'Question',
+      name: f.q,
+      acceptedAnswer: { '@type': 'Answer', text: f.a },
+    })),
+  },
+];
+---
+
+<BaseLayout title={title} description={description} canonicalPath="/prompts/" jsonLd={jsonLd}>
+  <header class="ck-subpage-header">
+    <a href="/" class="ck-subpage-brand">CUSTOM KRILLION</a>
+    <nav class="ck-breadcrumbs" aria-label="Breadcrumb">
+      <a href="/">Maker Home</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Prompt Packs &amp; Generator</span>
+    </nav>
+    <p class="ck-subpage-eyebrow">THEMED PACKS · BEYOND THE DAILY DIVE</p>
+    <h1>Themed Word Packs &amp; Prompt Generator</h1>
+    <p class="hero-lead">
+      Skip staring at an empty answer spreadsheet. Filter 15 complete 6-tier word packs across Trivia, Gaming, Pop
+      Culture, Campus Clubs, and Gift ideas, spin the prompt generator, or remix any pack straight into the{' '}
+      <a href="/">Custom Krillion Maker</a>.
+    </p>
+  </header>
+
+  <PromptExplorer client:load />
+
+  <div class="seo-prose">
+    <section class="seo-section">
+      <h2>High-Debate Custom Krillion Prompt Examples (Surface vs. Trench Picks)</h2>
+      <p>
+        Great Custom Krillion questions spark instant debate in group chats and Discord calls because two people rarely
+        pick the same rare answer. Study the contrast between surface Plankton picks and 120-point Challenger Deep pulls
+        in the table below, then click any category template to customize your own round.
+      </p>
+
+      <div tabindex="0" role="region" aria-labelledby="tbl-prompts-cap" class="table-wrapper">
+        <table
+          style="--label-2: 'Prompt Idea'; --label-3: 'Plankton (+10)'; --label-4: 'One in a Krillion (+120)';"
+        >
+          <caption id="tbl-prompts-cap">Curated Custom Krillion Prompt Examples by Category</caption>
+          <thead>
+            <tr>
+              <th>Category</th>
+              <th>Prompt Question</th>
+              <th>Surface Pick (+10)</th>
+              <th>Deep Trench Pull (+120)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              EXTRA_PROMPT_IDEAS.map((idea) => (
+                <tr>
+                  <th>{idea.category}</th>
+                  <td>{idea.prompt}</td>
+                  <td>{idea.planktonExample}</td>
+                  <td>{idea.krillionExample}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <OceanVisuals variant="depth-scale" />
+    </section>
+
+    <AdNative />
+
+    <section class="seo-section">
+      <h2>4 Rules for Writing Unforgettable Custom Krillion Prompts</h2>
+      <div class="ck-steps-grid">
+        <article class="ck-step-card">
+          <h3>1. Aim for 25–80 Plausible Answers</h3>
+          <p>
+            Open categories like <em>"Name an animal that lives in the ocean"</em> or{' '}
+            <em>"Name a U.S. state"</em> give players room to explore creatively without feeling impossible under a
+            25-second timer.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <h3>2. Punish Overused "Weird" Picks in +15</h3>
+          <p>
+            In almost every group, half the room rushes to type <em>Vatican City</em>, <em>Anchovies</em>, or{' '}
+            <em>Oganesson</em> thinking nobody else will. Dropping those into <strong>Too Clever (+15)</strong> makes
+            everyone laugh during recap.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <h3>3. Reward Personal Stories With Answer Notes</h3>
+          <p>
+            On friend or <a href="/templates/birthday-gift/">couple gift dives</a>, add a 1-line Answer Note to rare
+            choices so hitting a 90-point or 120-point pick reveals a photo-booth memory, inside joke, or trivia twist.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <h3>4. Use Pipe Bulk Format for Fast Imports</h3>
+          <p>
+            Paste lines like <code>Kyoto Ramen | krillion | Our 2am rainstorm spot | ramen;kyoto</code> directly in
+            the Maker’s Bulk Paste view to grade answers, add notes, and attach aliases in seconds.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section class="ck-faq seo-section" aria-labelledby="prompts-faq-heading">
+      <h2 id="prompts-faq-heading">Custom Krillion Prompts FAQ</h2>
+      {
+        faqs.map((item) => (
+          <details>
+            <summary>{item.q}</summary>
+            <p>{item.a}</p>
+          </details>
+        ))
+      }
+    </section>
+  </div>
+</BaseLayout>

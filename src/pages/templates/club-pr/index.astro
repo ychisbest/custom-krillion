@@ -1,0 +1,239 @@
+---
+import MakerStudio from '../../../components/MakerStudio.tsx';
+import OceanVisuals from '../../../components/OceanVisuals.astro';
+import AdNative from '../../../components/ads/AdNative.astro';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+
+const title = 'Club Krillion Maker – Campus Rush, Model UN & Student Org PR';
+const description =
+  'Build a Custom Krillion challenge for your college club, Model UN team, robotics org, or Greek rush booth. Share a 6-character link with leaderboard or film a 9:16 TikTok PR Reel.';
+
+const clubBlueprints = [
+  {
+    org: 'Model UN (MUN)',
+    prompt: 'Name a UN Member State or classic crisis committee tactic',
+    surface: 'France, United States (+10)',
+    krillion: 'San Marino, Motion to Suspend Debate (+120)',
+    cta: 'Info Night Thursday 7 PM · Union 304',
+  },
+  {
+    org: 'Robotics / Coding Club',
+    prompt: 'Name an engineering tool, language, or hackathon survival item',
+    surface: 'Python, Red Bull (+10)',
+    krillion: 'Logic Analyzer, 3 AM Ramen (+120)',
+    cta: 'No experience needed · Build workshop Fri',
+  },
+  {
+    org: 'Cultural & Heritage Orgs',
+    prompt: 'Name a street food, holiday tradition, or hometown landmark',
+    surface: 'Dumplings, Boba (+10)',
+    krillion: 'Night Market Scallion Pancake (+120)',
+    cta: 'Welcome Night Mixer · Free food!',
+  },
+  {
+    org: 'Acappella / Performing Arts',
+    prompt: 'Name a stage warm-up, show tune, or rehearsal inside joke',
+    surface: 'Hamilton, Lip Trills (+10)',
+    krillion: 'Key Change Without Monitoring (+120)',
+    cta: 'Auditions Sign-Up QR in Bio',
+  },
+  {
+    org: 'Outdoor & Adventure Club',
+    prompt: 'Name a gear essential or local trailhead near campus',
+    surface: 'Water Bottle, Backpack (+10)',
+    krillion: 'Microspikes & Sunset Ridge (+120)',
+    cta: 'Saturday Morning Day Hike · Sign up!',
+  },
+];
+
+const faqs = [
+  {
+    q: 'How are campus clubs using Krillion for TikTok PR and Rush recruitment?',
+    a: 'Student orgs combine two formats: first, they film a fast 9:16 vertical clip in our Reel Studio showing a question like "Best club to join on campus?" landing One in a Krillion; second, they link a playable 3-round Club Rush dive in their Instagram bio so freshmen actually engage with club perks.',
+  },
+  {
+    q: 'Can we display a short code at an Activities Fair booth without making students log in?',
+    a: 'Yes! Publish your Club Krillion to receive a 6-character /d/xxxxxx/ short link, turn it into a booth poster QR code or display the 6-character code on a tablet, and challenge passersby to beat the club president’s score on the Top 20 leaderboard.',
+  },
+  {
+    q: 'How can Answer Notes advertise club meeting times and perks?',
+    a: 'Attach a 60-character Answer Note to your club name, flagship event, or "Free Pizza"—for example: "Meets Thu 7PM in Union 304 — free boba at Kickoff!". Every player who discovers that word immediately sees your meeting details.',
+  },
+  {
+    q: 'Can our executive board add new campus slang or dorm names after publishing?',
+    a: 'Yes. Bookmark your private Creator Manage Link (or keep your editToken in localStorage) to review every unmatched student guess on the Top Missed wall and promote funny campus references with one click—keeping your printed QR link identical.',
+  },
+  {
+    q: 'Should we run 7 rounds or 3 rounds for a student org mixer?',
+    a: 'At noisy involvement fairs or social media link clicks, 3 snappy 25-second rounds convert far better than a 7-round marathon. Students finish in 90 seconds, screenshot their Titanic 3,800m badge, and tag your club account.',
+  },
+  {
+    q: 'Is CustomKrillion.com completely free for student organizations and nonprofits?',
+    a: 'Yes—100% free with unlimited short links, dynamic Open Graph cards, 9:16 Reel Studio recording, and JSON export backups.',
+  },
+];
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    name: title,
+    url: 'https://customkrillion.com/templates/club-pr/',
+    description,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'HowTo',
+    name: 'How to Launch a Campus Club Custom Krillion PR Campaign',
+    step: [
+      {
+        '@type': 'HowToStep',
+        name: 'Customize the 3-round Club PR template',
+        text: 'Tailor prompts around your campus traditions, org events, and field trivia with perk Answer Notes.',
+      },
+      {
+        '@type': 'HowToStep',
+        name: 'Publish a short link for your bio and booth QR',
+        text: 'Generate a 6-character /d/ link with a live Top 20 leaderboard for freshman challengers.',
+      },
+      {
+        '@type': 'HowToStep',
+        name: 'Record a matching 9:16 Promo Reel',
+        text: 'Open /reel-studio/ to film a 10-second vertical hook pointing viewers to play your link in bio.',
+      },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Custom Krillion Maker', item: 'https://customkrillion.com/' },
+      { '@type': 'ListItem', position: 2, name: 'Club & Rush PR', item: 'https://customkrillion.com/templates/club-pr/' },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map((f) => ({
+      '@type': 'Question',
+      name: f.q,
+      acceptedAnswer: { '@type': 'Answer', text: f.a },
+    })),
+  },
+];
+---
+
+<BaseLayout title={title} description={description} canonicalPath="/templates/club-pr/" jsonLd={jsonLd}>
+  <header class="ck-subpage-header">
+    <a href="/" class="ck-subpage-brand">CUSTOM KRILLION</a>
+    <nav class="ck-breadcrumbs" aria-label="Breadcrumb">
+      <a href="/">Maker Home</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Campus Club &amp; Rush PR</span>
+    </nav>
+    <p class="ck-subpage-eyebrow">STUDENT ORGS · MODEL UN · RUSH RECRUITMENT</p>
+    <h1>Club Rush &amp; PR Maker</h1>
+    <p class="hero-lead">
+      Turn boring recruitment flyers into an interactive deep-sea challenge and a viral 9:16 TikTok Reel. Pre-loaded
+      with campus club staples, Model UN warmups, and late-night midterm culture—publish a short link for your bio or
+      head straight to our <a href="/reel-studio/">9:16 Reel Studio</a>.
+    </p>
+    <div class="hero-quick-links">
+      <a href="/reel-studio/" class="btn-descend ck-btn-compact">FILM 9:16 PROMO REEL →</a>
+      <a href="/friends/" class="btn-quiet ck-btn-compact">CLUB LEADERBOARD HUB</a>
+    </div>
+  </header>
+
+  <MakerStudio presetId="club-pr" client:load />
+
+  <div class="seo-prose">
+    <section class="seo-section">
+      <h2>Campus Organization Prompt Blueprints (From Model UN to Greek Rush)</h2>
+      <p>
+        Inspired by real campus initiatives like <em>MUN Krillion</em> and thousands of student-org promo Reels on
+        TikTok, pairing your club’s domain knowledge with campus inside jokes turns passive scrollers into active
+        participants. Mix one broad campus prompt with one domain prompt and one recruitment perk prompt.
+      </p>
+
+      <OceanVisuals variant="reel-safezone" />
+
+      <div tabindex="0" role="region" aria-labelledby="tbl-club-cap" class="table-wrapper">
+        <table
+          style="--label-2: 'Prompt'; --label-3: 'Surface (+10)'; --label-4: 'Krillion (+120)'; --label-5: 'Answer Note CTA';"
+        >
+          <caption id="tbl-club-cap">Student Organization Custom Krillion Blueprints</caption>
+          <thead>
+            <tr>
+              <th>Club Type</th>
+              <th>Sample Prompt</th>
+              <th>Surface (+10)</th>
+              <th>One in a Krillion (+120)</th>
+              <th>Answer Note CTA</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              clubBlueprints.map((item) => (
+                <tr>
+                  <th>{item.org}</th>
+                  <td>{item.prompt}</td>
+                  <td>{item.surface}</td>
+                  <td>{item.krillion}</td>
+                  <td>{item.cta}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <AdNative />
+
+    <section class="seo-section">
+      <h2>Activities Fair &amp; Social Media Launch Playbook</h2>
+      <div class="ck-steps-grid">
+        <article class="ck-step-card">
+          <h3>Put a QR Code on Your Table Poster</h3>
+          <p>
+            Generate your short <code>/d/[code]/</code> URL and paste it into any QR generator. Students waiting in line
+            at your involvement fair table can immediately play on their phones and climb the booth leaderboard.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <h3>Reward Titanic 3,800m+ Scorers With Merch</h3>
+          <p>
+            Give a sticker, iced coffee voucher, or raffle ticket to anyone who sinks past <strong>3,800m</strong> on
+            your club dive—creating real-world buzz at your table.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <h3>Cross-Post Your 9:16 Reel Across Channels</h3>
+          <p>
+            Screen-record a 10-second vertical script in the <a href="/reel-studio/">9:16 Promo Reel Studio</a> and
+            cross-post to TikTok, Instagram Reels, and your campus Snapchat story on the same afternoon.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <h3>Live-Approve Student Campus Lore</h3>
+          <p>
+            Check your Creator Dashboard after 20 freshmen play—students will type obscure dining-hall memes you forgot
+            to add. Approve them in one tap so your link stays smart and accurate all rush week.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section class="ck-faq seo-section" aria-labelledby="club-faq-heading">
+      <h2 id="club-faq-heading">Campus Club &amp; PR Krillion FAQ</h2>
+      {
+        faqs.map((item) => (
+          <details>
+            <summary>{item.q}</summary>
+            <p>{item.a}</p>
+          </details>
+        ))
+      }
+    </section>
+  </div>
+</BaseLayout>

@@ -1,0 +1,26 @@
+{
+  "name": "Custom Krillion Maker",
+  "short_name": "CustomKrillion",
+  "description": "Create, share, and record custom deep-sea Krillion word games free online with Smart Autocorrect and 9:16 Promo Reel Studio.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#020814",
+  "theme_color": "#07162c",
+  "icons": [
+    {
+      "src": "/favicon.png",
+      "sizes": "64x64",
+      "type": "image/png"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "/android-icon.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    }
+  ]
+}

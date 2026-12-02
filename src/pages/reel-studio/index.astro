@@ -1,0 +1,250 @@
+---
+import OceanVisuals from '../../components/OceanVisuals.astro';
+import ReelStudio from '../../components/ReelStudio.tsx';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+
+const title = 'How to Make a Krillion Promo Reel – Free 9:16 Video Studio';
+const description =
+  'Script and record a viral 9:16 Krillion Promo Reel for TikTok, Instagram Reels, campus clubs, bands, or birthdays. Auto-typing suspense beats, fake no-echo shakes, and zero ads on stage.';
+
+const faqs = [
+  {
+    q: 'How do people make those viral TikTok Krillion Promo Reels?',
+    a: 'Creators type an engaging question ("Best club to join on campus this fall?"), trigger one fake "no echo" shake on a generic guess to build suspense, then type their organization, single, or birthday star to hit One in a Krillion (+120 pts) before ending on an event CTA card.',
+  },
+  {
+    q: 'Does this 9:16 Reel Studio put ads or buttons over my screen recording?',
+    a: 'Never. The Reel Studio page runs zero display ads and zero Social Bar overlays. When you tap 3-2-1 Auto-Play, the safe-zone guide overlays disappear automatically so your phone captures a crystal-clear vertical video.',
+  },
+  {
+    q: 'How do I record the 9:16 vertical stage cleanly on iPhone or Android?',
+    a: 'Open this page in Safari or Chrome on your phone, customize your scenes and finale CTA card, enable Screen Recording in Control Center or Quick Settings, tap 3-2-1 Auto-Play, and crop neatly to the glowing ocean frame in CapCut, TikTok, or Instagram Reels.',
+  },
+  {
+    q: 'Can I turn my recorded Promo Reel into a real playable link for my bio?',
+    a: 'Yes! Once your Reel finishes posting, jump to our Campus Club PR template (/templates/club-pr/) or Birthday Gift template (/templates/birthday-gift/) to generate a playable 6-character /d/ link to drop straight into your link-in-bio or Instagram Story.',
+  },
+  {
+    q: 'What does the TikTok UI Safe-Zone toggle protect against?',
+    a: 'TikTok and Instagram Reels place the like/comment/share buttons along the right edge and captions/audio ticker along the bottom 20%. Toggling the safe-zone guide lets you verify your headline and handle stay centered and readable before you hit record.',
+  },
+  {
+    q: 'Which typing speed should I pick for short-form retention?',
+    a: 'For 7–11 second club rush or music drop Reels, choose Snappy TikTok Pace (52ms/char). For longer multi-scene storytelling or birthday reveals with heartfelt Answer Notes, Natural Human Typing (78ms/char) feels authentic and easy to read.',
+  },
+];
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebApplication',
+    name: '9:16 Custom Krillion Promo Reel Studio',
+    url: 'https://customkrillion.com/reel-studio/',
+    applicationCategory: 'MultimediaApplication',
+    operatingSystem: 'iOS, Android, Desktop Browser',
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+    description,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'HowTo',
+    name: 'How to Make a Krillion Promo Reel on Your Phone',
+    step: [
+      {
+        '@type': 'HowToStep',
+        name: 'Pick a Promo Reel preset',
+        text: 'Select Campus Club Rush Promo, Indie Band Drop, or Birthday Teaser to pre-fill scripted scenes.',
+      },
+      {
+        '@type': 'HowToStep',
+        name: 'Add a fake no-echo beat and your One in a Krillion punchline',
+        text: 'Insert an intentional miss first to hook viewers, then script your club, release, or birthday shoutout as a +120 drop.',
+      },
+      {
+        '@type': 'HowToStep',
+        name: 'Start phone screen recording on 3-2-1 Auto-Play',
+        text: 'Check the TikTok UI Safe-Zone overlay, tap 3-2-1 Auto-Play, record the hands-free performance, and upload.',
+      },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Custom Krillion Maker', item: 'https://customkrillion.com/' },
+      { '@type': 'ListItem', position: 2, name: '9:16 Promo Reel Studio', item: 'https://customkrillion.com/reel-studio/' },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map((f) => ({
+      '@type': 'Question',
+      name: f.q,
+      acceptedAnswer: { '@type': 'Answer', text: f.a },
+    })),
+  },
+];
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  canonicalPath="/reel-studio/"
+  allowSocialBar={false}
+  jsonLd={jsonLd}
+>
+  <header class="ck-subpage-header">
+    <a href="/" class="ck-subpage-brand">CUSTOM KRILLION</a>
+    <nav class="ck-breadcrumbs" aria-label="Breadcrumb">
+      <a href="/">Maker Home</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">9:16 Promo Reel Studio</span>
+    </nav>
+    <p class="ck-subpage-eyebrow">ZERO ADS · 9:16 VERTICAL STAGE · SCREEN RECORD READY</p>
+    <h1>9:16 Promo Reel Studio</h1>
+    <p class="hero-lead">
+      Built for the 16.9M-post <em>How to Make Krillion Promo Reel</em> trend. Script a fake <code>no echo</code>{' '}
+      shake, force a guaranteed <strong>One in a Krillion</strong> plunge for your campus club, band, or birthday
+      surprise, and hit <strong>3-2-1 Auto-Play</strong> with zero clutter or ads on canvas.
+    </p>
+  </header>
+
+  <ReelStudio client:load />
+
+  <div class="seo-prose">
+    <section class="seo-section">
+      <h2>The 3-Beat Krillion Reel Formula That Hooks TikTok &amp; Instagram Viewers</h2>
+      <p>
+        Campus student organizations, Model UN teams, indie musicians, and local brands are turning Krillion’s deep-sea
+        typing suspense into high-retention vertical promos. Instead of guessing prompts live and messing up takes,
+        our director sequencer automates every keystroke, sonar ping, shake animation, and finale call-to-action card.
+      </p>
+
+      <OceanVisuals variant="reel-safezone" />
+
+      <div tabindex="0" role="region" aria-labelledby="tbl-reel-cap" class="table-wrapper">
+        <table
+          style="--label-2: 'Timing'; --label-3: 'Viewer Psychology'; --label-4: 'Recommended Studio Setting';"
+        >
+          <caption id="tbl-reel-cap">9:16 Krillion Promo Reel Pacing &amp; Retention Blueprint</caption>
+          <thead>
+            <tr>
+              <th>Story Beat</th>
+              <th>Timing</th>
+              <th>Why It Holds Attention</th>
+              <th>Recommended Studio Setting</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th>1. Relatable Prompt Hook</th>
+              <td>0.0s–2.0s</td>
+              <td>Viewers pause to think of their own answer first</td>
+              <td>Keep prompt under 65 chars on 2 clean lines</td>
+            </tr>
+            <tr>
+              <th>2. Intentional “no echo” Twist</th>
+              <td>2.0s–5.0s</td>
+              <td>Subverts cliché answers with a dramatic red shake</td>
+              <td>Tap <code>+ Add Fake “no echo” Beat</code> on Scene 1</td>
+            </tr>
+            <tr>
+              <th>3. One in a Krillion Drop</th>
+              <td>5.0s–9.0s</td>
+              <td>Pink bioluminescent card + depth surge pays off suspense</td>
+              <td>Pick <code>ONE IN A KRILLION (+120)</code> + short perk note</td>
+            </tr>
+            <tr>
+              <th>4. Club / Event CTA Finale</th>
+              <td>9.0s–12.0s</td>
+              <td>Delivers clear meeting room, time, or bio-link action</td>
+              <td>Fill Headline, Time/Room, and @handle safely inside guides</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="seo-section">
+      <h2>Step-by-Step Guide: Recording on iPhone, Android, or Desktop OBS</h2>
+      <div class="ck-steps-grid">
+        <article class="ck-step-card">
+          <span class="ck-section-kicker">1. LOAD A PRESET</span>
+          <h3>Choose Club Rush, Band Drop, or Birthday</h3>
+          <p>
+            Click one of the three preset pills above to populate realistic prompts, pacing, and finale CTA cards in one
+            tap, then swap in your exact organization name, room number, or song title.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <span class="ck-section-kicker">2. CHECK SAFE ZONES</span>
+          <h3>Align Above TikTok &amp; Reels Overlays</h3>
+          <p>
+            Keep the <strong>TikTok / Reels UI Safe-Zone Guide</strong> checked while editing so you can see where
+            vertical platform icons and captions sit. As soon as playback starts, those guides fade out automatically.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <span class="ck-section-kicker">3. RECORD &amp; SYNC AUDIO</span>
+          <h3>Tap 3-2-1 Auto-Play &amp; Film Hands-Free</h3>
+          <p>
+            Start iOS Screen Recording (or desktop OBS Window Capture), tap <strong>3-2-1 Auto-Play</strong>, and let
+            the 3-second countdown clear your screen before Scene 1 types itself with Web Audio sonar and bubble SFX.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <span class="ck-section-kicker">4. LINK YOUR BIO</span>
+          <h3>Attach a Real Playable Short Link</h3>
+          <p>
+            Want viewers who watched your Reel to actually play your custom quiz? Open the{' '}
+            <a href="/templates/club-pr/">Campus Club PR Maker</a> or <a href="/">Main Maker</a> to publish a live
+            <code>/d/</code> short link for your bio.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section class="seo-section">
+      <h2>6 High-Converting Krillion Promo Reel Script Ideas</h2>
+      <ul>
+        <li>
+          <strong>Campus Club Recruitment:</strong> <em>"Best Thursday night plan on campus?"</em> → Fake{' '}
+          <code>no echo</code>: <em>"staying in your dorm"</em> → Hit: <em>"Robotics Lab Pizza Night"</em>.
+        </li>
+        <li>
+          <strong>Model UN / Debate Team:</strong> <em>"Club where arguing in a suit wins awards?"</em> → Hit:{' '}
+          <em>"Model UN"</em> → Note: <em>"Travel to 4 weekend conferences!"</em>
+        </li>
+        <li>
+          <strong>Indie Artist / Single Drop:</strong> <em>"Song stuck in your head at 2 AM?"</em> → Fake{' '}
+          <code>no echo</code>: <em>"top 40 radio"</em> → Hit: your new track title + pre-save handle.
+        </li>
+        <li>
+          <strong>Small Business / Cafe Special:</strong> <em>"Secret menu drink worth crossing town for?"</em> → Hit:
+          seasonal iced drink + <em>"Mention this Reel for $1 off Friday!"</em>
+        </li>
+        <li>
+          <strong>Podcast / Student Radio Launch:</strong> <em>"Only show worth listening to on your walk to class?"</em>{' '}
+          → Hit: show name + episode schedule.
+        </li>
+        <li>
+          <strong>Bestie / Partner Birthday Reveal:</strong> <em>"Who is officially turning 21 and iconic today?"</em> →
+          Hit: their name + prompt to check text messages for their full <a href="/templates/birthday-gift/">Gift Dive</a>.
+        </li>
+      </ul>
+    </section>
+
+    <section class="ck-faq seo-section" aria-labelledby="reel-faq-heading">
+      <h2 id="reel-faq-heading">9:16 Krillion Reel Studio FAQ</h2>
+      {
+        faqs.map((item) => (
+          <details>
+            <summary>{item.q}</summary>
+            <p>{item.a}</p>
+          </details>
+        ))
+      }
+    </section>
+  </div>
+</BaseLayout>

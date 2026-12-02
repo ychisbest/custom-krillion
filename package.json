@@ -1,0 +1,33 @@
+{
+  "name": "customkrillioncom",
+  "description": "Custom Krillion Maker – Create, share, and record custom deep-sea word games online",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "homepage": "https://customkrillion.com/",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro check && astro build",
+    "preview": "astro build && wrangler dev --port 8788",
+    "db:migrate:local": "wrangler d1 migrations apply customkrillioncom-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply customkrillioncom-db --remote",
+    "test": "node --experimental-strip-types tests/engine.test.ts",
+    "audit:seo": "node scripts/audit-seo.mjs",
+    "deploy": "npm run build && node scripts/audit-seo.mjs && wrangler deploy"
+  },
+  "dependencies": {
+    "@astrojs/check": "^0.9.9",
+    "@astrojs/preact": "^4.1.3",
+    "@astrojs/sitemap": "^3.7.3",
+    "astro": "^5.16.6",
+    "preact": "^10.28.2",
+    "typescript": "^5.8.2"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261129.1",
+    "wrangler": "^4.170.0"
+  }
+}

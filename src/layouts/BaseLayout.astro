@@ -1,0 +1,115 @@
+---
+import Footer from '../components/Footer.astro';
+import Header from '../components/Header.astro';
+import AdSocialBar from '../components/ads/AdSocialBar.astro';
+import SmartlinkTrigger from '../components/ads/SmartlinkTrigger.astro';
+import '../styles/global.css';
+
+export interface Props {
+  title: string;
+  description: string;
+  canonicalPath: string;
+  noindex?: boolean;
+  ogImage?: string;
+  jsonLd?: Record<string, unknown> | Array<Record<string, unknown>>;
+  allowSocialBar?: boolean;
+  fullBleedHero?: boolean;
+}
+
+const {
+  title,
+  description,
+  canonicalPath,
+  noindex = false,
+  ogImage = '/og-default.png',
+  jsonLd,
+  allowSocialBar = true,
+  fullBleedHero = false,
+} = Astro.props;
+
+const siteOrigin = 'https://customkrillion.com';
+const canonicalUrl = new URL(canonicalPath, siteOrigin).toString();
+const ogImgUrl = ogImage.startsWith('http') ? ogImage : new URL(ogImage, siteOrigin).toString();
+const schemas = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta
+      name="robots"
+      content={noindex ? 'noindex, nofollow' : 'index, follow, max-image-preview:large'}
+    />
+    <link rel="canonical" href={canonicalUrl} />
+
+    <link rel="preload" href="/fonts/vt323-latin.woff2" as="font" type="font/woff2" crossorigin />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="CustomKrillion.com" />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={ogImgUrl} />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImgUrl} />
+
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <meta name="theme-color" content="#050a14" />
+
+    <script is:inline>
+      (function () {
+        try {
+          if (localStorage.getItem('ck-contrast') === '1') {
+            document.documentElement.classList.add('colorblind');
+          }
+          if (localStorage.getItem('ck-low-power') === '1') {
+            document.documentElement.setAttribute('data-low-power', '1');
+          }
+        } catch (e) {}
+      })();
+    </script>
+
+    {
+      schemas.map((schema) => (
+        <script type="application/ld+json" is:inline set:html={JSON.stringify(schema)} />
+      ))
+    }
+
+    <script is:inline>
+      window.__ckSendEv = function () {};
+    </script>
+  </head>
+  <body>
+    <div class="hub-crt" aria-hidden="true"></div>
+    <Header />
+    <main class="site-main">
+      {
+        fullBleedHero ? (
+          <>
+            <slot name="hero" />
+            <div class="container">
+              <slot />
+            </div>
+          </>
+        ) : (
+          <div class="container ck-subpage-shell">
+            <slot />
+          </div>
+        )
+      }
+    </main>
+    <Footer />
+    {allowSocialBar && !noindex && <SmartlinkTrigger />}
+    {allowSocialBar && !noindex && <AdSocialBar />}
+  </body>
+</html>

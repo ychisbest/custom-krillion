@@ -1,0 +1,7 @@
+# CustomKrillion.com
+
+Free browser-based Custom Krillion Maker, 4-stage Smart Autocorrect engine, Answer Notes, 6-character short-link friend leaderboards, and 9:16 Promo Reel Studio.
+
+Canonical entry: https://customkrillion.com/
+Full AI index: https://customkrillion.com/llms.txt
+Sitemap: https://customkrillion.com/sitemap-index.xml

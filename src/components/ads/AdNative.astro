@@ -1,0 +1,35 @@
+---
+import { adsConfig as ads } from '../../lib/adsConfig.ts';
+
+const native = ads?.native;
+const active = Boolean(ads?.enabled && native?.src && native?.containerId);
+---
+
+{
+  active && (
+    <>
+      <div class="rec-shelf" id="rec-shelf-main">
+        <div class="rec-shelf-inner">
+          <div id={native.containerId} data-ad-slot="native-below-fold" />
+        </div>
+      </div>
+      <script is:inline data-cfasync="false" data-rec-src={native.src} data-rec-cid={native.containerId}>
+        (function () {
+          var cur = document.currentScript;
+          if (!cur) return;
+          var src = cur.getAttribute('data-rec-src');
+          var cid = cur.getAttribute('data-rec-cid');
+          if (!src || !cid || window.__ckRecMounted) return;
+          var box = document.getElementById(cid);
+          if (!box || !box.parentNode) return;
+          window.__ckRecMounted = true;
+          var s = document.createElement('script');
+          s.async = true;
+          s.setAttribute('data-cfasync', 'false');
+          s.src = src;
+          box.parentNode.insertBefore(s, box);
+        })();
+      </script>
+    </>
+  )
+}

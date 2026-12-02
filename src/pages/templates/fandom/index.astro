@@ -1,0 +1,218 @@
+---
+import MakerStudio from '../../../components/MakerStudio.tsx';
+import OceanVisuals from '../../../components/OceanVisuals.astro';
+import AdNative from '../../../components/ads/AdNative.astro';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+
+const title = 'Custom Krillion Fandom Maker – Anime, Gaming & Music Stan Lore';
+const description =
+  'Build deep-cut Custom Krillion challenges for Anime, Minecraft, Marvel, Taylor Swift, and indie fandoms. Smart Autocorrect for tricky character names, Answer Notes, and Discord leaderboards.';
+
+const fandoms = [
+  {
+    fandom: 'Anime & Manga',
+    prompt: 'Name a Japanese anime TV series or iconic arc',
+    casual: 'Naruto, Demon Slayer (+10)',
+    clever: 'Cowboy Bebop, FMAB (+15)',
+    trench: 'Showa Genroku Rakugo Shinju, Kaiba (+120)',
+  },
+  {
+    fandom: 'Minecraft (Vanilla)',
+    prompt: 'Name any official mob or block in vanilla Minecraft',
+    casual: 'Creeper, Diamond Block (+10)',
+    clever: 'Warden, Axolotl (+15)',
+    trench: 'Fletching Table, Petrified Oak Slab (+120)',
+  },
+  {
+    fandom: 'Pop & Indie Stan Lists',
+    prompt: 'Name a solo pop, R&B, or indie artist active since 2000',
+    casual: 'Taylor Swift, The Weeknd (+10)',
+    clever: 'Chappell Roan, Charli XCX (+15)',
+    trench: 'Spellling, Jai Paul, Saya Gray (+120)',
+  },
+  {
+    fandom: 'Marvel Comics & MCU',
+    prompt: 'Name a Marvel hero, villain, or cosmic entity',
+    casual: 'Spider-Man, Iron Man (+10)',
+    clever: 'Moon Knight, Squirrel Girl (+15)',
+    trench: 'Doop, Paste-Pot Pete, Sleepwalker (+120)',
+  },
+  {
+    fandom: 'Video Game Franchises',
+    prompt: 'Name a video game series with two or more mainline entries',
+    casual: 'Super Mario, Zelda (+10)',
+    clever: 'Dark Souls, Portal (+15)',
+    trench: 'Trails in the Sky, Etrian Odyssey (+120)',
+  },
+];
+
+const faqs = [
+  {
+    q: 'How does Smart Autocorrect handle Japanese anime titles or complicated fantasy names?',
+    a: 'Our 4-stage engine strips accents, punctuation, hyphens, and leading "The/A" articles first, checks creator aliases (like FMAB or MUN), and then runs Damerau-Levenshtein + phonetic matching so minor romanization typos like "Jujutsu Kaisen" vs "Jujitsu Kaisen" still score.',
+  },
+  {
+    q: 'How do I stop casual fans from topping the leaderboard on a fandom dive?',
+    a: 'Put mainstream box-office hits in Plankton (+10), drop Reddit/TikTok fan-favorite "hidden gems" (like Cowboy Bebop, Axolotl, or Moon Knight) in Too Clever (+15), and reserve Deep Cut (+90) and One in a Krillion (+120) for genuine deep lore.',
+  },
+  {
+    q: 'Can fans argue for obscure B-sides or comic issues I forgot to add?',
+    a: 'Yes! Every unmatched guess feeds into your Creator Top Missed board on the /d/[code]/ page. Whenever your Discord server insists an obscure spin-off deserves points, promote it with one tap and post the updated rank.',
+  },
+  {
+    q: 'Can I paste a fandom tier list from a spreadsheet or Notion doc?',
+    a: 'Switch any round to Bulk Paste Lines and paste one entry per line. You can simply paste plain words ordered from obvious to rarest (our auto-grader assigns tiers automatically) or format lines as "Title | krillion | Fun lore note | alias".',
+  },
+  {
+    q: 'Can we share fandom dives on X / Twitter, Reddit, or Discord with preview cards?',
+    a: 'Every published /d/[code]/ short link automatically generates a dynamic Open Graph SVG preview card showing your dive title, prompt count, and rarity colors—making embeds pop inside Discord channels and group chats.',
+  },
+  {
+    q: 'How do I make a fandom video edit for TikTok?',
+    a: 'Load our 9:16 Promo Reel Studio (/reel-studio/), pick the Indie Band / Pop preset or write a fandom hot-take prompt, insert a fake "no echo" on the mainstream pick, and record your +120 deep-cut drop hands-free.',
+  },
+];
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    name: title,
+    url: 'https://customkrillion.com/templates/fandom/',
+    description,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Custom Krillion Maker', item: 'https://customkrillion.com/' },
+      {
+        '@type': 'ListItem',
+        position: 2,
+        name: 'Fandom Deep-Cut Maker',
+        item: 'https://customkrillion.com/templates/fandom/',
+      },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map((f) => ({
+      '@type': 'Question',
+      name: f.q,
+      acceptedAnswer: { '@type': 'Answer', text: f.a },
+    })),
+  },
+];
+---
+
+<BaseLayout title={title} description={description} canonicalPath="/templates/fandom/" jsonLd={jsonLd}>
+  <header class="ck-subpage-header">
+    <a href="/" class="ck-subpage-brand">CUSTOM KRILLION</a>
+    <nav class="ck-breadcrumbs" aria-label="Breadcrumb">
+      <a href="/">Maker Home</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Fandom Deep-Cut Maker</span>
+    </nav>
+    <p class="ck-subpage-eyebrow">ANIME · GAMING · MARVEL · POP STAN LORE</p>
+    <h1>Fandom Deep-Cut Maker</h1>
+    <p class="hero-lead">
+      Pre-loaded with 4 rich fandom packs (Anime Series, Video Game Franchises, Marvel Characters, and Pop/Indie
+      Artists). Reward niche B-sides and deep comic lore with Answer Notes, while Smart Autocorrect rescues messy
+      romanization and character-name typos.
+    </p>
+  </header>
+
+  <MakerStudio presetId="fandom" client:load />
+
+  <div class="seo-prose">
+    <section class="seo-section">
+      <h2>Calibrating Casual Picks vs. Trench Lore Across 5 Fandoms</h2>
+      <p>
+        Fandom Krillion challenges go viral in Discord servers and stan X threads when the tier curve matches real
+        community consensus. Place blockbuster headlines at the surface, internet meme favorites in <em>Too Clever</em>,
+        and cult-classic pulls at Challenger Deep so only true lore masters crack 3,800m+.
+      </p>
+
+      <OceanVisuals variant="autocorrect-flow" />
+
+      <div tabindex="0" role="region" aria-labelledby="tbl-fandom-cap" class="table-wrapper">
+        <table
+          style="--label-2: 'Prompt'; --label-3: 'Casual (+10)'; --label-4: 'Too Clever (+15)'; --label-5: 'Trench Lore (+120)';"
+        >
+          <caption id="tbl-fandom-cap">Fandom Custom Krillion Tier Calibration Guide</caption>
+          <thead>
+            <tr>
+              <th>Fandom Niche</th>
+              <th>Sample Prompt</th>
+              <th>Casual (+10)</th>
+              <th>Too Clever (+15)</th>
+              <th>Trench Lore (+120)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              fandoms.map((f) => (
+                <tr>
+                  <th>{f.fandom}</th>
+                  <td>{f.prompt}</td>
+                  <td>{f.casual}</td>
+                  <td>{f.clever}</td>
+                  <td>{f.trench}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <AdNative />
+
+    <section class="seo-section">
+      <h2>Fandom Community Hosting Tips</h2>
+      <div class="ck-steps-grid">
+        <article class="ck-step-card">
+          <h3>Add Aliases &amp; Nicknames</h3>
+          <p>
+            Use the Bulk Paste pipe syntax (<code>Fullmetal Alchemist Brotherhood | too_clever | MAL #1 | FMAB</code>)
+            so both full titles and common fandom abbreviations match instantly.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <h3>Drop Lore Easter Eggs in Answer Notes</h3>
+          <p>
+            Attach episode numbers, release years, or developer trivia as 60-character Answer Notes so players discover
+            something new even after hitting a 120-point deep cut.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <h3>Run Weekly Server Tournaments</h3>
+          <p>
+            Post a fresh 4-round link in your Discord every Friday, then open our <a href="/friends/">Friends Hub</a>{' '}
+            or check your Top Missed list to crown the server lore champion.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <h3>Film Hot-Take Vertical Reels</h3>
+          <p>
+            Take your best fandom prompt into the <a href="/reel-studio/">9:16 Promo Reel Studio</a> and record a
+            suspenseful "fake no echo" video for TikTok fandom debates.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section class="ck-faq seo-section" aria-labelledby="fandom-faq-heading">
+      <h2 id="fandom-faq-heading">Fandom Custom Krillion FAQ</h2>
+      {
+        faqs.map((item) => (
+          <details>
+            <summary>{item.q}</summary>
+            <p>{item.a}</p>
+          </details>
+        ))
+      }
+    </section>
+  </div>
+</BaseLayout>

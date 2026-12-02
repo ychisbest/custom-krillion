@@ -1,0 +1,150 @@
+import { parseBulkAnswers, parseTierToken } from './matcher.ts';
+import type { AnswerEntry, DiveConfig, PromptConfig, RarityTier } from './types.ts';
+
+function toBase64Url(bytes: Uint8Array): string {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) {
+    bin += String.fromCharCode(bytes[i]);
+  }
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function fromBase64Url(str: string): Uint8Array {
+  const padded = str.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((str.length + 3) % 4);
+  const bin = atob(padded);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    out[i] = bin.charCodeAt(i);
+  }
+  return out;
+}
+
+export function encodeDiveFallbackPayload(config: DiveConfig): string {
+  const json = JSON.stringify(config);
+  const bytes = new TextEncoder().encode(json);
+  return toBase64Url(bytes);
+}
+
+export function decodeDiveFallbackPayload(encoded: string): DiveConfig | null {
+  try {
+    const bytes = fromBase64Url(encoded.trim());
+    const json = new TextDecoder().decode(bytes);
+    const parsed = JSON.parse(json);
+    return normalizeImportedDiveJson(parsed);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Supports importing:
+ * 1. Native CustomKrillion DiveConfig JSON
+ * 2. GitHub Lionel-Messi-10/deep-dive JSON ({ title, questions/prompts: [{ question/prompt, answers: [...] }] })
+ * 3. everythingle-style JSON exports
+ */
+export function normalizeImportedDiveJson(raw: unknown): DiveConfig | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+
+  const rawPrompts = Array.isArray(obj.prompts)
+    ? obj.prompts
+    : Array.isArray(obj.questions)
+      ? obj.questions
+      : Array.isArray(obj.rounds)
+        ? obj.rounds
+        : null;
+
+  if (!rawPrompts || rawPrompts.length === 0) return null;
+
+  const prompts: PromptConfig[] = [];
+
+  for (let i = 0; i < Math.min(30, rawPrompts.length); i++) {
+    const p = rawPrompts[i] as Record<string, unknown>;
+    if (!p || typeof p !== 'object') continue;
+    const promptText = String(p.prompt || p.question || p.category || p.title || `Round ${i + 1}`).trim();
+    const rawAnswers = p.answers || p.words || p.options;
+    let answers: AnswerEntry[] = [];
+
+    if (typeof rawAnswers === 'string') {
+      answers = parseBulkAnswers(rawAnswers);
+    } else if (Array.isArray(rawAnswers)) {
+      answers = rawAnswers
+        .map((a, idx): AnswerEntry | null => {
+          if (typeof a === 'string') {
+            return { text: a.trim(), tier: idx === 0 ? 'plankton' : 'schooler' };
+          }
+          if (a && typeof a === 'object') {
+            const rec = a as Record<string, unknown>;
+            const text = String(rec.text || rec.word || rec.answer || rec.value || '').trim();
+            if (!text) return null;
+            let tier: RarityTier =
+              parseTierToken(String(rec.tier || rec.rarity || rec.rank || '')) || 'schooler';
+            if (typeof rec.points === 'number') {
+              if (rec.points >= 110) tier = 'krillion';
+              else if (rec.points >= 80) tier = 'deep_cut';
+              else if (rec.points >= 50) tier = 'rare';
+              else if (rec.points >= 25) tier = 'schooler';
+              else if (rec.points >= 14) tier = 'too_clever';
+              else tier = 'plankton';
+            }
+            const note = rec.note || rec.description ? String(rec.note || rec.description).slice(0, 60) : undefined;
+            const aliases = Array.isArray(rec.aliases)
+              ? rec.aliases.map((x) => String(x).trim()).filter(Boolean)
+              : undefined;
+            return {
+              text,
+              tier,
+              ...(note ? { note } : {}),
+              ...(aliases?.length ? { aliases } : {}),
+            };
+          }
+          return null;
+        })
+        .filter((x): x is AnswerEntry => x !== null);
+    } else if (rawAnswers && typeof rawAnswers === 'object') {
+      // Map of { word: tierOrPoints } in some deep-dive exports
+      for (const [word, val] of Object.entries(rawAnswers as Record<string, unknown>)) {
+        const cleanWord = word.trim();
+        if (!cleanWord) continue;
+        const tier = parseTierToken(String(val)) || 'schooler';
+        answers.push({ text: cleanWord, tier });
+      }
+    }
+
+    if (answers.length > 0) {
+      prompts.push({
+        id: String(p.id || `p-${i + 1}`),
+        prompt: promptText.slice(0, 140),
+        matchMode: p.matchMode === 'strict' ? 'strict' : 'smart',
+        answers: answers.slice(0, 250),
+      });
+    }
+  }
+
+  if (prompts.length === 0) return null;
+
+  const rawTimer = Number(obj.timerSeconds ?? obj.timer ?? 25);
+  const allowedTimers = [0, 15, 25, 40, 60];
+  const timerSeconds = (allowedTimers.includes(rawTimer) ? rawTimer : 25) as DiveConfig['timerSeconds'];
+
+  const giftObj = obj.gift && typeof obj.gift === 'object' ? (obj.gift as Record<string, unknown>) : null;
+
+  return {
+    title: String(obj.title || obj.name || 'Custom Krillion Dive').trim().slice(0, 80) || 'Custom Krillion Dive',
+    subtitle: obj.subtitle ? String(obj.subtitle).slice(0, 140) : undefined,
+    creatorName: obj.creatorName ? String(obj.creatorName).slice(0, 32) : undefined,
+    timerSeconds,
+    defaultMatchMode: obj.defaultMatchMode === 'strict' ? 'strict' : 'smart',
+    revealBestAfterRound: obj.revealBestAfterRound !== false,
+    gift: giftObj
+      ? {
+          enabled: Boolean(giftObj.enabled),
+          recipientName: giftObj.recipientName ? String(giftObj.recipientName).slice(0, 40) : undefined,
+          senderName: giftObj.senderName ? String(giftObj.senderName).slice(0, 40) : undefined,
+          introMessage: giftObj.introMessage ? String(giftObj.introMessage).slice(0, 240) : undefined,
+          finaleMessage: giftObj.finaleMessage ? String(giftObj.finaleMessage).slice(0, 240) : undefined,
+        }
+      : undefined,
+    prompts,
+  };
+}

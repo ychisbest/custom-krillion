@@ -1,0 +1,413 @@
+import { TIER_ORDER, type AnswerEntry, type MatchMode, type RarityTier } from './types.ts';
+
+const UK_TO_US: Record<string, string> = {
+  colour: 'color',
+  colours: 'colors',
+  favourite: 'favorite',
+  favourites: 'favorites',
+  flavour: 'flavor',
+  flavours: 'flavors',
+  honour: 'honor',
+  theatre: 'theater',
+  centre: 'center',
+  grey: 'gray',
+  aluminium: 'aluminum',
+  doughnut: 'donut',
+  doughnuts: 'donuts',
+  catalogue: 'catalog',
+  programme: 'program',
+  travelling: 'traveling',
+  jewellery: 'jewelry',
+  pyjamas: 'pajamas',
+  yoghourt: 'yogurt',
+  yoghurt: 'yogurt',
+  cheque: 'check',
+  tyre: 'tire',
+  aeroplane: 'airplane',
+  football: 'football',
+};
+
+const LEADING_ARTICLE_RE = /^(?:the|a|an)\s+/i;
+
+export function stripAccents(input: string): string {
+  return input.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+export function singularizeToken(token: string): string {
+  if (token.length <= 3) return token;
+  if (UK_TO_US[token]) token = UK_TO_US[token];
+  if (token.endsWith('ies') && token.length > 4) {
+    return token.slice(0, -3) + 'y';
+  }
+  if (
+    token.endsWith('ss') ||
+    token.endsWith('us') ||
+    token.endsWith('is') ||
+    token.endsWith('os') ||
+    token.endsWith('ics') ||
+    token.endsWith('news') ||
+    token.endsWith('mars') ||
+    token.endsWith('texas') ||
+    token.endsWith('paris') ||
+    token.endsWith('wales') ||
+    token.endsWith('laos')
+  ) {
+    return token;
+  }
+  if (
+    (token.endsWith('ches') ||
+      token.endsWith('shes') ||
+      token.endsWith('xes') ||
+      token.endsWith('zes') ||
+      token.endsWith('oes')) &&
+    token.length > 4
+  ) {
+    return token.slice(0, -2);
+  }
+  if (token.endsWith('s') && !token.endsWith('ees')) {
+    return token.slice(0, -1);
+  }
+  return token;
+}
+
+export function normalizeGuess(raw: string, withSingular = true): string {
+  let s = stripAccents(String(raw || '').trim().toLowerCase());
+  s = s.replace(/&/g, ' and ');
+  s = s.replace(/['’`]/g, '');
+  s = s.replace(/[^a-z0-9\s]/g, ' ');
+  s = s.replace(/\s+/g, ' ').trim();
+  s = s.replace(LEADING_ARTICLE_RE, '').trim();
+  if (!s) return '';
+  const tokens = s.split(' ').map((tok) => {
+    const mapped = UK_TO_US[tok] || tok;
+    return withSingular ? singularizeToken(mapped) : mapped;
+  });
+  return tokens.join(' ');
+}
+
+export function tokenSortKey(normalized: string): string {
+  if (!normalized.includes(' ')) return normalized;
+  return normalized.split(' ').sort().join(' ');
+}
+
+/**
+ * Lightweight phonetic skeleton (Double-Metaphone inspired) for catching
+ * acoustic/transposed typos like "spagetti" -> "spaghetti" or "bartisas" -> "barista".
+ */
+export function phoneticKey(normalized: string): string {
+  if (!normalized) return '';
+  let s = normalized.replace(/\s+/g, '');
+  s = s
+    .replace(/ph/g, 'f')
+    .replace(/ght/g, 't')
+    .replace(/gh/g, 'g')
+    .replace(/kn/g, 'n')
+    .replace(/wr/g, 'r')
+    .replace(/wh/g, 'w')
+    .replace(/ck/g, 'k')
+    .replace(/qu/g, 'kw')
+    .replace(/sh/g, 'x')
+    .replace(/ch/g, 'x')
+    .replace(/th/g, '0')
+    .replace(/[cq]/g, 'k')
+    .replace(/z/g, 's');
+  const first = s[0] || '';
+  // Collapse vowels after the first character and deduplicate adjacent consonants
+  const rest = s
+    .slice(1)
+    .replace(/[aeiouy]/g, '')
+    .replace(/(.)\1+/g, '$1');
+  return (first + rest).slice(0, 10);
+}
+
+/**
+ * True Damerau-Levenshtein / Optimal String Alignment distance
+ * (counts adjacent character transpositions like "ie" <-> "ei" as 1 edit).
+ */
+export function damerauLevenshtein(a: string, b: string): number {
+  if (a === b) return 0;
+  const alen = a.length;
+  const blen = b.length;
+  if (alen === 0) return blen;
+  if (blen === 0) return alen;
+  if (Math.abs(alen - blen) > 3) return Math.abs(alen - blen);
+
+  const dp: number[][] = Array.from({ length: alen + 1 }, () => new Array(blen + 1).fill(0));
+  for (let i = 0; i <= alen; i++) dp[i][0] = i;
+  for (let j = 0; j <= blen; j++) dp[0][j] = j;
+
+  for (let i = 1; i <= alen; i++) {
+    for (let j = 1; j <= blen; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let best = Math.min(
+        dp[i - 1][j] + 1, // deletion
+        dp[i][j - 1] + 1, // insertion
+        dp[i - 1][j - 1] + cost // substitution
+      );
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        best = Math.min(best, dp[i - 2][j - 2] + 1); // adjacent transposition
+      }
+      dp[i][j] = best;
+    }
+  }
+  return dp[alen][blen];
+}
+
+function sameLetterMultiset(a: string, b: string): boolean {
+  if (a.length !== b.length || a.length < 5) return false;
+  return a.split('').sort().join('') === b.split('').sort().join('');
+}
+
+export interface MatchOutcome {
+  matched: boolean;
+  entry: AnswerEntry | null;
+  matchKind: 'none' | 'exact' | 'alias' | 'fuzzy';
+  distance: number;
+}
+
+export function matchGuessAgainstAnswers(
+  rawGuess: string,
+  answers: AnswerEntry[],
+  mode: MatchMode = 'smart'
+): MatchOutcome {
+  const guessExact = normalizeGuess(rawGuess, false);
+  const guessSing = normalizeGuess(rawGuess, true);
+  if (!guessSing) {
+    return { matched: false, entry: null, matchKind: 'none', distance: 99 };
+  }
+
+  // Stage 1 & 2: Exact or Alias match (zero false-positives)
+  for (const entry of answers) {
+    const targetExact = normalizeGuess(entry.text, false);
+    const targetSing = normalizeGuess(entry.text, true);
+    if (guessExact === targetExact || guessSing === targetSing) {
+      return {
+        matched: true,
+        entry,
+        matchKind: 'exact',
+        distance: 0,
+      };
+    }
+    if (entry.aliases?.length) {
+      for (const alias of entry.aliases) {
+        const aliasExact = normalizeGuess(alias, false);
+        const aliasSing = normalizeGuess(alias, true);
+        if (aliasSing && (guessExact === aliasExact || guessSing === aliasSing)) {
+          return {
+            matched: true,
+            entry,
+            matchKind: 'alias',
+            distance: 0,
+          };
+        }
+      }
+    }
+  }
+
+  if (mode === 'strict') {
+    return { matched: false, entry: null, matchKind: 'none', distance: 99 };
+  }
+
+  // Stage 3: Multi-word token-sort equivalence (e.g. "pepperoni pizza" vs "pizza pepperoni")
+  const guessSorted = tokenSortKey(guessSing);
+  if (guessSing.includes(' ')) {
+    for (const entry of answers) {
+      const targetSing = normalizeGuess(entry.text, true);
+      if (targetSing.includes(' ') && tokenSortKey(targetSing) === guessSorted) {
+        return { matched: true, entry, matchKind: 'fuzzy', distance: 1 };
+      }
+    }
+  }
+
+  // Stage 4: Length-gated Damerau-Levenshtein + Phonetic Skeleton
+  // <= 3 chars: exact only (already checked above)
+  if (guessSing.length <= 3) {
+    return { matched: false, entry: null, matchKind: 'none', distance: 99 };
+  }
+
+  const guessPhonetic = phoneticKey(guessSing);
+  let bestEntry: AnswerEntry | null = null;
+  let bestDist = 99;
+
+  for (const entry of answers) {
+    const candidates = [entry.text, ...(entry.aliases || [])];
+    for (const cand of candidates) {
+      const target = normalizeGuess(cand, true);
+      if (!target || target.length <= 3) continue;
+
+      const maxLen = Math.max(guessSing.length, target.length);
+      const minLen = Math.min(guessSing.length, target.length);
+      const maxAllowed = minLen >= 7 || (maxLen >= 7 && minLen >= 6) ? 2 : 1;
+
+      if (Math.abs(guessSing.length - target.length) > maxAllowed) continue;
+
+      const dist = damerauLevenshtein(guessSing, target);
+      if (dist > maxAllowed) continue;
+
+      // For distance === 2 on 7+ char words, require shared initial letter, phonetic skeleton, or anagram
+      if (dist === 2) {
+        const sameInitial = guessSing[0] === target[0];
+        const samePhone = guessPhonetic.length >= 3 && guessPhonetic === phoneticKey(target);
+        const isAnagram = sameLetterMultiset(guessSing, target);
+        if (!sameInitial && !samePhone && !isAnagram) continue;
+        // Guard numeric suffixes (e.g. "iphone 14" vs "iphone 16")
+        if (/\d/.test(guessSing) || /\d/.test(target)) {
+          const gNums = guessSing.replace(/\D+/g, '');
+          const tNums = target.replace(/\D+/g, '');
+          if (gNums !== tNums) continue;
+        }
+      }
+
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestEntry = entry;
+      }
+    }
+  }
+
+  if (bestEntry) {
+    return {
+      matched: true,
+      entry: bestEntry,
+      matchKind: 'fuzzy',
+      distance: bestDist,
+    };
+  }
+
+  return { matched: false, entry: null, matchKind: 'none', distance: 99 };
+}
+
+const TIER_ALIASES: Record<string, RarityTier> = {
+  plankton: 'plankton',
+  common: 'plankton',
+  '10': 'plankton',
+  '1': 'plankton',
+  'too clever': 'too_clever',
+  tooclever: 'too_clever',
+  too_clever: 'too_clever',
+  clever: 'too_clever',
+  '15': 'too_clever',
+  '2': 'too_clever',
+  schooler: 'schooler',
+  medium: 'schooler',
+  uncommon: 'schooler',
+  '30': 'schooler',
+  '3': 'schooler',
+  rare: 'rare',
+  '60': 'rare',
+  '4': 'rare',
+  'deep cut': 'deep_cut',
+  deepcut: 'deep_cut',
+  deep_cut: 'deep_cut',
+  deep: 'deep_cut',
+  epic: 'deep_cut',
+  '90': 'deep_cut',
+  '5': 'deep_cut',
+  'one in a krillion': 'krillion',
+  krillion: 'krillion',
+  legendary: 'krillion',
+  '120': 'krillion',
+  '6': 'krillion',
+};
+
+export function parseTierToken(raw?: string): RarityTier | null {
+  if (!raw) return null;
+  const clean = raw.trim().toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ');
+  return TIER_ALIASES[clean] || TIER_ALIASES[clean.replace(/\s+/g, '_')] || null;
+}
+
+/**
+ * Parses creator bulk-pasted lines:
+ * Supports:
+ * - "Pepperoni, plankton" (everythingle.com style)
+ * - "Kyoto Ramen | krillion | Our rainy 2am anniversary dinner! | ramen;kyoto"
+ * - Plain lines (auto-graded smoothly across the 6 tiers from top=common to bottom=krillion)
+ */
+export function parseBulkAnswers(rawBlock: string): AnswerEntry[] {
+  const lines = String(rawBlock || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0 && !l.startsWith('#'));
+
+  if (!lines.length) return [];
+
+  const parsed: Array<{ text: string; explicitTier: RarityTier | null; note?: string; aliases?: string[] }> = [];
+  const seen = new Set<string>();
+
+  for (const line of lines) {
+    let text = line;
+    let explicitTier: RarityTier | null = null;
+    let note: string | undefined;
+    let aliases: string[] | undefined;
+
+    if (line.includes('|')) {
+      const parts = line.split('|').map((p) => p.trim());
+      text = parts[0] || '';
+      explicitTier = parseTierToken(parts[1]);
+      if (parts[2]) note = parts[2].slice(0, 60);
+      if (parts[3]) {
+        aliases = parts[3]
+          .split(/[;,]/)
+          .map((a) => a.trim())
+          .filter(Boolean);
+      }
+    } else if (line.includes(',')) {
+      const lastComma = line.lastIndexOf(',');
+      const left = line.slice(0, lastComma).trim();
+      const right = line.slice(lastComma + 1).trim();
+      const maybeTier = parseTierToken(right);
+      if (maybeTier && left) {
+        text = left;
+        explicitTier = maybeTier;
+      }
+    }
+
+    text = text.trim().slice(0, 64);
+    if (!text) continue;
+    const key = normalizeGuess(text, true);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+
+    parsed.push({ text, explicitTier, note, aliases });
+  }
+
+  const total = parsed.length;
+  return parsed.map((item, idx) => {
+    if (item.explicitTier) {
+      return {
+        text: item.text,
+        tier: item.explicitTier,
+        ...(item.note ? { note: item.note } : {}),
+        ...(item.aliases?.length ? { aliases: item.aliases } : {}),
+      };
+    }
+    // Smooth rarity curve if user only pasted raw words (first words = common, last words = rarest)
+    let autoTier: RarityTier = 'schooler';
+    if (total <= 3) {
+      const mini: RarityTier[] = ['krillion', 'deep_cut', 'rare'];
+      autoTier = mini[idx] || 'schooler';
+    } else {
+      const ratio = idx / Math.max(1, total - 1);
+      const tierIdx = Math.min(TIER_ORDER.length - 1, Math.floor(ratio * TIER_ORDER.length));
+      autoTier = TIER_ORDER[tierIdx];
+    }
+    return {
+      text: item.text,
+      tier: autoTier,
+      ...(item.note ? { note: item.note } : {}),
+      ...(item.aliases?.length ? { aliases: item.aliases } : {}),
+    };
+  });
+}
+
+export function serializeAnswersToBulk(answers: AnswerEntry[]): string {
+  return answers
+    .map((a) => {
+      if (a.note || (a.aliases && a.aliases.length > 0)) {
+        const aliasPart = a.aliases?.length ? ` | ${a.aliases.join(';')}` : '';
+        return `${a.text} | ${a.tier} | ${a.note || ''}${aliasPart}`.replace(/\s+\|\s*$/, '');
+      }
+      return `${a.text}, ${a.tier}`;
+    })
+    .join('\n');
+}

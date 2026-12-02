@@ -1,0 +1,34 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { TierSprite } from '../components/PixelSprites.tsx';
+
+const title = '404 – Lost in the Hadal Trench | CustomKrillion.com';
+const description =
+  'This sonar coordinate returned no echo. Return to the Custom Krillion Maker, browse 15 graded prompt packs, or enter a 6-character friend dive code.';
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  canonicalPath="/404.html"
+  noindex={true}
+  allowSocialBar={false}
+>
+  <section class="ck-404-card">
+    <div class="ck-404-sprite">
+      <TierSprite tier="krillion" size={64} glow />
+    </div>
+    <p class="ck-subpage-eyebrow">404 · NO ECHO AT 10,900M</p>
+    <h1>This Coordinate Returned No Echo</h1>
+    <p class="hero-lead">
+      The page or shared short code you requested does not exist or may have a typo. Surface back to one of our main
+      studios below to start playing or building right away.
+    </p>
+    <div class="hero-quick-links" style="justify-content: center;">
+      <a href="/" class="btn-descend">CUSTOM KRILLION MAKER</a>
+      <a href="/prompts/" class="btn-cyan">15 GRADED PACKS</a>
+      <a href="/friends/" class="btn-quiet">ENTER FRIEND CODE</a>
+      <a href="/reel-studio/" class="btn-quiet">9:16 REEL STUDIO</a>
+    </div>
+  </section>
+</BaseLayout>

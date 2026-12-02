@@ -1,0 +1,300 @@
+---
+export interface Props {
+  variant: 'depth-scale' | 'autocorrect-flow' | 'reel-safezone' | 'gift-envelope' | 'multiplayer-modes';
+}
+
+const { variant } = Astro.props;
+---
+
+{
+  variant === 'depth-scale' && (
+    <figure class="ck-visual-fig">
+      <svg viewBox="0 0 820 310" role="img" aria-labelledby="vis-depth-title vis-depth-desc">
+        <title id="vis-depth-title">Custom Krillion 6-Tier Rarity &amp; Ocean Depth Zones</title>
+        <desc id="vis-depth-desc">
+          Diagram mapping the 6 Custom Krillion rarity tiers from Plankton (+10) near 0m Ocean Surface down to One in a
+          Krillion (+120) at the 10,900m Challenger Deep trench floor.
+        </desc>
+        <rect x="2" y="2" width="816" height="306" fill="#050a14" stroke="#1b3050" stroke-width="3" />
+        <rect x="18" y="18" width="784" height="44" fill="#101d33" stroke="#1b3050" stroke-width="2" />
+        <text x="34" y="47" fill="#e8f1ff" font-family="VT323, ui-monospace, monospace" font-size="24" letter-spacing="1">
+          RARER ANSWERS SINK DEEPER: 6 TIERS VS. OCEAN LANDMARKS
+        </text>
+        <text x="642" y="46" fill="#4de3ff" font-family="VT323, ui-monospace, monospace" font-size="19" letter-spacing="1.5">
+          0M → 10,900M SCALE
+        </text>
+
+        <g font-family="VT323, ui-monospace, monospace">
+          <rect x="18" y="80" width="122" height="206" fill="#0a1523" stroke="#8fa3c4" stroke-width="2" />
+          <rect x="18" y="80" width="122" height="6" fill="#8fa3c4" />
+          <text x="30" y="110" fill="#8fa3c4" font-size="19" letter-spacing="1">PLANKTON</text>
+          <text x="30" y="144" fill="#e8f1ff" font-size="28">+10 PTS</text>
+          <text x="30" y="176" fill="#7d93b8" font-size="17">0m–200m</text>
+          <text x="30" y="196" fill="#7d93b8" font-size="17">Sunlight Zone</text>
+          <text x="30" y="236" fill="#8fa3c4" font-size="16">Obvious first</text>
+          <text x="30" y="255" fill="#8fa3c4" font-size="16">pick crowds</text>
+          <text x="30" y="274" fill="#8fa3c4" font-size="16">type first.</text>
+
+          <rect x="150" y="80" width="122" height="206" fill="#0a1523" stroke="#ff9f43" stroke-width="2" />
+          <rect x="150" y="80" width="122" height="6" fill="#ff9f43" />
+          <text x="162" y="110" fill="#ff9f43" font-size="19" letter-spacing="1">TOO CLEVER</text>
+          <text x="162" y="144" fill="#e8f1ff" font-size="28">+15 PTS</text>
+          <text x="162" y="176" fill="#7d93b8" font-size="17">332m</text>
+          <text x="162" y="196" fill="#7d93b8" font-size="17">Scuba Limit</text>
+          <text x="162" y="236" fill="#ffbe76" font-size="16">Predictable</text>
+          <text x="162" y="255" fill="#ffbe76" font-size="16">quirky pick</text>
+          <text x="162" y="274" fill="#ffbe76" font-size="16">groups rush.</text>
+
+          <rect x="282" y="80" width="122" height="206" fill="#0a1523" stroke="#4de3ff" stroke-width="2" />
+          <rect x="282" y="80" width="122" height="6" fill="#4de3ff" />
+          <text x="294" y="110" fill="#4de3ff" font-size="19" letter-spacing="1">SCHOOLER</text>
+          <text x="294" y="144" fill="#e8f1ff" font-size="28">+30 PTS</text>
+          <text x="294" y="176" fill="#7d93b8" font-size="17">650m–950m</text>
+          <text x="294" y="196" fill="#7d93b8" font-size="17">Twilight Reef</text>
+          <text x="294" y="236" fill="#9fefff" font-size="16">Solid mid-tier</text>
+          <text x="294" y="255" fill="#9fefff" font-size="16">recall past</text>
+          <text x="294" y="274" fill="#9fefff" font-size="16">top answers.</text>
+
+          <rect x="414" y="80" width="122" height="206" fill="#0a1523" stroke="#ff5252" stroke-width="2" />
+          <rect x="414" y="80" width="122" height="6" fill="#ff5252" />
+          <text x="426" y="110" fill="#ff5252" font-size="19" letter-spacing="1">RARE</text>
+          <text x="426" y="144" fill="#e8f1ff" font-size="28">+60 PTS</text>
+          <text x="426" y="176" fill="#7d93b8" font-size="17">1,000m–2,200m</text>
+          <text x="426" y="196" fill="#7d93b8" font-size="17">Midnight Zone</text>
+          <text x="426" y="236" fill="#ff9e9e" font-size="16">Anglerfish &amp;</text>
+          <text x="426" y="255" fill="#ff9e9e" font-size="16">giant squid</text>
+          <text x="426" y="274" fill="#ff9e9e" font-size="16">territory.</text>
+
+          <rect x="546" y="80" width="122" height="206" fill="#0a1523" stroke="#9d7bff" stroke-width="2" />
+          <rect x="546" y="80" width="122" height="6" fill="#9d7bff" />
+          <text x="558" y="110" fill="#9d7bff" font-size="19" letter-spacing="1">DEEP CUT</text>
+          <text x="558" y="144" fill="#e8f1ff" font-size="28">+90 PTS</text>
+          <text x="558" y="176" fill="#7d93b8" font-size="17">3,800m</text>
+          <text x="558" y="196" fill="#7d93b8" font-size="17">Titanic Wreck</text>
+          <text x="558" y="236" fill="#c7b3ff" font-size="16">Abyssal plain</text>
+          <text x="558" y="255" fill="#c7b3ff" font-size="16">specialist or</text>
+          <text x="558" y="274" fill="#c7b3ff" font-size="16">cult recall.</text>
+
+          <rect x="678" y="80" width="124" height="206" fill="#171223" stroke="#ffd166" stroke-width="2" />
+          <rect x="678" y="80" width="124" height="6" fill="#ffd166" />
+          <text x="690" y="110" fill="#ffd166" font-size="19" letter-spacing="1">KRILLION</text>
+          <text x="690" y="144" fill="#e8f1ff" font-size="28">+120 PTS</text>
+          <text x="690" y="176" fill="#ffe08a" font-size="17">10,900m</text>
+          <text x="690" y="196" fill="#ffe08a" font-size="17">Trench Floor</text>
+          <text x="690" y="236" fill="#ffe9a8" font-size="16">Challenger Deep</text>
+          <text x="690" y="255" fill="#ffe9a8" font-size="16">legendary</text>
+          <text x="690" y="274" fill="#ffe9a8" font-size="16">dive pull.</text>
+        </g>
+      </svg>
+      <figcaption>
+        Every Custom Krillion round scales smoothly across 1–30 prompts so hitting top rarity pulls reaches Challenger Deep
+        (10,900m+).
+      </figcaption>
+    </figure>
+  )
+}
+
+{
+  variant === 'autocorrect-flow' && (
+    <figure class="ck-visual-fig">
+      <svg viewBox="0 0 820 250" role="img" aria-labelledby="vis-auto-title vis-auto-desc">
+        <title id="vis-auto-title">4-Stage Smart Autocorrect &amp; Creator Missed-Word Promotion</title>
+        <desc id="vis-auto-desc">
+          Flowchart showing how typed guesses pass through normalization, aliases, token sort, Damerau-Levenshtein
+          fuzzy matching, and creator live promotion without changing the share URL.
+        </desc>
+        <rect x="2" y="2" width="816" height="246" fill="#050a14" stroke="#1b3050" stroke-width="3" />
+        <text x="24" y="38" fill="#e8f1ff" font-family="VT323, ui-monospace, monospace" font-size="24" letter-spacing="0.8">
+          4-STAGE SMART AUTOCORRECT (&lt;5MS) · EXAMPLE: “BARTISAS” → BARISTA
+        </text>
+
+        <g font-family="VT323, ui-monospace, monospace">
+          <rect x="24" y="58" width="176" height="114" fill="#0a1523" stroke="#4de3ff" stroke-width="2" />
+          <text x="36" y="86" fill="#4de3ff" font-size="19">1. NORMALIZE</text>
+          <text x="36" y="114" fill="#e8f1ff" font-size="17">Strip accents, leading</text>
+          <text x="36" y="135" fill="#e8f1ff" font-size="17">a/an/the, UK/US</text>
+          <text x="36" y="156" fill="#e8f1ff" font-size="17">variants &amp; plurals.</text>
+
+          <line x1="204" y1="115" x2="224" y2="115" stroke="#4de3ff" stroke-width="2" stroke-dasharray="4 3" />
+
+          <rect x="228" y="58" width="176" height="114" fill="#0a1523" stroke="#ff9f43" stroke-width="2" />
+          <text x="240" y="86" fill="#ff9f43" font-size="19">2. EXACT &amp; ALIAS</text>
+          <text x="240" y="114" fill="#e8f1ff" font-size="17">Matches primary text</text>
+          <text x="240" y="135" fill="#e8f1ff" font-size="17">or creator aliases</text>
+          <text x="240" y="156" fill="#e8f1ff" font-size="17">(e.g. PSL, MUN).</text>
+
+          <line x1="408" y1="115" x2="428" y2="115" stroke="#4de3ff" stroke-width="2" stroke-dasharray="4 3" />
+
+          <rect x="432" y="58" width="176" height="114" fill="#0a1523" stroke="#9d7bff" stroke-width="2" />
+          <text x="444" y="86" fill="#9d7bff" font-size="19">3. FUZZY + SOUND</text>
+          <text x="444" y="114" fill="#e8f1ff" font-size="17">Damerau-Levenshtein</text>
+          <text x="444" y="135" fill="#e8f1ff" font-size="17">+ Double-Metaphone</text>
+          <text x="444" y="156" fill="#e8f1ff" font-size="17">guarded by length.</text>
+
+          <line x1="612" y1="115" x2="632" y2="115" stroke="#ff5d8f" stroke-width="2" stroke-dasharray="4 3" />
+
+          <rect x="636" y="58" width="160" height="114" fill="#171223" stroke="#ff5d8f" stroke-width="2" />
+          <text x="648" y="86" fill="#ff5d8f" font-size="19">4. LIVE PROMOTE</text>
+          <text x="648" y="114" fill="#e8f1ff" font-size="17">Unmatched words log</text>
+          <text x="648" y="135" fill="#e8f1ff" font-size="17">to Top Missed; host</text>
+          <text x="648" y="156" fill="#e8f1ff" font-size="17">approves in 1 click.</text>
+
+          <rect x="24" y="190" width="772" height="40" fill="#101d33" stroke="#1b3050" stroke-width="2" />
+          <text x="38" y="216" fill="#7d93b8" font-size="18">
+            LENGTH GUARD: &lt;=3 chars require exact match · 4–6 chars allow 1 typo · 7+ chars allow 2 edits w/ sound check
+          </text>
+        </g>
+      </svg>
+      <figcaption>
+        Unlike static makers, friends never lose a round to a 1-letter typo, and creators can approve clever missed
+        answers live on the exact same /d/[code]/ short link.
+      </figcaption>
+    </figure>
+  )
+}
+
+{
+  variant === 'reel-safezone' && (
+    <figure class="ck-visual-fig">
+      <svg viewBox="0 0 820 250" role="img" aria-labelledby="vis-reel-title vis-reel-desc">
+        <title id="vis-reel-title">9:16 TikTok &amp; Campus Club Promo Reel Script Blueprint</title>
+        <desc id="vis-reel-desc">
+          Storyboard illustrating the 9:16 vertical stage safe zones and 3-beat hook: Prompt hook, intentional no-echo
+          suspense, One in a Krillion plunge, and club CTA finale card.
+        </desc>
+        <rect x="2" y="2" width="816" height="246" fill="#050a14" stroke="#1b3050" stroke-width="3" />
+        <text x="24" y="38" fill="#e8f1ff" font-family="VT323, ui-monospace, monospace" font-size="24" letter-spacing="0.8">
+          3-BEAT VIRAL 9:16 KRILLION PROMO REEL FORMULA
+        </text>
+        <g font-family="VT323, ui-monospace, monospace">
+          <rect x="24" y="58" width="180" height="168" fill="#0a1523" stroke="#4de3ff" stroke-width="2" />
+          <text x="38" y="86" fill="#4de3ff" font-size="18">BEAT 1 · 0–2S HOOK</text>
+          <text x="38" y="116" fill="#e8f1ff" font-size="21">On-Screen Prompt</text>
+          <text x="38" y="146" fill="#7d93b8" font-size="17">“Best club to join on</text>
+          <text x="38" y="166" fill="#7d93b8" font-size="17">campus this fall?”</text>
+          <text x="38" y="206" fill="#4de3ff" font-size="17">Hooks viewer fast.</text>
+
+          <rect x="220" y="58" width="180" height="168" fill="#0a1523" stroke="#ff9f43" stroke-width="2" />
+          <text x="234" y="86" fill="#ff9f43" font-size="18">BEAT 2 · 2–5S TWIST</text>
+          <text x="234" y="116" fill="#e8f1ff" font-size="21">Fake “no echo”</text>
+          <text x="234" y="146" fill="#7d93b8" font-size="17">Types cliche guess</text>
+          <text x="234" y="166" fill="#ff9f43" font-size="17">→ “no echo — deeper”</text>
+          <text x="234" y="206" fill="#ffd89b" font-size="17">Retention spike.</text>
+
+          <rect x="416" y="58" width="180" height="168" fill="#171223" stroke="#ffd166" stroke-width="2" />
+          <text x="430" y="86" fill="#ffd166" font-size="18">BEAT 3 · 5–9S DROP</text>
+          <text x="430" y="116" fill="#e8f1ff" font-size="21">1 in a Krillion +120</text>
+          <text x="430" y="146" fill="#ffe9a8" font-size="17">Types your club /</text>
+          <text x="430" y="166" fill="#ffe9a8" font-size="17">song → +3,840m plunge</text>
+          <text x="430" y="206" fill="#ff5d8f" font-size="17">Perk note pops up.</text>
+
+          <rect x="612" y="58" width="184" height="168" fill="#0a1523" stroke="#ff5d8f" stroke-width="2" />
+          <text x="626" y="86" fill="#ff5d8f" font-size="18">FINALE · 9–12S CTA</text>
+          <text x="626" y="116" fill="#e8f1ff" font-size="21">Clean Promo Card</text>
+          <text x="626" y="146" fill="#7d93b8" font-size="17">Time, Room &amp; @handle</text>
+          <text x="626" y="166" fill="#7d93b8" font-size="17">inside safe zones.</text>
+          <text x="626" y="206" fill="#4de3ff" font-size="17">Zero ads on stage.</text>
+        </g>
+      </svg>
+      <figcaption>
+        3-2-1 Auto-Play hides editor chrome and TikTok safe-zone guides automatically while your phone records the clean
+        9:16 vertical stage.
+      </figcaption>
+    </figure>
+  )
+}
+
+{
+  variant === 'gift-envelope' && (
+    <figure class="ck-visual-fig">
+      <svg viewBox="0 0 820 240" role="img" aria-labelledby="vis-gift-title vis-gift-desc">
+        <title id="vis-gift-title">Mobile Birthday &amp; Couple Gift Custom Krillion Flow</title>
+        <desc id="vis-gift-desc">
+          Four-step mobile gift dive flow: Opening gift envelope card, 3 to 5 inside-joke rounds, Answer Note memory
+          popups on match, and a 9:16 keepsake scorecard.
+        </desc>
+        <rect x="2" y="2" width="816" height="236" fill="#050a14" stroke="#1b3050" stroke-width="3" />
+        <text x="24" y="38" fill="#e8f1ff" font-family="VT323, ui-monospace, monospace" font-size="24" letter-spacing="0.8">
+          TURN INSIDE JOKES INTO A PLAYABLE BIRTHDAY DIVE LINK
+        </text>
+        <g font-family="VT323, ui-monospace, monospace">
+          <rect x="24" y="58" width="178" height="156" fill="#171223" stroke="#ff5d8f" stroke-width="2" />
+          <text x="38" y="86" fill="#ff5d8f" font-size="18">1. GIFT ENVELOPE</text>
+          <text x="38" y="116" fill="#e8f1ff" font-size="21">Personal Intro Note</text>
+          <text x="38" y="146" fill="#ffb8ce" font-size="17">Addresses partner or</text>
+          <text x="38" y="166" fill="#ffb8ce" font-size="17">bestie by name before</text>
+          <text x="38" y="186" fill="#ffb8ce" font-size="17">Round 1 starts.</text>
+
+          <rect x="220" y="58" width="178" height="156" fill="#0a1523" stroke="#4de3ff" stroke-width="2" />
+          <text x="234" y="86" fill="#4de3ff" font-size="18">2. 3–5 SHORT ROUNDS</text>
+          <text x="234" y="116" fill="#e8f1ff" font-size="21">No 7-Round Chore</text>
+          <text x="234" y="146" fill="#7d93b8" font-size="17">40s or Untimed mode +</text>
+          <text x="234" y="166" fill="#7d93b8" font-size="17">Smart Autocorrect for</text>
+          <text x="234" y="186" fill="#7d93b8" font-size="17">relaxed phone play.</text>
+
+          <rect x="416" y="58" width="178" height="156" fill="#0a1523" stroke="#9d7bff" stroke-width="2" />
+          <text x="430" y="86" fill="#9d7bff" font-size="18">3. ANSWER NOTES</text>
+          <text x="430" y="116" fill="#e8f1ff" font-size="21">Memory Popups</text>
+          <text x="430" y="146" fill="#7d93b8" font-size="17">60-char note pops up</text>
+          <text x="430" y="166" fill="#7d93b8" font-size="17">on match (“Where we</text>
+          <text x="430" y="186" fill="#7d93b8" font-size="17">missed the train”).</text>
+
+          <rect x="612" y="58" width="184" height="156" fill="#0a1523" stroke="#ffd166" stroke-width="2" />
+          <text x="626" y="86" fill="#ffd166" font-size="18">4. FINALE KEEPSAKE</text>
+          <text x="626" y="116" fill="#e8f1ff" font-size="21">Short Link + PNG</text>
+          <text x="626" y="146" fill="#7d93b8" font-size="17">Reveals birthday note</text>
+          <text x="626" y="166" fill="#7d93b8" font-size="17">+ exports 9:16 pixel</text>
+          <text x="626" y="186" fill="#7d93b8" font-size="17">Story scorecard.</text>
+        </g>
+      </svg>
+      <figcaption>
+        Designed specifically for non-technical mobile creators making personalized boyfriend, girlfriend, or best-friend
+        birthday games.
+      </figcaption>
+    </figure>
+  )
+}
+
+{
+  variant === 'multiplayer-modes' && (
+    <figure class="ck-visual-fig">
+      <svg viewBox="0 0 820 240" role="img" aria-labelledby="vis-multi-title vis-multi-desc">
+        <title id="vis-multi-title">Playing Custom Krillion With Friends &amp; Discord 1v1 Modes</title>
+        <desc id="vis-multi-desc">
+          Comparison diagram of async 6-character short-link challenges, live Discord voice screen-sharing, and
+          missed-word host promotion.
+        </desc>
+        <rect x="2" y="2" width="816" height="236" fill="#050a14" stroke="#1b3050" stroke-width="3" />
+        <text x="24" y="38" fill="#e8f1ff" font-family="VT323, ui-monospace, monospace" font-size="24" letter-spacing="0.8">
+          PLAY WITH FRIENDS: SHORT LINKS + LIVE DISCORD 1V1
+        </text>
+        <g font-family="VT323, ui-monospace, monospace">
+          <rect x="24" y="58" width="242" height="156" fill="#0a1523" stroke="#4de3ff" stroke-width="2" />
+          <text x="40" y="86" fill="#4de3ff" font-size="18">ASYNC CHALLENGE</text>
+          <text x="40" y="116" fill="#e8f1ff" font-size="21">6-Char /d/k7m9p2/ Link</text>
+          <text x="40" y="146" fill="#7d93b8" font-size="17">Drop one short link in Discord,</text>
+          <text x="40" y="166" fill="#7d93b8" font-size="17">WhatsApp, or iMessage. Friends</text>
+          <text x="40" y="186" fill="#7d93b8" font-size="17">post depths to Top 20 board.</text>
+
+          <rect x="288" y="58" width="242" height="156" fill="#0a1523" stroke="#9d7bff" stroke-width="2" />
+          <text x="304" y="86" fill="#9d7bff" font-size="18">DISCORD 1V1 RACE</text>
+          <text x="304" y="116" fill="#e8f1ff" font-size="21">Simultaneous 25s Dive</text>
+          <text x="304" y="146" fill="#7d93b8" font-size="17">Open the same /d/[code]/ link</text>
+          <text x="304" y="166" fill="#7d93b8" font-size="17">in voice chat, count 3-2-1, and</text>
+          <text x="304" y="186" fill="#7d93b8" font-size="17">paste your 7-tier emoji grid.</text>
+
+          <rect x="552" y="58" width="244" height="156" fill="#171223" stroke="#ff5d8f" stroke-width="2" />
+          <text x="568" y="86" fill="#ff5d8f" font-size="18">NO-ECHO PROMOTION</text>
+          <text x="568" y="116" fill="#e8f1ff" font-size="21">1-Click Host Review</text>
+          <text x="568" y="146" fill="#ffb8ce" font-size="17">Friend argued their rare answer</text>
+          <text x="568" y="166" fill="#ffb8ce" font-size="17">deserved credit? Promote from</text>
+          <text x="568" y="186" fill="#ffb8ce" font-size="17">Top Missed without a new link.</text>
+        </g>
+      </svg>
+      <figcaption>
+        Short codes, persistent leaderboards, and live missed-word promotion turn solo quizzes into replayable Discord
+        group rituals.
+      </figcaption>
+    </figure>
+  )
+}

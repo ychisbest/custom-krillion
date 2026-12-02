@@ -1,0 +1,15 @@
+{
+  "enabled": false,
+  "native": {
+    "src": "",
+    "containerId": ""
+  },
+  "socialBar": {
+    "src": ""
+  },
+  "smartlink": {
+    "url": "",
+    "cooldownHours": 12,
+    "triggerOnClick": 2
+  }
+}

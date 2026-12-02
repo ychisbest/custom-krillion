@@ -1,0 +1,45 @@
+---
+import { adsConfig as ads } from '../../lib/adsConfig.ts';
+
+const sl = ads?.smartlink;
+const active = Boolean(ads?.enabled && sl?.url);
+---
+
+{
+  active && (
+    <script
+      is:inline
+      data-smartlink-url={sl.url}
+      data-smartlink-cooldown={String(sl.cooldownHours ?? 12)}
+      data-smartlink-nth={String(sl.triggerOnClick ?? 2)}
+    >
+      (function () {
+        var el = document.currentScript;
+        if (!el) return;
+        var url = el.getAttribute('data-smartlink-url');
+        var hours = parseFloat(el.getAttribute('data-smartlink-cooldown') || '12');
+        var nth = parseInt(el.getAttribute('data-smartlink-nth') || '2', 10);
+        if (!url) return;
+        var KEY = '__ck_sl_last_ts';
+        var clicks = 0;
+        document.addEventListener(
+          'click',
+          function (ev) {
+            var btn = ev.target && ev.target.closest ? ev.target.closest('[data-smartlink-trigger]') : null;
+            if (!btn) return;
+            clicks += 1;
+            if (clicks < nth) return;
+            try {
+              var last = parseInt(localStorage.getItem(KEY) || '0', 10);
+              var now = Date.now();
+              if (now - last < hours * 3600 * 1000) return;
+              localStorage.setItem(KEY, String(now));
+              window.open(url, '_blank', 'noopener,noreferrer');
+            } catch (_) {}
+          },
+          { passive: true }
+        );
+      })();
+    </script>
+  )
+}

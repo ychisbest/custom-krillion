@@ -1,0 +1,242 @@
+---
+import MakerStudio from '../../../components/MakerStudio.tsx';
+import OceanVisuals from '../../../components/OceanVisuals.astro';
+import AdNative from '../../../components/ads/AdNative.astro';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+
+const title = 'Krillion in the Classroom – Free Teacher Bell-Ringer & Review Game';
+const description =
+  'Create classroom-ready Custom Krillion recall warmups for Geography, Chemistry, History, and ELA. Includes 40s timers, Smart Spelling forgiveness, projector mode, and zero student logins.';
+
+const subjects = [
+  {
+    subject: 'Chemistry & STEM',
+    prompt: 'Name an element on the Periodic Table',
+    common: 'Oxygen, Gold, Iron (+10)',
+    clever: 'Oganesson, Tungsten (+15)',
+    deep: 'Praseodymium, Dysprosium (+120)',
+  },
+  {
+    subject: 'U.S. & World Geography',
+    prompt: 'Name one of the 50 U.S. states or a sovereign nation',
+    common: 'California, France (+10)',
+    clever: 'Wyoming, Vatican City (+15)',
+    deep: 'Delaware, Suriname, Palau (+120)',
+  },
+  {
+    subject: 'English / ELA',
+    prompt: 'Name a literary device or rhetorical figure',
+    common: 'Metaphor, Simile (+10)',
+    clever: 'Onomatopoeia (+15)',
+    deep: 'Anagnorisis, Polysyndeton (+120)',
+  },
+  {
+    subject: 'AP Biology',
+    prompt: 'Name an organelle or structure inside a eukaryotic cell',
+    common: 'Mitochondria, Nucleus (+10)',
+    clever: 'Endoplasmic Reticulum (+15)',
+    deep: 'Peroxisome, Nucleolus (+120)',
+  },
+  {
+    subject: 'World History',
+    prompt: 'Name a major treaty, empire, or ancient trade city',
+    common: 'Roman Empire, Versailles (+10)',
+    clever: 'Byzantine Empire (+15)',
+    deep: 'Samarkand, Treaty of Tordesillas (+120)',
+  },
+];
+
+const faqs = [
+  {
+    q: 'Why does Krillion work so well as a 5-minute classroom bell-ringer?',
+    a: 'Traditional multiple-choice quizzes only reward recognition. Custom Krillion triggers active open-ended recall: every student easily gets a quick win with a Plankton answer (+10), then pushes their memory deeper for rarer vocabulary to sink past 3,800m.',
+  },
+  {
+    q: 'Will spelling mistakes discourage ELL or younger students?',
+    a: 'No—keep Smart Autocorrect enabled! Length-guarded fuzzy matching forgives tricky scientific or historical spellings (like "Praseodymium" or "Photosynthesis") when students drop or swap 1–2 letters, while showing the corrected spelling cleanly at round reveal.',
+  },
+  {
+    q: 'Do students need accounts, emails, or Chromebooks extensions?',
+    a: 'Zero logins and zero student PII required. Share the 6-character /d/ code on your whiteboard or LMS (Google Classroom / Canvas), or play whole-class on the front projector while teams call out answers.',
+  },
+  {
+    q: 'Can I turn off the countdown timer for discussion-heavy classes?',
+    a: 'Yes! Select Untimed in the Round Timer selector (or 40s / 60s for extended think time) so students can brainstorm rare curriculum terms without clock panic.',
+  },
+  {
+    q: 'How can Answer Notes double as instant study explanations?',
+    a: 'Add a short 60-character definition, date, or mnemonic as an Answer Note (for example on Dysprosium: "From Greek literally meaning hard to get at!"). Every time a student hits that term, the study note pops up automatically.',
+  },
+  {
+    q: 'How do I keep classroom leaderboard nicknames school-appropriate?',
+    a: 'Instruct students to use initials or desk numbers, and check your Teacher Creator Dashboard after class to see which real curriculum terms landed on Top Missed Words so you can reinforce or add them before the next period.',
+  },
+];
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    name: title,
+    url: 'https://customkrillion.com/templates/classroom/',
+    description,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'HowTo',
+    name: 'How to Run Custom Krillion in Your Classroom',
+    step: [
+      {
+        '@type': 'HowToStep',
+        name: 'Choose a curriculum template or word pack',
+        text: 'Start from U.S. States, Chemical Elements, World Countries, or paste your own unit vocabulary.',
+      },
+      {
+        '@type': 'HowToStep',
+        name: 'Set 40s or Untimed pacing with Smart Autocorrect',
+        text: 'Enable Smart Autocorrect so minor student spelling slips still receive full depth credit.',
+      },
+      {
+        '@type': 'HowToStep',
+        name: 'Project the 6-character /d/ code or play whole-class',
+        text: 'Share the short link in Google Classroom or Canvas and review the post-dive word recap together.',
+      },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Custom Krillion Maker', item: 'https://customkrillion.com/' },
+      {
+        '@type': 'ListItem',
+        position: 2,
+        name: 'Classroom & Teachers',
+        item: 'https://customkrillion.com/templates/classroom/',
+      },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map((f) => ({
+      '@type': 'Question',
+      name: f.q,
+      acceptedAnswer: { '@type': 'Answer', text: f.a },
+    })),
+  },
+];
+---
+
+<BaseLayout title={title} description={description} canonicalPath="/templates/classroom/" jsonLd={jsonLd}>
+  <header class="ck-subpage-header">
+    <a href="/" class="ck-subpage-brand">CUSTOM KRILLION</a>
+    <nav class="ck-breadcrumbs" aria-label="Breadcrumb">
+      <a href="/">Maker Home</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Classroom &amp; Teachers</span>
+    </nav>
+    <p class="ck-subpage-eyebrow">TEACHER MODE · ZERO STUDENT LOGINS · 40S + SMART SPELLING</p>
+    <h1>Krillion in the Classroom: Free Bell-Ringer &amp; Recall Review Maker</h1>
+    <p class="hero-lead">
+      Turn unit vocabulary, U.S. states, periodic elements, and historical concepts into a 3-minute retrieval game.
+      Pre-configured with relaxed <strong>40s timing</strong>, 4-stage spelling forgiveness, and short{' '}
+      <code>/d/</code> codes that work on every Chromebook, iPad, or classroom projector.
+    </p>
+  </header>
+
+  <MakerStudio presetId="classroom" client:load />
+
+  <div class="seo-prose">
+    <section class="seo-section">
+      <h2>Classroom Tiered Recall Rubrics Across 5 Subjects</h2>
+      <p>
+        Standard flashcard games treat every correct term identically. Krillion’s six depth tiers naturally map to Bloom’s
+        retrieval challenge—rewarding students who reach past obvious textbook headlines to uncover specialized
+        curriculum vocabulary.
+      </p>
+
+      <OceanVisuals variant="depth-scale" />
+
+      <div tabindex="0" role="region" aria-labelledby="tbl-class-cap" class="table-wrapper">
+        <table
+          style="--label-2: 'Bell-Ringer Prompt'; --label-3: 'Surface (+10)'; --label-4: 'Too Clever (+15)'; --label-5: '1 in a Krillion (+120)';"
+        >
+          <caption id="tbl-class-cap">Curriculum Custom Krillion Prompt Examples by Subject</caption>
+          <thead>
+            <tr>
+              <th>Subject Area</th>
+              <th>Bell-Ringer Prompt</th>
+              <th>Surface (+10)</th>
+              <th>Too Clever (+15)</th>
+              <th>One in a Krillion (+120)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              subjects.map((s) => (
+                <tr>
+                  <th>{s.subject}</th>
+                  <td>{s.prompt}</td>
+                  <td>{s.common}</td>
+                  <td>{s.clever}</td>
+                  <td>{s.deep}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <AdNative />
+
+    <section class="seo-section">
+      <h2>2 Classroom Delivery Modes (Individual Chromebooks vs. Whole-Class Projector)</h2>
+      <div class="ck-steps-grid">
+        <article class="ck-step-card">
+          <h3>Mode A · Individual Chromebooks / Tablets</h3>
+          <p>
+            Click <strong>Publish &amp; Get Short Link</strong>, write the 6-character <code>/d/xxxxxx/</code> link on
+            the board, and have students race solo for 2 minutes before comparing Top 20 class depths and funniest{' '}
+            <em>no echo</em> guesses.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <h3>Mode B · Whole-Class Projector Teams</h3>
+          <p>
+            Click <strong>Test Play Draft</strong> right inside the Maker on your smartboard, switch timer to{' '}
+            <strong>60s</strong> or <strong>Untimed</strong>, and have table groups agree on their rarest answer before
+            you type it in for the class.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <h3>Export .JSON for Next Semester</h3>
+          <p>
+            Click <strong>Export .JSON</strong> to save your unit deck to Google Drive so you can re-import and run the
+            same bell-ringer across multiple class periods or next semester.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <h3>Promote Valid Student Answers Live</h3>
+          <p>
+            Notice 8 students in Period 2 typed a valid alternate syllabus term? Open <strong>Manage Dive</strong> and
+            promote it from Top Missed Words before Period 3 walks in.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section class="ck-faq seo-section" aria-labelledby="class-faq-heading">
+      <h2 id="class-faq-heading">Teachers &amp; Classroom Krillion FAQ</h2>
+      {
+        faqs.map((item) => (
+          <details>
+            <summary>{item.q}</summary>
+            <p>{item.a}</p>
+          </details>
+        ))
+      }
+    </section>
+  </div>
+</BaseLayout>

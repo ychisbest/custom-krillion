@@ -1,0 +1,25 @@
+# CustomKrillion.com
+
+> Free online Custom Krillion game maker, 9:16 Promo Reel Studio, 15 pre-graded word packs, and short-link friend leaderboards — no login or downloads required.
+
+## Core Capabilities
+- **30-Second Custom Krillion Maker (`/`)**: Start from 4 zero-blank-page scenario presets (Birthday/Couple Gift, Campus Club Rush PR, Friends & Discord 1v1, Classroom Icebreaker) or remix 15 graded 6-tier word packs (1 to 30 rounds, `15s/25s/40s/60s/Untimed`).
+- **4-Stage Smart Autocorrect**: Client-side `<5ms` matcher combining normalization (articles, plurals, UK/US variants), creator aliases, token-sort, and length-gated Damerau-Levenshtein + phonetic matching (e.g. `bartisas` -> `Barista`), with per-round Smart/Strict toggle.
+- **Answer Notes & Gift Envelopes (`/templates/birthday-gift/`)**: Attach up to 60-character reveal notes (inside jokes, relationship memories, trivia) to any answer plus opening and finale gift cards.
+- **Short Links & Live Missed-Word Promotion (`/friends/`, `/d/[code]/`)**: Publish 6-character `/d/[code]/` links backed by Cloudflare D1 with asynchronous friend depth leaderboards, dynamic SVG Open Graph previews, and a secret `editToken` allowing creators to promote `no echo` guesses live without changing the share URL. All `/d/*` UGC routes send `noindex, nofollow` and are excluded from sitemaps.
+- **9:16 Vertical Promo Reel Studio (`/reel-studio/`)**: Ad-free vertical director stage with scripted fake `no echo` suspense beats, forced `One in a Krillion` plunge drops, club/event CTA finale cards, TikTok UI safe-zone preview, and 3-2-1 auto-play for clean mobile screen recording.
+- **Deep-Dive `.json` Interoperability**: Import and export JSON game files compatible with `deep-dive` and `everythingle` formats alongside bulk paste (`Word, tier` or `Word | tier | Answer Note | alias1;alias2`).
+
+## Public Indexable Routes
+- `https://customkrillion.com/` — Custom Krillion Maker, Playable 5-Round Demo Dive, and 9:16 Reel Studio workbench
+- `https://customkrillion.com/reel-studio/` — 9:16 TikTok & Campus Club Promo Reel Studio
+- `https://customkrillion.com/prompts/` — 15 Graded 6-Tier Word Packs & Random Prompt Generator
+- `https://customkrillion.com/friends/` — Friends & Discord 1v1 Hub + Short-Code Joiner
+- `https://customkrillion.com/templates/birthday-gift/` — Birthday & Partner Gift Custom Krillion Template
+- `https://customkrillion.com/templates/club-pr/` — Campus Club Rush, Model UN & Student Org PR Template
+- `https://customkrillion.com/templates/classroom/` — Teacher Bell-Ringer & Classroom Icebreaker Template
+- `https://customkrillion.com/templates/fandom/` — Anime, Gaming, Marvel & Pop Lore Fandom Template
+
+## Scoring & Depth Scale
+- Tiers: Plankton (`+10`), Too Clever (`+15`), Schooler (`+30`), Rare (`+60`), Deep Cut (`+90`), One in a Krillion (`+120`)
+- Ocean Landmarks: `0m` Ocean Surface, `332m` Scuba Limit, `1,000m` Midnight Zone (Anglerfish), `3,800m` Abyssal Zone (Titanic), `10,900m` Challenger Deep
