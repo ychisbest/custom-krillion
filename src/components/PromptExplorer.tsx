@@ -1,5 +1,6 @@
-import { useId, useState } from 'preact/hooks';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { EXTRA_PROMPT_IDEAS, WORD_PACKS } from '../data/packs.ts';
+import { trackEvent } from '../lib/analytics.ts';
 import { copyTextSafe, formatVoiceOverSafeStatus } from '../lib/clipboard.ts';
 import { Icon } from './Icons.tsx';
 import { PackPixelArt } from './PixelSprites.tsx';
@@ -21,38 +22,61 @@ export default function PromptExplorer() {
   const [spunPrompt, setSpunPrompt] = useState<{ prompt: string; hint: string; link: string } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState('');
+  const searchTimerRef = useRef<number | null>(null);
 
-  const filteredPacks = WORD_PACKS.filter((p) => {
-    if (category !== 'All' && p.category !== category) return false;
-    if (!query.trim()) return true;
-    const q = query.trim().toLowerCase();
-    return (
-      p.title.toLowerCase().includes(q) ||
-      p.prompt.toLowerCase().includes(q) ||
-      p.description.toLowerCase().includes(q) ||
-      p.answers.some((a) => a.text.toLowerCase().includes(q))
-    );
-  });
+  function filterPacks(cat: string, qRaw: string) {
+    const q = qRaw.trim().toLowerCase();
+    return WORD_PACKS.filter((p) => {
+      if (cat !== 'All' && p.category !== cat) return false;
+      if (!q) return true;
+      return (
+        p.title.toLowerCase().includes(q) ||
+        p.prompt.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q) ||
+        p.answers.some((a) => a.text.toLowerCase().includes(q))
+      );
+    });
+  }
+
+  const filteredPacks = filterPacks(category, query);
+
+  useEffect(() => {
+    if (!query.trim()) return;
+    if (searchTimerRef.current) window.clearTimeout(searchTimerRef.current);
+    searchTimerRef.current = window.setTimeout(() => {
+      trackEvent('packs_search', {
+        query_len: query.trim().length,
+        results_count: filterPacks(category, query).length,
+      });
+    }, 600);
+    return () => {
+      if (searchTimerRef.current) window.clearTimeout(searchTimerRef.current);
+    };
+  }, [query, category]);
 
   function spinRandomPrompt() {
     const pool = [
       ...WORD_PACKS.map((p) => ({
+        packId: p.id,
         prompt: p.prompt,
         hint: `Pre-graded with ${p.answers.length} answers across all 6 tiers`,
         link: `/?pack=${encodeURIComponent(p.id)}`,
       })),
-      ...EXTRA_PROMPT_IDEAS.map((x) => ({
+      ...EXTRA_PROMPT_IDEAS.map((x, i) => ({
+        packId: `idea-${i + 1}`,
         prompt: x.prompt,
         hint: `Plankton: ${x.planktonExample} · Krillion: ${x.krillionExample}`,
         link: `/?prompt=${encodeURIComponent(x.prompt)}`,
       })),
     ];
     const pick = pool[Math.floor(Math.random() * pool.length)];
-    setSpunPrompt(pick);
+    trackEvent('packs_spin', { pack_id: pick.packId });
+    setSpunPrompt({ prompt: pick.prompt, hint: pick.hint, link: pick.link });
   }
 
   async function handleCopyPrompt(id: string, text: string) {
     const ok = await copyTextSafe(text);
+    trackEvent('packs_copy_prompt', { pack_id: id, ok });
     setCopiedId(ok ? id : null);
     setStatusMsg(formatVoiceOverSafeStatus(ok ? 'Copied prompt!' : 'Copy failed'));
     window.setTimeout(() => {
@@ -64,6 +88,7 @@ export default function PromptExplorer() {
   function downloadPackJson(packId: string) {
     const pack = WORD_PACKS.find((p) => p.id === packId);
     if (!pack) return;
+    trackEvent('packs_download_json', { pack_id: packId });
     const diveJson = {
       title: `${pack.title} · Custom Krillion Pack`,
       timerSeconds: 25,
@@ -96,7 +121,7 @@ export default function PromptExplorer() {
             <div class="ck-spun-box">
               <strong>“{spunPrompt.prompt}”</strong>
               <p>{spunPrompt.hint}</p>
-              <a href={spunPrompt.link} class="ck-text-btn">
+              <a href={spunPrompt.link} class="ck-text-btn" data-track-click="packs_spun_remix">
                 LOAD THIS PROMPT INTO MAKER →
               </a>
             </div>
@@ -135,7 +160,13 @@ export default function PromptExplorer() {
               key={c}
               type="button"
               class={`ck-mini-tab ${category === c ? 'active' : ''}`}
-              onClick={() => setCategory(c)}
+              onClick={() => {
+                setCategory(c);
+                trackEvent('packs_filter', {
+                  category: c,
+                  results_count: filterPacks(c, query).length,
+                });
+              }}
             >
               {c}
             </button>
@@ -180,7 +211,12 @@ export default function PromptExplorer() {
                 </div>
 
                 <div class="pack-footer">
-                  <a href={`/?pack=${encodeURIComponent(p.id)}`} class="btn-cyan ck-btn-compact">
+                  <a
+                    href={`/?pack=${encodeURIComponent(p.id)}`}
+                    class="btn-cyan ck-btn-compact"
+                    data-track-click="packs_remix"
+                    onClick={() => trackEvent('packs_remix_click', { pack_id: p.id })}
+                  >
                     REMIX IN MAKER →
                   </a>
                   <button

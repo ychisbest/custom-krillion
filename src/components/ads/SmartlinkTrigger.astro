@@ -34,7 +34,13 @@ const active = Boolean(ads?.enabled && sl?.url);
               var now = Date.now();
               if (now - last < hours * 3600 * 1000) return;
               localStorage.setItem(KEY, String(now));
-              window.open(url, '_blank', 'noopener,noreferrer');
+              var triggerLabel = (btn.className || btn.tagName || 'cta').toString().slice(0, 48);
+              var opened = window.open(url, '_blank', 'noopener,noreferrer');
+              if (opened) {
+                window.__ckSendEv?.('smartlink_fire', { trigger: triggerLabel, clicks: clicks });
+              } else {
+                window.__ckSendEv?.('smartlink_blocked', { trigger: triggerLabel, clicks: clicks });
+              }
             } catch (_) {}
           },
           { passive: true }

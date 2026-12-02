@@ -12,6 +12,14 @@ import {
   parseBulkAnswers,
 } from '../src/lib/matcher.ts';
 import { computeMetersForTier, getDepthMilestone } from '../src/lib/types.ts';
+import {
+  classifyRouteGroup,
+  classifyTrafficSource,
+  isValidEventName,
+  normalizeAnalyticsPath,
+  sanitizeEventProps,
+  sanitizeSessionId,
+} from '../src/lib/analyticsCore.ts';
 
 console.log('Running CustomKrillion core engine tests...');
 
@@ -96,5 +104,39 @@ assert.equal(REEL_PRESETS.length, 3);
 assert.equal(computeMetersForTier('krillion', 7) * 7 >= 10900, true);
 assert.equal(getDepthMilestone(3850).zone, 'THE ABYSSAL ZONE');
 assert.equal(getDepthMilestone(10920).zone, 'CHALLENGER DEEP');
+
+// 9. Behavioral analytics helpers (normalization, route grouping, PII guardrails)
+assert.equal(normalizeAnalyticsPath('/d/K7m9P2/?editToken=secret'), '/d/:code/');
+assert.equal(normalizeAnalyticsPath('/prompts'), '/prompts/');
+assert.equal(normalizeAnalyticsPath('/templates/birthday-gift/'), '/templates/birthday-gift/');
+assert.equal(classifyRouteGroup('/'), 'home');
+assert.equal(classifyRouteGroup('/d/abc123/'), 'shared_dive');
+assert.equal(classifyRouteGroup('/prompts/'), 'prompts');
+assert.equal(classifyRouteGroup('/reel-studio/'), 'reel_studio');
+assert.equal(classifyRouteGroup('/friends/'), 'friends');
+assert.equal(classifyRouteGroup('/templates/classroom/'), 'template');
+assert.equal(classifyTrafficSource('', 'TikTok_Bio', 'customkrillion.com'), 'tiktok_bio');
+assert.equal(classifyTrafficSource('https://www.reddit.com/r/Krillion/', '', 'customkrillion.com'), 'reddit');
+assert.equal(classifyTrafficSource('https://customkrillion.com/prompts/', '', 'www.customkrillion.com'), 'internal');
+assert.equal(classifyTrafficSource('', '', 'customkrillion.com'), 'direct');
+assert.equal(isValidEventName('dive_round_complete'), true);
+assert.equal(isValidEventName('BAD-EVENT!'), false);
+assert.equal(sanitizeSessionId('ab!'), 'anon');
+assert.equal(sanitizeSessionId('sess_987abc'), 'sess_987abc');
+
+const cleanedProps = sanitizeEventProps({
+  round: 1,
+  outcome: 'fuzzy',
+  email: 'user@example.com',
+  userPassword: '123',
+  apiToken: 'xyz',
+  veryLong: 'x'.repeat(120),
+});
+assert.equal(cleanedProps.round, 1);
+assert.equal(cleanedProps.outcome, 'fuzzy');
+assert.equal('email' in cleanedProps, false);
+assert.equal('userpassword' in cleanedProps, false);
+assert.equal('apitoken' in cleanedProps, false);
+assert.equal(String(cleanedProps.verylong).length, 80);
 
 console.log('✅ All CustomKrillion core engine tests passed!');

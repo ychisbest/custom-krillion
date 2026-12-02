@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
+import { trackEvent } from '../lib/analytics.ts';
 import { Icon } from './Icons.tsx';
 import MakerStudio from './MakerStudio.tsx';
 import ReelStudio from './ReelStudio.tsx';
@@ -19,8 +20,14 @@ export default function HomeWorkbench({ initialTab = 'maker', presetId }: Props)
   });
 
   useEffect(() => {
-    const onJumpMaker = () => setActiveTab('maker');
-    const onJumpReel = () => setActiveTab('reel');
+    const onJumpMaker = () => {
+      setActiveTab('maker');
+      trackEvent('workbench_tab_switch', { tab: 'maker', via: 'hero' });
+    };
+    const onJumpReel = () => {
+      setActiveTab('reel');
+      trackEvent('workbench_tab_switch', { tab: 'reel', via: 'hero' });
+    };
     window.addEventListener('ck:jump-maker', onJumpMaker);
     window.addEventListener('ck:jump-reel', onJumpReel);
 
@@ -43,8 +50,9 @@ export default function HomeWorkbench({ initialTab = 'maker', presetId }: Props)
     };
   }, []);
 
-  function selectTab(next: TabKey, focusIt = false) {
+  function selectTab(next: TabKey, focusIt = false, via: 'tab' | 'callout' = 'tab') {
     setActiveTab(next);
+    trackEvent('workbench_tab_switch', { tab: next, via });
     const btn = tabRefs.current[next];
     if (btn) {
       btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -114,7 +122,7 @@ export default function HomeWorkbench({ initialTab = 'maker', presetId }: Props)
 
         <div role="tabpanel" aria-labelledby={`${uid}-tab-maker`} hidden={activeTab !== 'maker'}>
           <div class="ck-tabpanel-inner">
-            <MakerStudio presetId={presetId} onSwitchToReel={() => selectTab('reel')} />
+            <MakerStudio presetId={presetId} onSwitchToReel={() => selectTab('reel', false, 'callout')} />
           </div>
         </div>
 

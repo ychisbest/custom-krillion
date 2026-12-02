@@ -75,37 +75,37 @@ const path = Astro.url.pathname.endsWith('/') ? Astro.url.pathname : `${Astro.ur
     <p class="fathom ck-menu-rule"><span>Dive in</span></p>
 
     <nav aria-label="Main navigation" class="ck-menu-grid">
-      <a href="/" aria-current={path === '/' ? 'page' : undefined}>
+      <a href="/" data-track-click="menu_nav:maker" aria-current={path === '/' ? 'page' : undefined}>
         <svg class="ck-menu-icon" viewBox="0 0 20 20" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
           <path fill-rule="evenodd" d="M9 2h2v10h5v2h-2v2h-2v2H8v-2H6v-2H4v-2h5z"></path>
         </svg>
         <span>Custom Maker</span>
       </a>
-      <a href="/reel-studio/" aria-current={path === '/reel-studio/' ? 'page' : undefined}>
+      <a href="/reel-studio/" data-track-click="menu_nav:reel_studio" aria-current={path === '/reel-studio/' ? 'page' : undefined}>
         <svg class="ck-menu-icon" viewBox="0 0 20 20" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
           <path fill-rule="evenodd" d="M2 3h16v14H2V3zm2 2v2h2V5H4zm0 4v2h2V9H4zm0 4v2h2v-2H4zm10-8v2h2V5h-2zm0 4v2h2V9h-2zm0 4v2h2v-2h-2zM8 5v10h4V5H8z"></path>
         </svg>
         <span>9:16 Reel Studio</span>
       </a>
-      <a href="/prompts/" aria-current={path === '/prompts/' ? 'page' : undefined}>
+      <a href="/prompts/" data-track-click="menu_nav:prompts" aria-current={path === '/prompts/' ? 'page' : undefined}>
         <svg class="ck-menu-icon" viewBox="0 0 20 20" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
           <path fill-rule="evenodd" d="M2 2h6v6H2z M12 2h6v6h-6z M2 12h6v6H2z M12 12h6v6h-6z"></path>
         </svg>
         <span>15 Word Packs</span>
       </a>
-      <a href="/friends/" aria-current={path === '/friends/' ? 'page' : undefined}>
+      <a href="/friends/" data-track-click="menu_nav:friends" aria-current={path === '/friends/' ? 'page' : undefined}>
         <svg class="ck-menu-icon" viewBox="0 0 20 20" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
           <path fill-rule="evenodd" d="M3 3h5v6H3z M12 3h5v6h-5z M1 12h9v6H1z M11 12h8v6h-8z"></path>
         </svg>
         <span>Friends 1v1</span>
       </a>
-      <a href="/templates/birthday-gift/" aria-current={path === '/templates/birthday-gift/' ? 'page' : undefined}>
+      <a href="/templates/birthday-gift/" data-track-click="menu_nav:gift" aria-current={path === '/templates/birthday-gift/' ? 'page' : undefined}>
         <svg class="ck-menu-icon" viewBox="0 0 20 20" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
           <path fill-rule="evenodd" d="M4 2h4v2h4V2h4v3h2v4h-2v9H4V9H2V5h2V2zm2 5H4v1h5V7H6zm5 0v1h5V7h-5zM6 10v6h3v-6H6zm5 0v6h3v-6h-3z"></path>
         </svg>
         <span>Gift Maker</span>
       </a>
-      <a href="/templates/club-pr/" aria-current={path === '/templates/club-pr/' ? 'page' : undefined}>
+      <a href="/templates/club-pr/" data-track-click="menu_nav:club_pr" aria-current={path === '/templates/club-pr/' ? 'page' : undefined}>
         <svg class="ck-menu-icon" viewBox="0 0 20 20" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
           <rect x="2" y="7" width="4" height="6"></rect>
           <rect x="6" y="5" width="4" height="10"></rect>
@@ -115,7 +115,7 @@ const path = Astro.url.pathname.endsWith('/') ? Astro.url.pathname : `${Astro.ur
         </svg>
         <span>Club Rush PR</span>
       </a>
-      <a href="/templates/classroom/" aria-current={path === '/templates/classroom/' ? 'page' : undefined}>
+      <a href="/templates/classroom/" data-track-click="menu_nav:classroom" aria-current={path === '/templates/classroom/' ? 'page' : undefined}>
         <svg class="ck-menu-icon" viewBox="0 0 20 20" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
           <rect x="6" y="3" width="8" height="2"></rect>
           <rect x="2" y="5" width="16" height="3"></rect>
@@ -124,7 +124,7 @@ const path = Astro.url.pathname.endsWith('/') ? Astro.url.pathname : `${Astro.ur
         </svg>
         <span>Classroom</span>
       </a>
-      <a href="/templates/fandom/" aria-current={path === '/templates/fandom/' ? 'page' : undefined}>
+      <a href="/templates/fandom/" data-track-click="menu_nav:fandom" aria-current={path === '/templates/fandom/' ? 'page' : undefined}>
         <svg class="ck-menu-icon" viewBox="0 0 20 20" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
           <rect x="9" y="2" width="2" height="16"></rect>
           <rect x="2" y="9" width="16" height="2"></rect>
@@ -143,7 +143,7 @@ const path = Astro.url.pathname.endsWith('/') ? Astro.url.pathname : `${Astro.ur
       </button>
     </nav>
 
-    <a href="/reel-studio/" class="ck-menu-promo ck-menu-promo-pink">
+    <a href="/reel-studio/" class="ck-menu-promo ck-menu-promo-pink" data-track-click="menu_promo:reel_studio">
       <svg class="ck-menu-promo-icon" viewBox="0 0 20 20" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
         <path fill-rule="evenodd" d="M2 3h16v14H2V3zm2 2v2h2V5H4zm0 4v2h2V9H4zm0 4v2h2v-2H4zm10-8v2h2V5h-2zm0 4v2h2V9h-2zm0 4v2h2v-2h-2zM8 5v10h4V5H8z"></path>
       </svg>
@@ -154,7 +154,7 @@ const path = Astro.url.pathname.endsWith('/') ? Astro.url.pathname : `${Astro.ur
       <span class="ck-menu-promo-arrow" aria-hidden="true">↗</span>
     </a>
 
-    <a href="/friends/" class="ck-menu-promo ck-menu-promo-cyan">
+    <a href="/friends/" class="ck-menu-promo ck-menu-promo-cyan" data-track-click="menu_promo:friends">
       <svg class="ck-menu-promo-icon" viewBox="0 0 20 20" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
         <path fill-rule="evenodd" d="M1 4h10v2H1z M1 10h10v2H1z M1 6h2v4H1z M9 6h2v2H9z M9 8h10v2H9z M9 14h10v2H9z M9 12h2v2H9z M17 10h2v4h-2z"></path>
       </svg>
@@ -251,13 +251,14 @@ const path = Astro.url.pathname.endsWith('/') ? Astro.url.pathname : `${Astro.ur
 
     <p class="fathom ck-menu-rule"><span>Explore Studios</span></p>
     <div class="ck-settings-links">
-      <a href="/#studio-workbench" class="btn-quiet ck-settings-link" id="ck-settings-maker-link">MAKE A GAME →</a>
-      <a href="/prompts/" class="btn-quiet ck-settings-link">15 WORD PACKS →</a>
+      <a href="/#studio-workbench" class="btn-quiet ck-settings-link" id="ck-settings-maker-link" data-track-click="settings_link:maker">MAKE A GAME →</a>
+      <a href="/prompts/" class="btn-quiet ck-settings-link" data-track-click="settings_link:prompts">15 WORD PACKS →</a>
     </div>
   </div>
 </dialog>
 
 <script>
+  import { trackEvent } from '../lib/analytics.ts';
   import { abyssalAudio } from '../lib/audio.ts';
   import { attachDialogLightDismissFallback } from '../lib/clipboard.ts';
   import { getPrefs, setPref, subscribePrefs, type ClientPrefs } from '../lib/prefs.ts';
@@ -313,12 +314,14 @@ const path = Astro.url.pathname.endsWith('/') ? Astro.url.pathname : `${Astro.ur
       const key = input.dataset.prefKey as keyof ClientPrefs | undefined;
       if (!key) return;
       setPref(key, input.checked);
+      trackEvent('pref_change', { key, value: input.checked });
     });
   });
 
   soundBtn?.addEventListener('click', () => {
     abyssalAudio.toggleMute();
     syncSoundUi();
+    trackEvent('pref_change', { key: 'sound_enabled', value: !abyssalAudio.isMuted() });
   });
 
   settingsSoundCheckbox?.addEventListener('change', () => {
@@ -327,6 +330,7 @@ const path = Astro.url.pathname.endsWith('/') ? Astro.url.pathname : `${Astro.ur
       abyssalAudio.toggleMute();
     }
     syncSoundUi();
+    trackEvent('pref_change', { key: 'sound_enabled', value: !abyssalAudio.isMuted() });
   });
 
   menuBtn?.addEventListener('click', () => {
@@ -336,6 +340,7 @@ const path = Astro.url.pathname.endsWith('/') ? Astro.url.pathname : `${Astro.ur
     } else {
       menuDialog.showModal();
       menuBtn.setAttribute('aria-expanded', 'true');
+      trackEvent('nav_open', { panel: 'menu' });
     }
   });
 
@@ -352,6 +357,7 @@ const path = Astro.url.pathname.endsWith('/') ? Astro.url.pathname : `${Astro.ur
     } else {
       settingsDialog.showModal();
       settingsBtn.setAttribute('aria-expanded', 'true');
+      trackEvent('nav_open', { panel: 'settings' });
     }
   });
 
@@ -365,6 +371,7 @@ const path = Astro.url.pathname.endsWith('/') ? Astro.url.pathname : `${Astro.ur
     syncSoundUi();
     settingsDialog?.showModal();
     settingsBtn?.setAttribute('aria-expanded', 'true');
+    trackEvent('nav_open', { panel: 'settings' });
   });
 
   makerLink?.addEventListener('click', () => {

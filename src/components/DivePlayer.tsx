@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
+import { trackEvent } from '../lib/analytics.ts';
 import { abyssalAudio } from '../lib/audio.ts';
 import { renderResultCardPng } from '../lib/canvasCard.ts';
 import {
@@ -90,6 +91,10 @@ export default function DivePlayer({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const lastCompositionEndRef = useRef<number | null>(null);
   const timersRef = useRef<number[]>([]);
+  const diveStartMsRef = useRef<number>(0);
+  const roundStartMsRef = useRef<number>(0);
+  const playCountRef = useRef<number>(0);
+  const playerMode = compact ? 'preview' : diveCode ? 'shared' : 'demo';
 
   function clearStageTimers() {
     for (const id of timersRef.current) {
@@ -188,6 +193,7 @@ export default function DivePlayer({
 
   useEffect(() => {
     if (phase === 'playing') {
+      roundStartMsRef.current = performance.now();
       window.setTimeout(() => {
         inputRef.current?.focus({ preventScroll: true });
       }, 45);
@@ -213,7 +219,17 @@ export default function DivePlayer({
     setScoreSubmitted(false);
     setExpandedCatchIdx(null);
     abyssalAudio.playBegin();
-    window.__ckSendEv?.('dive_start', diveCode || 'demo');
+    const isReplay = playCountRef.current > 0;
+    playCountRef.current += 1;
+    diveStartMsRef.current = performance.now();
+    trackEvent('dive_start', {
+      mode: playerMode,
+      rounds: dive.prompts.length,
+      timer: dive.timerSeconds,
+      match_mode: dive.defaultMatchMode || 'smart',
+      has_gift: Boolean(dive.gift?.enabled),
+      is_replay: isReplay,
+    });
 
     const skipTransition =
       prefs.lowPowerMode || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -235,13 +251,29 @@ export default function DivePlayer({
     matched: RoundResult['matchedAnswer'],
     fuzzyCorrected: boolean,
     rawUsed: string,
-    timedOut: boolean
+    timedOut: boolean,
+    skipped = false
   ) {
     clearStageTimers();
     const startDepth = totalDepth;
     const startScore = totalScore;
     const meters = matched ? computeMetersForTier(matched.tier, dive.prompts.length) : 0;
     const pts = matched ? TIER_META[matched.tier].points : 0;
+    const outcome = matched ? (fuzzyCorrected ? 'fuzzy' : 'exact') : skipped ? 'skip' : 'timeout';
+    const elapsedMs = roundStartMsRef.current
+      ? Math.max(0, Math.round(performance.now() - roundStartMsRef.current))
+      : 0;
+    trackEvent('dive_round_complete', {
+      mode: playerMode,
+      round: roundIdx + 1,
+      total_rounds: dive.prompts.length,
+      outcome,
+      tier: matched ? matched.tier : 'miss',
+      points: pts,
+      meters,
+      no_echo_count: currentMisses.length,
+      elapsed_ms: elapsedMs,
+    });
     const result: RoundResult = {
       promptIdx: roundIdx,
       promptText: activePrompt.prompt,
@@ -361,7 +393,24 @@ export default function DivePlayer({
     if (nextIdx >= dive.prompts.length) {
       abyssalAudio.playSurface();
       setPhase('finished');
-      window.__ckSendEv?.('dive_finish', `${diveCode || 'demo'}:${totalDepth}m`);
+      const hits = rounds.filter((r) => Boolean(r.matchedAnswer)).length;
+      const fuzzyHits = rounds.filter((r) => r.fuzzyCorrected).length;
+      const totalNoEcho = rounds.reduce((s, r) => s + r.missedGuesses.length, 0);
+      const durationMs = diveStartMsRef.current
+        ? Math.max(0, Math.round(performance.now() - diveStartMsRef.current))
+        : 0;
+      trackEvent('dive_finish', {
+        mode: playerMode,
+        rounds: dive.prompts.length,
+        total_depth: totalDepth,
+        total_score: totalScore,
+        milestone: currentMilestone.zone,
+        hits,
+        fuzzy_hits: fuzzyHits,
+        total_no_echo: totalNoEcho,
+        has_krillion: hasKrillionPull,
+        duration_ms: durationMs,
+      });
       if (diveCode) {
         submitMissedWordsSilently(diveCode);
       }
@@ -406,7 +455,19 @@ export default function DivePlayer({
     } else {
       abyssalAudio.playNoEcho();
       fireBurst('reject');
-      setNoEchoCount((c) => c + 1);
+      const nextNoEcho = noEchoCount + 1;
+      const elapsedMs = roundStartMsRef.current
+        ? Math.max(0, Math.round(performance.now() - roundStartMsRef.current))
+        : 0;
+      trackEvent('dive_answer_attempt', {
+        mode: playerMode,
+        round: roundIdx + 1,
+        no_echo_seq: nextNoEcho,
+        word_len: trimmed.length,
+        elapsed_ms: elapsedMs,
+        match_mode: mode,
+      });
+      setNoEchoCount(nextNoEcho);
       setLastNoEchoWord(trimmed);
       setShakeKey((k) => k + 1);
       setCurrentMisses((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed].slice(0, 12)));
@@ -464,6 +525,7 @@ export default function DivePlayer({
 
   async function handleCopyResults() {
     const ok = await copyTextSafe(buildShareText());
+    trackEvent('dive_share_copy', { mode: playerMode, depth: totalDepth, ok });
     if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
     setCopiedFlag(ok);
     setCopyMsg(formatVoiceOverSafeStatus(ok ? 'Copied dive log!' : 'Copy failed'));
@@ -484,6 +546,7 @@ export default function DivePlayer({
       shareUrl,
     });
     if (!dataUrl) return;
+    trackEvent('dive_png_download', { mode: playerMode, depth: totalDepth });
     const a = document.createElement('a');
     a.href = dataUrl;
     a.download = `krillion-dive-${totalDepth}m.png`;
@@ -501,6 +564,7 @@ export default function DivePlayer({
       );
       setScoreSubmitted(true);
       setBeatPercent(84);
+      trackEvent('dive_score_post', { mode: playerMode, depth: totalDepth, ok: true, beat_pct: 84 });
       return;
     }
 
@@ -532,8 +596,17 @@ export default function DivePlayer({
         if (typeof data.beatPercent === 'number') setBeatPercent(data.beatPercent);
         if (Array.isArray(data.leaderboard)) setLeaderboard(data.leaderboard);
         if (Array.isArray(data.topMissed)) setTopMissed(data.topMissed);
+        trackEvent('dive_score_post', {
+          mode: playerMode,
+          depth: totalDepth,
+          ok: true,
+          beat_pct: typeof data.beatPercent === 'number' ? data.beatPercent : -1,
+        });
+      } else {
+        trackEvent('dive_score_post', { mode: playerMode, depth: totalDepth, ok: false });
       }
     } catch {
+      trackEvent('dive_score_post', { mode: playerMode, depth: totalDepth, ok: false });
     } finally {
       setSubmittingScore(false);
     }
@@ -569,11 +642,14 @@ export default function DivePlayer({
           prev.filter((m) => !(m.promptIdx === stat.promptIdx && m.word === stat.word))
         );
         setPromoteStatus(`Promoted "${stat.displayWord}" to ${TIER_META[chosenTier].label}! Same short link updated.`);
+        trackEvent('creator_missed_promote', { tier: chosenTier, hits: stat.hits, ok: true });
       } else {
         setPromoteStatus(data.error || 'Could not update dive.');
+        trackEvent('creator_missed_promote', { tier: chosenTier, hits: stat.hits, ok: false });
       }
     } catch {
       setPromoteStatus('Network error while saving.');
+      trackEvent('creator_missed_promote', { tier: chosenTier, hits: stat.hits, ok: false });
     }
   }
 
@@ -663,6 +739,7 @@ export default function DivePlayer({
           type="button"
           class="ds-manage-chip"
           onClick={() => {
+            trackEvent('creator_manage_open', { missed_count: topMissed.length });
             fetchStats(diveCode);
             creatorDialogRef.current?.showModal();
           }}
@@ -765,16 +842,16 @@ export default function DivePlayer({
                 <div class="ds-intro-links">
                   {isHeroHome ? (
                     <>
-                      <a href="#studio-workbench">MAKER STUDIO</a>
-                      <a href="/reel-studio/">9:16 REEL</a>
-                      <a href="/prompts/">15 PACKS</a>
-                      <a href="/friends/">FRIENDS</a>
+                      <a href="#studio-workbench" data-track-click="hero_link:maker">MAKER STUDIO</a>
+                      <a href="/reel-studio/" data-track-click="hero_link:reel_studio">9:16 REEL</a>
+                      <a href="/prompts/" data-track-click="hero_link:prompts">15 PACKS</a>
+                      <a href="/friends/" data-track-click="hero_link:friends">FRIENDS</a>
                     </>
                   ) : (
                     <>
-                      <a href="/">MAKE YOUR OWN</a>
-                      <a href="/prompts/">WORD PACKS</a>
-                      <a href="/friends/">FRIENDS</a>
+                      <a href="/" data-track-click="hero_link:make_own">MAKE YOUR OWN</a>
+                      <a href="/prompts/" data-track-click="hero_link:prompts">WORD PACKS</a>
+                      <a href="/friends/" data-track-click="hero_link:friends">FRIENDS</a>
                     </>
                   )}
                 </div>
@@ -809,7 +886,7 @@ export default function DivePlayer({
               <button
                 type="button"
                 class="ds-skip-link"
-                onClick={() => handleRoundComplete(null, false, '', true)}
+                onClick={() => handleRoundComplete(null, false, '', true, true)}
               >
                 Skip →
               </button>
@@ -997,6 +1074,7 @@ export default function DivePlayer({
                   type="button"
                   class="btn-quiet ck-btn-compact"
                   onClick={() => {
+                    trackEvent('creator_manage_open', { missed_count: topMissed.length });
                     fetchStats(diveCode);
                     creatorDialogRef.current?.showModal();
                   }}
@@ -1077,7 +1155,15 @@ export default function DivePlayer({
                         type="button"
                         class="ds-catch-row"
                         aria-expanded={isOpen}
-                        onClick={() => setExpandedCatchIdx(isOpen ? null : idx)}
+                        onClick={() => {
+                          const nextOpen = !isOpen;
+                          setExpandedCatchIdx(nextOpen ? idx : null);
+                          trackEvent('dive_catch_expand', {
+                            round: idx + 1,
+                            matched: Boolean(r.matchedAnswer),
+                            open: nextOpen,
+                          });
+                        }}
                       >
                         <span class="ds-catch-num">{idx + 1}</span>
                         <TierSprite tier={r.matchedAnswer ? r.matchedAnswer.tier : 'miss'} size={20} />
@@ -1184,15 +1270,33 @@ export default function DivePlayer({
             <div class="ds-done-maker-cta">
               <p>Challenge friends back with your own custom prompts &amp; inside jokes.</p>
               {onJumpToMaker ? (
-                <button type="button" class="btn-cyan" onClick={onJumpToMaker}>
+                <button
+                  type="button"
+                  class="btn-cyan"
+                  onClick={() => {
+                    trackEvent('dive_done_cta_make', { mode: playerMode });
+                    onJumpToMaker();
+                  }}
+                >
                   BUILD YOUR OWN CUSTOM KRILLION →
                 </button>
               ) : onRequestMakeOwn ? (
-                <button type="button" class="btn-cyan" onClick={onRequestMakeOwn}>
+                <button
+                  type="button"
+                  class="btn-cyan"
+                  onClick={() => {
+                    trackEvent('dive_done_cta_make', { mode: playerMode });
+                    onRequestMakeOwn();
+                  }}
+                >
                   BUILD YOUR OWN CUSTOM KRILLION →
                 </button>
               ) : (
-                <a href="/#studio-workbench" class="btn-cyan">
+                <a
+                  href="/#studio-workbench"
+                  class="btn-cyan"
+                  onClick={() => trackEvent('dive_done_cta_make', { mode: playerMode })}
+                >
                   BUILD YOUR OWN CUSTOM KRILLION →
                 </a>
               )}

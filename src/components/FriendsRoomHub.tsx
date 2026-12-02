@@ -1,4 +1,5 @@
 import { useId, useState } from 'preact/hooks';
+import { trackEvent } from '../lib/analytics.ts';
 import MakerStudio from './MakerStudio.tsx';
 
 export default function FriendsRoomHub() {
@@ -11,9 +12,11 @@ export default function FriendsRoomHub() {
     const raw = joinCode.trim();
     const match = raw.match(/\/d\/([A-Za-z0-9_-]{4,16})/) || raw.match(/^([A-Za-z0-9_-]{4,16})$/);
     if (!match) {
+      trackEvent('friends_join_submit', { valid: false });
       setJoinErr('Enter a valid 6-character dive code (e.g. k7m9p2) or paste a full /d/ link.');
       return;
     }
+    trackEvent('friends_join_submit', { valid: true });
     window.location.href = `/d/${encodeURIComponent(match[1])}/`;
   }
 

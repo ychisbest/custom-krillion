@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { trackEvent } from '../lib/analytics.ts';
 import { abyssalAudio } from '../lib/audio.ts';
 import { TierSprite } from './PixelSprites.tsx';
 
@@ -736,6 +737,7 @@ export default function OceanDiveCanvas({
     setBlubKey((k) => k + 1);
     setPokeRoll(true);
     window.setTimeout(() => setPokeRoll(false), 900);
+    trackEvent('dive_mascot_poke', { phase, depth: Math.round(currentDepth) });
   }
 
   const vignetteOpacity = Math.min(0.75, 0.25 + Math.max(0, cameraDepth) / 4800).toFixed(3);

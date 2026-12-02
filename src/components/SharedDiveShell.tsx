@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { DEMO_DIVE } from '../data/packs.ts';
+import { trackEvent } from '../lib/analytics.ts';
 import { decodeDiveFallbackPayload, normalizeImportedDiveJson } from '../lib/codec.ts';
 import type { DiveConfig } from '../lib/types.ts';
 import DivePlayer from './DivePlayer.tsx';
@@ -25,6 +26,7 @@ export default function SharedDiveShell() {
         const rawPlays = Number((window.__INITIAL_DIVE__ as Record<string, unknown>).plays || 0);
         setPlays(rawPlays);
         setStatus('ready');
+        trackEvent('shared_dive_load', { status: 'ssr_injected', plays: rawPlays });
         return;
       }
     }
@@ -37,6 +39,7 @@ export default function SharedDiveShell() {
       if (decoded) {
         setDive(decoded);
         setStatus('ready');
+        trackEvent('shared_dive_load', { status: 'payload_ok', plays: 0 });
         return;
       }
     }
@@ -46,6 +49,7 @@ export default function SharedDiveShell() {
     if (!resolvedCode) {
       setDive(DEMO_DIVE);
       setStatus('ready');
+      trackEvent('shared_dive_load', { status: 'demo_fallback', plays: 0 });
       return;
     }
 
@@ -56,16 +60,20 @@ export default function SharedDiveShell() {
         if (data.ok && data.dive?.config) {
           const parsed = normalizeImportedDiveJson(data.dive.config);
           if (parsed) {
+            const p = Number(data.dive.plays || 0);
             setDive(parsed);
-            setPlays(Number(data.dive.plays || 0));
+            setPlays(p);
             setStatus('ready');
+            trackEvent('shared_dive_load', { status: 'api_ok', plays: p });
             return;
           }
         }
         setStatus('not_found');
+        trackEvent('shared_dive_load', { status: 'not_found', plays: 0 });
       })
       .catch(() => {
         setStatus('not_found');
+        trackEvent('shared_dive_load', { status: 'not_found', plays: 0 });
       });
   }, []);
 

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { REEL_PRESETS } from '../data/packs.ts';
+import { trackEvent } from '../lib/analytics.ts';
 import { abyssalAudio } from '../lib/audio.ts';
 import {
   TIER_META,
@@ -50,7 +51,11 @@ export default function ReelStudio() {
     setBannerState({ kind: 'none' });
     setSceneIdx(0);
     setMode('countdown');
-    window.__ckSendEv?.('reel_play', script.title);
+    trackEvent('reel_play', {
+      scenes: script.scenes.length,
+      speed: script.typingSpeed,
+      safezone: script.showSafeZone,
+    });
 
     for (const c of [3, 2, 1]) {
       if (abortRef.current) return;
@@ -117,9 +122,16 @@ export default function ReelStudio() {
 
     if (abortRef.current) return;
     setMode('cta_end');
+    trackEvent('reel_complete', {
+      scenes: script.scenes.length,
+      speed: script.typingSpeed,
+    });
   }
 
-  function stopPerformance() {
+  function stopPerformance(userInitiated = true) {
+    if (userInitiated && mode !== 'idle') {
+      trackEvent('reel_stop', { scene_idx: sceneIdx + 1 });
+    }
     abortRef.current = true;
     setMode('idle');
     setBannerState({ kind: 'none' });
@@ -143,6 +155,7 @@ export default function ReelStudio() {
   }
 
   function addSuspenseAttempt(sIdx: number) {
+    trackEvent('reel_edit_action', { action: 'add_suspense' });
     setScript((prev) => {
       const next = structuredClone(prev);
       next.scenes[sIdx].attempts.unshift({
@@ -155,6 +168,7 @@ export default function ReelStudio() {
 
   function addScene() {
     if (script.scenes.length >= 5) return;
+    trackEvent('reel_edit_action', { action: 'add_scene' });
     setScript((prev) => ({
       ...prev,
       scenes: [
@@ -193,7 +207,8 @@ export default function ReelStudio() {
                 type="button"
                 class="btn-quiet ck-btn-compact"
                 onClick={() => {
-                  stopPerformance();
+                  stopPerformance(false);
+                  trackEvent('reel_preset_select', { preset_id: p.id });
                   setScript(structuredClone(p.script));
                 }}
               >
@@ -226,12 +241,14 @@ export default function ReelStudio() {
               <select
                 id={`${uid}-rspeed`}
                 value={script.typingSpeed}
-                onChange={(e) =>
+                onChange={(e) => {
+                  const speed = (e.currentTarget as HTMLSelectElement).value as ReelScript['typingSpeed'];
+                  trackEvent('reel_edit_action', { action: 'speed' });
                   setScript({
                     ...script,
-                    typingSpeed: (e.currentTarget as HTMLSelectElement).value as ReelScript['typingSpeed'],
-                  })
-                }
+                    typingSpeed: speed,
+                  });
+                }}
                 class="ck-pack-select"
               >
                 <option value="fast">Snappy TikTok (52ms)</option>
@@ -251,9 +268,10 @@ export default function ReelStudio() {
                 type="checkbox"
                 id={`${uid}-safezone`}
                 checked={script.showSafeZone}
-                onChange={(e) =>
-                  setScript({ ...script, showSafeZone: (e.currentTarget as HTMLInputElement).checked })
-                }
+                onChange={(e) => {
+                  trackEvent('reel_edit_action', { action: 'safezone' });
+                  setScript({ ...script, showSafeZone: (e.currentTarget as HTMLInputElement).checked });
+                }}
               />
               <span class="ck-rocker-track">
                 <span class="ck-rocker-thumb">{script.showSafeZone ? 'ON' : 'OFF'}</span>
@@ -279,9 +297,10 @@ export default function ReelStudio() {
                       type="button"
                       class="ck-icon-btn ck-danger-icon"
                       aria-label={`Remove Scene ${sIdx + 1}`}
-                      onClick={() =>
-                        setScript({ ...script, scenes: script.scenes.filter((_, i) => i !== sIdx) })
-                      }
+                      onClick={() => {
+                        trackEvent('reel_edit_action', { action: 'remove_scene' });
+                        setScript({ ...script, scenes: script.scenes.filter((_, i) => i !== sIdx) });
+                      }}
                     >
                       <Icon name="close" size={14} />
                     </button>
@@ -427,7 +446,7 @@ export default function ReelStudio() {
               3-2-1 AUTO-PLAY (RECORD)
             </button>
           ) : (
-            <button type="button" class="btn-cyan" onClick={stopPerformance}>
+            <button type="button" class="btn-cyan" onClick={() => stopPerformance(true)}>
               STOP &amp; EDIT SCRIPT
             </button>
           )}

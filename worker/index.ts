@@ -1,13 +1,34 @@
+import {
+  classifyRouteGroup,
+  isValidEventName,
+  normalizeAnalyticsPath,
+  sanitizeEventProps,
+  sanitizeSessionId,
+} from '../src/lib/analyticsCore.ts';
 import { normalizeImportedDiveJson } from '../src/lib/codec.ts';
 import { normalizeGuess } from '../src/lib/matcher.ts';
 
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
+  ANALYTICS_READ_TOKEN?: string;
+  TELEMETRY_FORWARD_URL?: string;
 }
 
 const CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 const BLOCKED_TERMS_RE = /\b(porn|xxx|nigger|faggot|kys|child\s*porn)\b/i;
+const BOT_UA_RE = /bot|crawl|spider|headless|lighthouse|pingdom|curl|python|wget|uptime|slurp|bingpreview|ahrefs|semrush/i;
+const MIRROR_EVENTS = new Set([
+  'page_view',
+  'ad_rendered',
+  'ad_blocked',
+  'ad_viewable',
+  'smartlink_fire',
+  'dive_start',
+  'dive_finish',
+  'maker_publish_success',
+  'reel_play',
+]);
 
 let schemaReady = false;
 
@@ -50,6 +71,21 @@ async function ensureSchema(db: D1Database): Promise<void> {
       hits INTEGER NOT NULL DEFAULT 1,
       window_start INTEGER NOT NULL
     )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS analytics_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      ts_utc TEXT NOT NULL,
+      session_id TEXT NOT NULL,
+      event TEXT NOT NULL,
+      path TEXT NOT NULL DEFAULT '/',
+      route_group TEXT NOT NULL DEFAULT 'other',
+      source TEXT NOT NULL DEFAULT 'direct',
+      device TEXT NOT NULL DEFAULT 'desktop',
+      country TEXT NOT NULL DEFAULT 'XX',
+      props_json TEXT NOT NULL DEFAULT '{}'
+    )`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_analytics_ts_event ON analytics_events(ts_utc, event)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_analytics_session ON analytics_events(session_id, ts_utc)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_analytics_route_ts ON analytics_events(route_group, ts_utc)`),
   ]);
   schemaReady = true;
 }
@@ -198,8 +234,428 @@ function renderDynamicOgSvg(title: string, promptCount: number, creator: string,
 </svg>`;
 }
 
+function sanitizeChannel(raw: unknown): string {
+  const s = String(raw || 'direct')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, '')
+    .slice(0, 32);
+  return s || 'direct';
+}
+
+function buildMirrorMeta(path: string, props: Record<string, string | number | boolean>): string {
+  if (typeof props.meta === 'string' && props.meta) {
+    return `${props.meta}:${path}`.slice(0, 120);
+  }
+  const bits = Object.entries(props)
+    .slice(0, 3)
+    .map(([k, v]) => `${k}=${v}`);
+  return (bits.length > 0 ? `${bits.join(',')}:${path}` : path).slice(0, 120);
+}
+
+interface CleanAnalyticsItem {
+  ts_utc: string;
+  session_id: string;
+  event: string;
+  path: string;
+  route_group: string;
+  source: string;
+  device: string;
+  country: string;
+  props_json: string;
+  mirror_meta: string;
+}
+
+async function mirrorTelemetry(forwardUrl: string, userAgent: string, items: CleanAnalyticsItem[]): Promise<void> {
+  const candidates = items.filter((item) => MIRROR_EVENTS.has(item.event));
+  if (!forwardUrl || candidates.length === 0) return;
+
+  await Promise.allSettled(
+    candidates.map((item) =>
+      fetch(forwardUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://customkrillion.com',
+          'User-Agent': userAgent || 'Mozilla/5.0',
+        },
+        body: JSON.stringify({
+          site: 'customkrillion.com',
+          event: item.event,
+          meta: item.mirror_meta,
+          locale: 'en',
+          device: item.device,
+        }),
+      })
+    )
+  );
+}
+
+async function handleAnalyticsIngest(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext
+): Promise<Response> {
+  const ua = request.headers.get('User-Agent') || '';
+  if (!ua || BOT_UA_RE.test(ua)) {
+    return new Response(null, { status: 204 });
+  }
+
+  const rawText = await request.text();
+  if (!rawText || rawText.length > 24_000) {
+    return new Response(null, { status: 204 });
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = JSON.parse(rawText);
+  } catch {
+    return new Response(null, { status: 204 });
+  }
+
+  const allowed = await checkRateLimit(env.DB, 'ev', getClientIp(request), 360);
+  if (!allowed) {
+    return new Response(null, { status: 204 });
+  }
+
+  const defaultSession = sanitizeSessionId(body.sessionId);
+  const defaultSource = sanitizeChannel(body.source);
+  const defaultDevice = body.device === 'mobile' ? 'mobile' : 'desktop';
+  const defaultPath = normalizeAnalyticsPath(String(body.path || '/'));
+  const cfCountry = String((request.cf as { country?: unknown } | undefined)?.country || 'XX')
+    .replace(/[^A-Za-z]/g, '')
+    .toUpperCase()
+    .slice(0, 8) || 'XX';
+
+  const rawList: unknown[] = Array.isArray(body.events)
+    ? body.events.slice(0, 25)
+    : [body];
+
+  const baseTs = Date.now();
+  const rows: CleanAnalyticsItem[] = [];
+
+  for (let i = 0; i < rawList.length; i += 1) {
+    const item = rawList[i];
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const event = String(rec.event || '').trim();
+    if (!isValidEventName(event)) continue;
+
+    const path = normalizeAnalyticsPath(String(rec.path || defaultPath));
+    const props = sanitizeEventProps(rec.props !== undefined ? rec.props : rec.meta);
+    rows.push({
+      ts_utc: new Date(baseTs + i).toISOString(),
+      session_id: rec.sessionId ? sanitizeSessionId(rec.sessionId) : defaultSession,
+      event,
+      path,
+      route_group: classifyRouteGroup(path),
+      source: rec.source ? sanitizeChannel(rec.source) : defaultSource,
+      device: rec.device === 'mobile' ? 'mobile' : defaultDevice,
+      country: cfCountry,
+      props_json: JSON.stringify(props),
+      mirror_meta: buildMirrorMeta(path, props),
+    });
+  }
+
+  if (rows.length === 0) {
+    return new Response(null, { status: 204 });
+  }
+
+  await env.DB.batch(
+    rows.map((r) =>
+      env.DB.prepare(
+        `INSERT INTO analytics_events
+         (ts_utc, session_id, event, path, route_group, source, device, country, props_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(
+        r.ts_utc,
+        r.session_id,
+        r.event,
+        r.path,
+        r.route_group,
+        r.source,
+        r.device,
+        r.country,
+        r.props_json
+      )
+    )
+  );
+
+  const forwardUrl = (env.TELEMETRY_FORWARD_URL || '').trim();
+  if (forwardUrl) {
+    ctx.waitUntil(mirrorTelemetry(forwardUrl, ua, rows));
+  }
+
+  return new Response(null, { status: 204 });
+}
+
+async function handleAnalyticsSummary(request: Request, env: Env, url: URL): Promise<Response> {
+  const expected = (env.ANALYTICS_READ_TOKEN || '').trim();
+  const auth = request.headers.get('Authorization') || '';
+  const provided = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  if (!expected || !provided) {
+    return jsonResp({ ok: false, error: 'Unauthorized' }, 401);
+  }
+  const [providedHash, expectedHash] = await Promise.all([
+    sha256Hex(provided),
+    sha256Hex(expected),
+  ]);
+  if (!timingSafeHexEqual(providedHash, expectedHash)) {
+    return jsonResp({ ok: false, error: 'Unauthorized' }, 401);
+  }
+
+  const rawDays = Number(url.searchParams.get('days') || '7') || 7;
+  const days = Math.min(90, Math.max(1, Math.round(rawDays)));
+  const since = new Date(Date.now() - days * 86400_000).toISOString();
+
+  const [
+    overviewRow,
+    sessionCountsRow,
+    returningRow,
+    eventsRows,
+    routeRows,
+    sourceRows,
+    deviceRows,
+    countryRows,
+    autocorrectRows,
+    templateRows,
+    packRows,
+    scrollRows,
+    errorRows,
+  ] = await Promise.all([
+    env.DB.prepare(
+      `SELECT
+         COUNT(*) AS total_events,
+         COUNT(DISTINCT session_id) AS unique_sessions,
+         SUM(CASE WHEN event = 'page_view' THEN 1 ELSE 0 END) AS page_views
+       FROM analytics_events WHERE ts_utc >= ?`
+    )
+      .bind(since)
+      .first<{ total_events: number; unique_sessions: number; page_views: number }>(),
+
+    env.DB.prepare(
+      `SELECT
+         SUM(CASE WHEN non_passive_cnt > 0 THEN 1 ELSE 0 END) AS engaged_sessions,
+         SUM(CASE WHEN total_cnt <= 1 THEN 1 ELSE 0 END) AS single_event_sessions
+       FROM (
+         SELECT
+           session_id,
+           COUNT(*) AS total_cnt,
+           SUM(CASE WHEN event NOT IN ('page_view', 'engaged_time', 'scroll_depth', 'ad_rendered', 'ad_blocked') THEN 1 ELSE 0 END) AS non_passive_cnt
+         FROM analytics_events
+         WHERE ts_utc >= ?
+         GROUP BY session_id
+       )`
+    )
+      .bind(since)
+      .first<{ engaged_sessions: number; single_event_sessions: number }>(),
+
+    env.DB.prepare(
+      `SELECT COUNT(DISTINCT session_id) AS returning_sessions
+       FROM analytics_events
+       WHERE ts_utc >= ? AND event = 'page_view' AND json_extract(props_json, '$.is_return') = 1`
+    )
+      .bind(since)
+      .first<{ returning_sessions: number }>(),
+
+    env.DB.prepare(
+      `SELECT event, COUNT(*) AS count, COUNT(DISTINCT session_id) AS sessions
+       FROM analytics_events
+       WHERE ts_utc >= ?
+       GROUP BY event
+       ORDER BY count DESC`
+    )
+      .bind(since)
+      .all<{ event: string; count: number; sessions: number }>(),
+
+    env.DB.prepare(
+      `SELECT
+         route_group,
+         COUNT(DISTINCT session_id) AS sessions,
+         SUM(CASE WHEN event = 'page_view' THEN 1 ELSE 0 END) AS views
+       FROM analytics_events
+       WHERE ts_utc >= ?
+       GROUP BY route_group
+       ORDER BY views DESC`
+    )
+      .bind(since)
+      .all(),
+
+    env.DB.prepare(
+      `SELECT source, COUNT(DISTINCT session_id) AS sessions, COUNT(*) AS events
+       FROM analytics_events
+       WHERE ts_utc >= ? AND event = 'page_view'
+       GROUP BY source
+       ORDER BY sessions DESC`
+    )
+      .bind(since)
+      .all(),
+
+    env.DB.prepare(
+      `SELECT device, COUNT(DISTINCT session_id) AS sessions, COUNT(*) AS views
+       FROM analytics_events
+       WHERE ts_utc >= ? AND event = 'page_view'
+       GROUP BY device
+       ORDER BY sessions DESC`
+    )
+      .bind(since)
+      .all(),
+
+    env.DB.prepare(
+      `SELECT country, COUNT(DISTINCT session_id) AS sessions, COUNT(*) AS views
+       FROM analytics_events
+       WHERE ts_utc >= ? AND event = 'page_view'
+       GROUP BY country
+       ORDER BY sessions DESC
+       LIMIT 30`
+    )
+      .bind(since)
+      .all(),
+
+    env.DB.prepare(
+      `SELECT
+         COALESCE(json_extract(props_json, '$.outcome'), 'unknown') AS outcome,
+         COUNT(*) AS count
+       FROM analytics_events
+       WHERE ts_utc >= ? AND event = 'dive_round_complete'
+       GROUP BY outcome
+       ORDER BY count DESC`
+    )
+      .bind(since)
+      .all(),
+
+    env.DB.prepare(
+      `SELECT
+         COALESCE(json_extract(props_json, '$.template_id'), 'unknown') AS template_id,
+         COUNT(*) AS count
+       FROM analytics_events
+       WHERE ts_utc >= ? AND event = 'maker_template_select'
+       GROUP BY template_id
+       ORDER BY count DESC
+       LIMIT 15`
+    )
+      .bind(since)
+      .all(),
+
+    env.DB.prepare(
+      `SELECT
+         COALESCE(json_extract(props_json, '$.pack_id'), 'unknown') AS pack_id,
+         COUNT(*) AS count
+       FROM analytics_events
+       WHERE ts_utc >= ? AND event IN ('maker_pack_load', 'packs_copy_prompt', 'packs_download_json', 'packs_spin')
+       GROUP BY pack_id
+       ORDER BY count DESC
+       LIMIT 20`
+    )
+      .bind(since)
+      .all(),
+
+    env.DB.prepare(
+      `SELECT
+         CAST(COALESCE(json_extract(props_json, '$.pct'), 0) AS INTEGER) AS pct,
+         COUNT(DISTINCT session_id) AS sessions
+       FROM analytics_events
+       WHERE ts_utc >= ? AND event = 'scroll_depth'
+       GROUP BY pct
+       ORDER BY pct ASC`
+    )
+      .bind(since)
+      .all(),
+
+    env.DB.prepare(
+      `SELECT ts_utc, path, device, props_json
+       FROM analytics_events
+       WHERE ts_utc >= ? AND event = 'client_error'
+       ORDER BY id DESC
+       LIMIT 20`
+    )
+      .bind(since)
+      .all(),
+  ]);
+
+  const byEventMap = new Map<string, { count: number; sessions: number }>();
+  for (const row of eventsRows.results || []) {
+    byEventMap.set(row.event, {
+      count: Number(row.count || 0),
+      sessions: Number(row.sessions || 0),
+    });
+  }
+  const pickFunnel = (names: string[]) =>
+    names.map((name) => {
+      const m = byEventMap.get(name) || { count: 0, sessions: 0 };
+      return { event: name, count: m.count, sessions: m.sessions };
+    });
+
+  const uniqueSessions = Number(overviewRow?.unique_sessions || 0);
+  const engagedSessions = Number(sessionCountsRow?.engaged_sessions || 0);
+  const singleEventSessions = Number(sessionCountsRow?.single_event_sessions || 0);
+  const bounceRatePct =
+    uniqueSessions > 0 ? Math.round((singleEventSessions / uniqueSessions) * 1000) / 10 : 0;
+
+  return jsonResp({
+    ok: true,
+    window_days: days,
+    since_utc: since,
+    overview: {
+      total_events: Number(overviewRow?.total_events || 0),
+      unique_sessions: uniqueSessions,
+      page_views: Number(overviewRow?.page_views || 0),
+      engaged_sessions: engagedSessions,
+      bounce_rate_pct: bounceRatePct,
+      returning_sessions: Number(returningRow?.returning_sessions || 0),
+    },
+    funnels: {
+      gameplay: pickFunnel([
+        'page_view',
+        'dive_start',
+        'dive_round_complete',
+        'dive_finish',
+        'dive_share_copy',
+        'dive_png_download',
+        'dive_score_post',
+        'dive_done_cta_make',
+      ]),
+      maker: pickFunnel([
+        'hero_jump_maker',
+        'maker_first_edit',
+        'maker_template_select',
+        'maker_pack_load',
+        'maker_publish_submit',
+        'maker_publish_success',
+        'maker_publish_error',
+        'maker_share_copy',
+      ]),
+      reel: pickFunnel(['reel_preset_select', 'reel_play', 'reel_complete', 'reel_stop']),
+      packs: pickFunnel([
+        'packs_spin',
+        'packs_filter',
+        'packs_copy_prompt',
+        'packs_remix_click',
+        'packs_download_json',
+      ]),
+      monetization: pickFunnel([
+        'ad_rendered',
+        'ad_blocked',
+        'ad_viewable',
+        'smartlink_fire',
+        'smartlink_blocked',
+      ]),
+    },
+    events_breakdown: eventsRows.results || [],
+    by_route_group: routeRows.results || [],
+    by_source: sourceRows.results || [],
+    by_device: deviceRows.results || [],
+    by_country: countryRows.results || [],
+    autocorrect_breakdown: autocorrectRows.results || [],
+    top_templates: templateRows.results || [],
+    top_packs: packRows.results || [],
+    scroll_depth: scrollRows.results || [],
+    recent_errors: errorRows.results || [],
+  });
+}
+
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const pathname = url.pathname;
 
@@ -251,6 +707,14 @@ export default {
 
       if (pathname === '/api/health' && request.method === 'GET') {
         return jsonResp({ ok: true, service: 'customkrillioncom', time: new Date().toISOString() });
+      }
+
+      if (pathname === '/api/ev' && request.method === 'POST') {
+        return handleAnalyticsIngest(request, env, ctx);
+      }
+
+      if (pathname === '/api/analytics/summary' && request.method === 'GET') {
+        return handleAnalyticsSummary(request, env, url);
       }
 
       if (pathname === '/api/featured' && request.method === 'GET') {

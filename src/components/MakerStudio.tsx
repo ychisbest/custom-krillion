@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { SCENARIO_TEMPLATES, WORD_PACKS } from '../data/packs.ts';
+import { trackEvent } from '../lib/analytics.ts';
 import {
   attachDialogLightDismissFallback,
   copyTextSafe,
@@ -69,6 +70,14 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   const [previewOpen, setPreviewOpen] = useState(false);
   const shareDialogRef = useRef<HTMLDialogElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const firstEditAtRef = useRef<number | null>(null);
+
+  function markFirstEdit(field: string) {
+    if (firstEditAtRef.current === null) {
+      firstEditAtRef.current = performance.now();
+      trackEvent('maker_first_edit', { field });
+    }
+  }
 
   useEffect(() => {
     setOwnedDives(getOwnedDives());
@@ -166,6 +175,8 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   function applyScenarioTemplate(templateId: string) {
     const found = SCENARIO_TEMPLATES.find((t) => t.id === templateId);
     if (!found) return;
+    markFirstEdit('template');
+    trackEvent('maker_template_select', { template_id: templateId });
     setEditingDiveId(null);
     setEditingToken(null);
     setBulkDrafts({});
@@ -186,6 +197,8 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   function loadPackIntoPrompt(promptIdx: number, packId: string) {
     const pack = WORD_PACKS.find((p) => p.id === packId);
     if (!pack) return;
+    markFirstEdit('pack');
+    trackEvent('maker_pack_load', { pack_id: packId, round_idx: promptIdx + 1 });
     const pid = config.prompts[promptIdx].id;
     const answers = structuredClone(pack.answers);
     updatePrompt(promptIdx, {
@@ -199,6 +212,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
 
   function addPromptCard() {
     if (config.prompts.length >= 30) return;
+    markFirstEdit('round_add');
     const fallbackPack = WORD_PACKS[config.prompts.length % WORD_PACKS.length];
     const newId = `p-${Date.now()}-${config.prompts.length + 1}`;
     const nextIdx = config.prompts.length;
@@ -217,10 +231,12 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     }));
     setExpandedPromptIdx(nextIdx);
     setEditingNoteTarget(null);
+    trackEvent('maker_round_action', { action: 'add', rounds: nextIdx + 1 });
   }
 
   function removePromptCard(idx: number) {
     if (config.prompts.length <= 1) return;
+    markFirstEdit('round_delete');
     const nextLen = config.prompts.length - 1;
     setConfig((prev) => ({
       ...prev,
@@ -232,11 +248,13 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     } else if (expandedPromptIdx > idx) {
       setExpandedPromptIdx((cur) => Math.max(0, cur - 1));
     }
+    trackEvent('maker_round_action', { action: 'delete', rounds: nextLen });
   }
 
   function movePromptCard(idx: number, dir: -1 | 1) {
     const target = idx + dir;
     if (target < 0 || target >= config.prompts.length) return;
+    markFirstEdit('round_move');
     setConfig((prev) => {
       const next = structuredClone(prev);
       const [item] = next.prompts.splice(idx, 1);
@@ -248,12 +266,14 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     } else if (expandedPromptIdx === target) {
       setExpandedPromptIdx(idx);
     }
+    trackEvent('maker_round_action', { action: 'move', rounds: config.prompts.length });
   }
 
   function addSingleAnswer(promptIdx: number) {
     const p = config.prompts[promptIdx];
     const text = (newAnsText[p.id] || '').trim();
     if (!text) return;
+    markFirstEdit('answer_add');
     const tier = newAnsTier[p.id] || 'schooler';
     const note = (newAnsNote[p.id] || '').trim().slice(0, 60);
     const nextAnswers: AnswerEntry[] = [
@@ -264,17 +284,21 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     setNewAnsText((prev) => ({ ...prev, [p.id]: '' }));
     setNewAnsNote((prev) => ({ ...prev, [p.id]: '' }));
     setEditingNoteTarget(null);
+    trackEvent('maker_answer_action', { action: 'add' });
   }
 
   function cycleAnswerTier(promptIdx: number, ansIdx: number) {
+    markFirstEdit('answer_tier');
     const p = config.prompts[promptIdx];
     const cur = p.answers[ansIdx];
     const nextTier = TIER_ORDER[(TIER_ORDER.indexOf(cur.tier) + 1) % TIER_ORDER.length];
     const nextAnswers = p.answers.map((a, i) => (i === ansIdx ? { ...a, tier: nextTier } : a));
     updatePrompt(promptIdx, { answers: nextAnswers });
+    trackEvent('maker_answer_action', { action: 'cycle_tier' });
   }
 
   function updateAnswerNote(promptIdx: number, ansIdx: number, note: string) {
+    markFirstEdit('answer_note');
     const p = config.prompts[promptIdx];
     const nextAnswers = p.answers.map((a, i) =>
       i === ansIdx ? { ...a, note: note.slice(0, 60) || undefined } : a
@@ -285,13 +309,16 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   function removeAnswer(promptIdx: number, ansIdx: number) {
     const p = config.prompts[promptIdx];
     if (p.answers.length <= 1) return;
+    markFirstEdit('answer_remove');
     updatePrompt(promptIdx, { answers: p.answers.filter((_, i) => i !== ansIdx) });
     if (editingNoteTarget?.promptId === p.id && editingNoteTarget.ansIdx === ansIdx) {
       setEditingNoteTarget(null);
     }
+    trackEvent('maker_answer_action', { action: 'remove' });
   }
 
   function handleExportJson() {
+    trackEvent('maker_json_export', { rounds: config.prompts.length });
     const blob = new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -310,17 +337,21 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
       try {
         const parsed = normalizeImportedDiveJson(JSON.parse(String(reader.result || '{}')));
         if (parsed) {
+          markFirstEdit('import_json');
           setConfig(parsed);
           setBulkDrafts({});
           setExpandedPromptIdx(0);
           setEditingNoteTarget(null);
           setPublishError('');
           setAutoSaveLabel(`Imported ${file.name}`);
+          trackEvent('maker_json_import', { ok: true, rounds: parsed.prompts.length });
         } else {
           setPublishError('JSON file did not contain valid prompts/questions.');
+          trackEvent('maker_json_import', { ok: false, rounds: 0 });
         }
       } catch {
         setPublishError('Could not parse JSON file.');
+        trackEvent('maker_json_import', { ok: false, rounds: 0 });
       }
     };
     reader.readAsText(file);
@@ -332,14 +363,34 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
 
     if (!config.title.trim()) {
       setPublishError('Please enter a title for your Custom Krillion dive.');
+      trackEvent('maker_publish_error', { reason: 'missing_title' });
       return;
     }
     const invalidIdx = config.prompts.findIndex((p) => !p.prompt.trim() || p.answers.length === 0);
     if (invalidIdx !== -1) {
       setExpandedPromptIdx(invalidIdx);
       setPublishError(`Round ${invalidIdx + 1} needs a prompt question and at least 1 answer.`);
+      trackEvent('maker_publish_error', { reason: 'empty_round' });
       return;
     }
+
+    const totalAnswers = config.prompts.reduce((sum, p) => sum + p.answers.length, 0);
+    const hasNotes = config.prompts.some((p) => p.answers.some((a) => Boolean(a.note)));
+    const isUpdate = Boolean(editingDiveId && editingToken);
+    const msSinceFirstEdit =
+      firstEditAtRef.current !== null
+        ? Math.max(0, Math.round(performance.now() - firstEditAtRef.current))
+        : 0;
+
+    trackEvent('maker_publish_submit', {
+      is_update: isUpdate,
+      rounds: config.prompts.length,
+      total_answers: totalAnswers,
+      timer: config.timerSeconds,
+      has_gift: Boolean(config.gift?.enabled),
+      has_notes: hasNotes,
+      match_mode: config.defaultMatchMode || 'smart',
+    });
 
     setPublishing(true);
     const origin = window.location.origin;
@@ -358,6 +409,13 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
         if (data.ok) {
           setPublishedUrl(`${origin}/d/${editingDiveId}/`);
           setPrivateEditUrl(`${origin}/d/${editingDiveId}/?editToken=${encodeURIComponent(editingToken)}`);
+          trackEvent('maker_publish_success', {
+            is_update: true,
+            storage: 'd1',
+            rounds: config.prompts.length,
+            total_answers: totalAnswers,
+            ms_since_first_edit: msSinceFirstEdit,
+          });
           shareDialogRef.current?.showModal();
           setPublishing(false);
           return;
@@ -383,7 +441,13 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
         setEditingToken(data.editToken);
         setPublishedUrl(`${origin}/d/${data.id}/`);
         setPrivateEditUrl(`${origin}/d/${data.id}/?editToken=${encodeURIComponent(data.editToken)}`);
-        window.__ckSendEv?.('dive_publish', data.id);
+        trackEvent('maker_publish_success', {
+          is_update: false,
+          storage: 'd1',
+          rounds: config.prompts.length,
+          total_answers: totalAnswers,
+          ms_since_first_edit: msSinceFirstEdit,
+        });
         shareDialogRef.current?.showModal();
         setPublishing(false);
         return;
@@ -393,6 +457,13 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
       const encoded = encodeDiveFallbackPayload(config);
       setPublishedUrl(`${origin}/d/#payload=${encoded}`);
       setPrivateEditUrl('');
+      trackEvent('maker_publish_success', {
+        is_update: isUpdate,
+        storage: 'fallback_hash',
+        rounds: config.prompts.length,
+        total_answers: totalAnswers,
+        ms_since_first_edit: msSinceFirstEdit,
+      });
       shareDialogRef.current?.showModal();
     } finally {
       setPublishing(false);
@@ -401,6 +472,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
 
   async function copyField(key: string, text: string) {
     const ok = await copyTextSafe(text);
+    trackEvent('maker_share_copy', { kind: key, ok });
     setCopiedKey(ok ? key : null);
     setCopyStatus(formatVoiceOverSafeStatus(ok ? 'Copied link!' : 'Copy failed'));
     window.setTimeout(() => {
@@ -461,7 +533,10 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                 key={d.id}
                 type="button"
                 class={`ck-owned-chip ${editingDiveId === d.id ? 'active' : ''}`}
-                onClick={() => loadRemoteDiveForEdit(d.id, d.editToken)}
+                onClick={() => {
+                  trackEvent('maker_resume_owned');
+                  loadRemoteDiveForEdit(d.id, d.editToken);
+                }}
               >
                 /d/{d.id}/ · {d.title.slice(0, 22)}
               </button>
@@ -486,6 +561,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                 maxLength={80}
                 value={config.title}
                 onInput={(e) => {
+                  markFirstEdit('title');
                   setPublishError('');
                   setConfig({ ...config, title: (e.currentTarget as HTMLInputElement).value });
                 }}
@@ -503,7 +579,10 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                 type="text"
                 maxLength={32}
                 value={config.creatorName || ''}
-                onInput={(e) => setConfig({ ...config, creatorName: (e.currentTarget as HTMLInputElement).value })}
+                onInput={(e) => {
+                  markFirstEdit('creator');
+                  setConfig({ ...config, creatorName: (e.currentTarget as HTMLInputElement).value });
+                }}
                 placeholder="e.g. Sam, Period 3 Bio, Campus MUN"
                 class="ck-pixel-input"
               />
@@ -524,7 +603,11 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                         name="timerSeconds"
                         value={String(sec)}
                         checked={config.timerSeconds === sec}
-                        onChange={() => setConfig({ ...config, timerSeconds: sec })}
+                        onChange={() => {
+                          markFirstEdit('timer');
+                          trackEvent('maker_config_change', { key: 'timer', value: sec });
+                          setConfig({ ...config, timerSeconds: sec });
+                        }}
                       />
                       <label for={rid}>{sec === 0 ? 'UNTIMED' : `${sec}S`}</label>
                     </span>
@@ -545,12 +628,15 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                     id={`${uid}-smart`}
                     name="smartMatch"
                     checked={config.defaultMatchMode !== 'strict'}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      markFirstEdit('smart_match');
+                      const nextMode = (e.currentTarget as HTMLInputElement).checked ? 'smart' : 'strict';
+                      trackEvent('maker_config_change', { key: 'smart_match', value: nextMode });
                       setConfig({
                         ...config,
-                        defaultMatchMode: (e.currentTarget as HTMLInputElement).checked ? 'smart' : 'strict',
-                      })
-                    }
+                        defaultMatchMode: nextMode,
+                      });
+                    }}
                   />
                   <span class="ck-rocker-track">
                     <span class="ck-rocker-thumb">{config.defaultMatchMode !== 'strict' ? 'ON' : 'OFF'}</span>
@@ -569,7 +655,10 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                     id={`${uid}-gift`}
                     name="giftEnabled"
                     checked={Boolean(config.gift?.enabled)}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      markFirstEdit('gift_enabled');
+                      const checked = (e.currentTarget as HTMLInputElement).checked;
+                      trackEvent('maker_config_change', { key: 'gift_enabled', value: checked });
                       setConfig({
                         ...config,
                         gift: {
@@ -579,10 +668,10 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                             introMessage: 'Happy Birthday! Dive into our favorite memories:',
                             finaleMessage: 'You are One in a Krillion!',
                           }),
-                          enabled: (e.currentTarget as HTMLInputElement).checked,
+                          enabled: checked,
                         },
-                      })
-                    }
+                      });
+                    }}
                   />
                   <span class="ck-rocker-track">
                     <span class="ck-rocker-thumb">{config.gift?.enabled ? 'ON' : 'OFF'}</span>
@@ -816,7 +905,10 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                     required
                     maxLength={140}
                     value={p.prompt}
-                    onInput={(e) => updatePrompt(idx, { prompt: (e.currentTarget as HTMLInputElement).value })}
+                    onInput={(e) => {
+                      markFirstEdit('prompt_text');
+                      updatePrompt(idx, { prompt: (e.currentTarget as HTMLInputElement).value });
+                    }}
                     placeholder="e.g. Name our favorite late-night food spot..."
                     class="ck-pixel-input"
                   />
@@ -827,7 +919,10 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                     <button
                       type="button"
                       class={`ck-mini-tab ${viewMode === 'chips' ? 'active' : ''}`}
-                      onClick={() => setEditorTabByPrompt({ ...editorTabByPrompt, [p.id]: 'chips' })}
+                      onClick={() => {
+                        setEditorTabByPrompt({ ...editorTabByPrompt, [p.id]: 'chips' });
+                        trackEvent('maker_round_action', { action: 'mode_chips', rounds: config.prompts.length });
+                      }}
                     >
                       INTERACTIVE TIERS
                     </button>
@@ -837,6 +932,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                       onClick={() => {
                         setBulkDrafts({ ...bulkDrafts, [p.id]: serializeAnswersToBulk(p.answers) });
                         setEditorTabByPrompt({ ...editorTabByPrompt, [p.id]: 'bulk' });
+                        trackEvent('maker_round_action', { action: 'mode_bulk', rounds: config.prompts.length });
                       }}
                     >
                       BULK PASTE LINES
@@ -988,7 +1084,10 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                         <button
                           type="button"
                           class="btn-quiet ck-btn-compact"
-                          onClick={() => setEditingNoteTarget(null)}
+                          onClick={() => {
+                            if (activeNoteEntry.note) trackEvent('maker_answer_action', { action: 'save_note' });
+                            setEditingNoteTarget(null);
+                          }}
                         >
                           DONE
                         </button>
@@ -1046,7 +1145,17 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
             <button type="button" class="btn-quiet" onClick={addPromptCard}>
               + ADD ROUND ({config.prompts.length}/30)
             </button>
-            <button type="button" class="btn-quiet" onClick={() => setPreviewOpen((v) => !v)}>
+            <button
+              type="button"
+              class="btn-quiet"
+              onClick={() =>
+                setPreviewOpen((v) => {
+                  const next = !v;
+                  trackEvent('maker_preview_toggle', { open: next, rounds: config.prompts.length });
+                  return next;
+                })
+              }
+            >
               {previewOpen ? 'HIDE TEST DRAFT' : 'TEST PLAY DRAFT'}
             </button>
             <button type="button" class="btn-quiet" onClick={handleExportJson}>
@@ -1162,7 +1271,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
           </span>
 
           <div class="ck-dialog-actions-end">
-            <a href={publishedUrl} class="btn-cyan ck-btn-compact">
+            <a href={publishedUrl} class="btn-cyan ck-btn-compact" data-track-click="maker_open_live">
               OPEN LIVE DIVE →
             </a>
             <form method="dialog">

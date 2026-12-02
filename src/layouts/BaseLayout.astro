@@ -86,7 +86,292 @@ const schemas = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
     }
 
     <script is:inline>
-      window.__ckSendEv = function () {};
+      (function () {
+        if (window.__ckTelemetryReady) return;
+        window.__ckTelemetryReady = true;
+
+        var EP = '/api/ev';
+        var SID_KEY = 'ck_sid';
+        var SEEN_KEY = 'ck_seen';
+
+        function randId() {
+          try {
+            var a = new Uint8Array(6);
+            crypto.getRandomValues(a);
+            return Array.prototype.map
+              .call(a, function (b) {
+                return ('0' + b.toString(16)).slice(-2);
+              })
+              .join('');
+          } catch (_) {
+            return Math.random().toString(36).slice(2, 12);
+          }
+        }
+
+        var sid = '';
+        try {
+          sid = sessionStorage.getItem(SID_KEY) || '';
+          if (!sid) {
+            sid = randId();
+            sessionStorage.setItem(SID_KEY, sid);
+          }
+        } catch (_) {
+          sid = randId();
+        }
+
+        var isReturn = false;
+        try {
+          isReturn = localStorage.getItem(SEEN_KEY) === '1';
+          if (!isReturn) localStorage.setItem(SEEN_KEY, '1');
+        } catch (_) {}
+
+        var u;
+        try {
+          u = new URL(location.href);
+        } catch (_) {
+          u = null;
+        }
+
+        function getSource() {
+          var utm = u ? (u.searchParams.get('utm_source') || '').trim().toLowerCase() : '';
+          if (utm) return utm.replace(/[^a-z0-9_-]/g, '').slice(0, 32) || 'utm';
+          var ref = (document.referrer || '').trim();
+          if (!ref) return 'direct';
+          var h = '';
+          try {
+            h = new URL(ref).hostname.toLowerCase();
+          } catch (_) {
+            return 'direct';
+          }
+          if (!h) return 'direct';
+          var cur = (location.hostname || '').toLowerCase().replace(/^www\./, '');
+          if (cur && h.replace(/^www\./, '') === cur) return 'internal';
+          if (/(^|\.)google\./.test(h)) return 'google';
+          if (/(^|\.)bing\.com$/.test(h)) return 'bing';
+          if (/(^|\.)tiktok\.com$/.test(h)) return 'tiktok';
+          if (/(^|\.)reddit\.com$|redd\.it$/.test(h)) return 'reddit';
+          if (/(^|\.)discord\.(com|gg)$/.test(h)) return 'discord';
+          if (/(^|\.)github\.(com|io)$/.test(h)) return 'github';
+          if (/^(t\.co|(www\.|mobile\.)?(twitter|x)\.com)$/.test(h)) return 'twitter';
+          if (/(^|\.)(youtube\.com|youtu\.be)$/.test(h)) return 'youtube';
+          if (/(^|\.)instagram\.com$/.test(h)) return 'instagram';
+          return 'other';
+        }
+
+        var source = getSource();
+        var vw = window.innerWidth || 0;
+        var device = vw > 0 && vw < 768 ? 'mobile' : 'desktop';
+        var PRIORITY = {
+          page_view: 1,
+          dive_finish: 1,
+          maker_publish_success: 1,
+          maker_publish_error: 1,
+          smartlink_fire: 1,
+          smartlink_blocked: 1,
+          ad_blocked: 1,
+          ad_viewable: 1,
+          reel_play: 1,
+        };
+
+        var q = [];
+        var timer = 0;
+
+        function postBatch(batch, useBeacon) {
+          if (!batch || batch.length === 0) return;
+          var body = JSON.stringify({
+            sessionId: sid,
+            source: source,
+            device: device,
+            events: batch,
+          });
+          if (useBeacon && typeof navigator !== 'undefined' && navigator.sendBeacon) {
+            try {
+              var ok = navigator.sendBeacon(EP, new Blob([body], { type: 'application/json' }));
+              if (ok) return;
+            } catch (_) {}
+          }
+          try {
+            fetch(EP, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              keepalive: true,
+              body: body,
+            }).catch(function () {});
+          } catch (_) {}
+        }
+
+        function flush(useBeacon) {
+          if (timer) {
+            clearTimeout(timer);
+            timer = 0;
+          }
+          if (q.length === 0) return;
+          var batch = q.splice(0, 25);
+          postBatch(batch, Boolean(useBeacon));
+          if (q.length > 0) flush(Boolean(useBeacon));
+        }
+
+        function enqueue(name, props) {
+          if (!name || typeof name !== 'string') return;
+          q.push({
+            event: name,
+            path: location.pathname,
+            props: props === undefined ? {} : props,
+          });
+          if (q.length >= 8) {
+            flush(false);
+            return;
+          }
+          var delay = PRIORITY[name] ? 500 : 2500;
+          if (!timer) {
+            timer = setTimeout(function () {
+              flush(false);
+            }, delay);
+          } else if (PRIORITY[name]) {
+            clearTimeout(timer);
+            timer = setTimeout(function () {
+              flush(false);
+            }, 500);
+          }
+        }
+
+        window.__ckSendEv = enqueue;
+
+        var pvProps = {
+          is_return: isReturn,
+          vw: vw < 480 ? '<480' : vw < 900 ? '480-899' : '>=900',
+        };
+        if (u) {
+          var med = (u.searchParams.get('utm_medium') || '').trim().slice(0, 40);
+          var camp = (u.searchParams.get('utm_campaign') || '').trim().slice(0, 60);
+          if (med) pvProps.utm_medium = med;
+          if (camp) pvProps.utm_campaign = camp;
+        }
+        enqueue('page_view', pvProps);
+
+        // Scroll depth milestones (25, 50, 75, 100)
+        var maxPct = 0;
+        var sentScroll = {};
+        var scrollRaf = 0;
+        function checkScroll() {
+          scrollRaf = 0;
+          var doc = document.documentElement;
+          var body = document.body;
+          var total = Math.max(doc ? doc.scrollHeight : 0, body ? body.scrollHeight : 0);
+          var winH = window.innerHeight || (doc ? doc.clientHeight : 0) || 0;
+          if (total <= 0) return;
+          var pct = Math.min(100, Math.round(((window.scrollY + winH) / total) * 100));
+          if (pct > maxPct) maxPct = pct;
+          var marks = [25, 50, 75, 100];
+          for (var i = 0; i < marks.length; i++) {
+            var m = marks[i];
+            if (pct >= m && !sentScroll[m]) {
+              sentScroll[m] = 1;
+              enqueue('scroll_depth', { pct: m });
+            }
+          }
+        }
+        window.addEventListener(
+          'scroll',
+          function () {
+            if (!scrollRaf) scrollRaf = requestAnimationFrame(checkScroll);
+          },
+          { passive: true }
+        );
+
+        // Engaged active time tracker
+        var activeMs = 0;
+        var visStart = document.visibilityState === 'visible' ? Date.now() : 0;
+        var interactions = 0;
+        function bumpInteract() {
+          interactions += 1;
+        }
+        document.addEventListener('pointerdown', bumpInteract, { passive: true });
+        document.addEventListener('keydown', bumpInteract, { passive: true });
+        document.addEventListener('submit', bumpInteract, { passive: true });
+
+        function sendEngagedAndFlush() {
+          if (visStart) {
+            activeMs += Math.max(0, Date.now() - visStart);
+            visStart = 0;
+          }
+          var activeSec = Math.round(activeMs / 1000);
+          if (activeSec > 0 || interactions > 0 || maxPct > 0) {
+            enqueue('engaged_time', {
+              active_sec: activeSec,
+              max_scroll: maxPct,
+              interactions: interactions,
+            });
+            activeMs = 0;
+            interactions = 0;
+          }
+          flush(true);
+        }
+
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'hidden') {
+            sendEngagedAndFlush();
+          } else {
+            visStart = Date.now();
+          }
+        });
+        window.addEventListener('pagehide', sendEngagedAndFlush, { capture: true });
+
+        // Delegated link/UI click tracking
+        document.addEventListener(
+          'click',
+          function (ev) {
+            var t = ev.target && ev.target.closest ? ev.target.closest('[data-track-click]') : null;
+            if (!t) return;
+            var label = t.getAttribute('data-track-click') || '';
+            var rawHref = t.getAttribute('href') || '';
+            var hrefPath = rawHref ? rawHref.split('#')[0].split('?')[0].slice(0, 64) : '';
+            var props = { target: label };
+            if (hrefPath) props.href = hrefPath;
+            enqueue('ui_click', props);
+          },
+          { passive: true }
+        );
+
+        // Delegated <details> toggles (.ds-howto & .ck-faq)
+        document.addEventListener(
+          'toggle',
+          function (ev) {
+            var el = ev.target;
+            if (!el || el.tagName !== 'DETAILS') return;
+            if (el.classList && el.classList.contains('ds-howto')) {
+              enqueue('howto_toggle', { open: Boolean(el.open) });
+              return;
+            }
+            var faqRoot = el.closest ? el.closest('.ck-faq') : null;
+            if (faqRoot) {
+              var all = faqRoot.querySelectorAll('details');
+              var idx = Array.prototype.indexOf.call(all, el);
+              enqueue('faq_toggle', { open: Boolean(el.open), idx: idx });
+            }
+          },
+          true
+        );
+
+        // Bounded client error capture (max 3/page)
+        var errCount = 0;
+        window.addEventListener('error', function (ev) {
+          if (errCount >= 3) return;
+          errCount += 1;
+          enqueue('client_error', {
+            kind: 'error',
+            msg: String((ev && ev.message) || 'unknown').slice(0, 80),
+          });
+        });
+        window.addEventListener('unhandledrejection', function (ev) {
+          if (errCount >= 3) return;
+          errCount += 1;
+          enqueue('client_error', {
+            kind: 'rejection',
+            msg: String((ev && ev.reason) || 'rejection').slice(0, 80),
+          });
+        });
+      })();
     </script>
   </head>
   <body>

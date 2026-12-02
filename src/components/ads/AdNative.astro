@@ -23,11 +23,65 @@ const active = Boolean(ads?.enabled && native?.src && native?.containerId);
           var box = document.getElementById(cid);
           if (!box || !box.parentNode) return;
           window.__ckRecMounted = true;
+
+          var viewSent = false;
+          var statusSent = false;
+          var io = null;
+
+          function checkViewable() {
+            if (viewSent || !box) return false;
+            var h = Math.round(box.offsetHeight || 0);
+            if (box.children.length === 0 || h <= 10) return false;
+            var r = box.getBoundingClientRect();
+            var vh = window.innerHeight || document.documentElement.clientHeight || 0;
+            var visible = Math.min(r.bottom, vh) - Math.max(r.top, 0);
+            if (r.height > 0 && visible >= r.height * 0.5) {
+              viewSent = true;
+              if (io) io.disconnect();
+              window.__ckSendEv?.('ad_viewable', { height: h, path: location.pathname });
+              return true;
+            }
+            return false;
+          }
+
+          if (typeof IntersectionObserver === 'function') {
+            io = new IntersectionObserver(
+              function (entries) {
+                for (var i = 0; i < entries.length; i++) {
+                  if (entries[i].isIntersecting && checkViewable()) break;
+                }
+              },
+              { threshold: 0.5 }
+            );
+            io.observe(box);
+          }
+
           var s = document.createElement('script');
           s.async = true;
           s.setAttribute('data-cfasync', 'false');
           s.src = src;
+          s.onerror = function () {
+            if (statusSent) return;
+            statusSent = true;
+            window.__ckSendEv?.('ad_blocked', { reason: 'neterr', height: Math.round(box.offsetHeight || 0) });
+          };
           box.parentNode.insertBefore(s, box);
+
+          setTimeout(function () {
+            if (!box || statusSent) return;
+            statusSent = true;
+            var h = Math.round(box.offsetHeight || 0);
+            var hasKids = box.children.length > 0;
+            if (hasKids && h > 10) {
+              window.__ckSendEv?.('ad_rendered', { height: h });
+              checkViewable();
+            } else {
+              window.__ckSendEv?.('ad_blocked', {
+                reason: hasKids ? 'hidden' : 'empty',
+                height: h,
+              });
+            }
+          }, 4000);
         })();
       </script>
     </>
