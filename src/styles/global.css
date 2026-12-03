@@ -2200,10 +2200,54 @@ dialog.ck-site-dialog::backdrop {
   gap: 8px;
 }
 
+.ds-done-actions .ck-copy-tip-inline:empty {
+  display: none;
+  min-height: 0;
+}
+
 .ds-done-subactions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+}
+
+.ds-done-viral-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 16px;
+  background: rgba(255, 209, 102, 0.14);
+  border: 2px solid var(--tier-krillion);
+  box-shadow: 0 4px 0 #705110;
+  color: var(--tier-krillion);
+  font-size: 20px;
+  line-height: 1.1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-decoration: none;
+  text-align: center;
+  white-space: normal;
+  transition:
+    transform 80ms steps(2),
+    background-color 120ms steps(2),
+    color 120ms steps(2),
+    filter 120ms steps(2);
+}
+
+.ds-done-viral-cta:hover,
+.ds-done-viral-cta:focus-visible {
+  background: var(--tier-krillion);
+  color: #050a14;
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.ds-done-viral-cta:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #705110;
 }
 
 .ds-done-sec {
@@ -2384,6 +2428,20 @@ dialog.ck-site-dialog::backdrop {
   margin: 0 0 10px;
   font-size: 19px;
   color: #cfe0fb;
+}
+
+.ds-done-maker-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.ck-dialog-reel-tip {
+  margin: 8px 0 0;
+  font-size: 17px;
+  line-height: 1.35;
+  color: var(--color-drift);
 }
 
 /* Shared /d/ Loading & 404 */

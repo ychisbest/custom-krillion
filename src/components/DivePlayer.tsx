@@ -1093,6 +1093,55 @@ export default function DivePlayer({
           ? totalDepth + 90
           : totalDepth;
 
+  const viralMakeOwnLabel =
+    playerMode === 'shared'
+      ? 'DARE THEM BACK · MAKE YOUR OWN →'
+      : 'BUILD YOUR OWN CUSTOM KRILLION →';
+
+  function renderMakeOwnCta(
+    className: string,
+    placement: 'above_fold' | 'bottom',
+    label: string,
+  ) {
+    if (onJumpToMaker) {
+      return (
+        <button
+          type="button"
+          class={className}
+          onClick={() => {
+            trackEvent('dive_done_cta_make', { mode: playerMode, placement });
+            onJumpToMaker();
+          }}
+        >
+          {label}
+        </button>
+      );
+    }
+    if (onRequestMakeOwn) {
+      return (
+        <button
+          type="button"
+          class={className}
+          onClick={() => {
+            trackEvent('dive_done_cta_make', { mode: playerMode, placement });
+            onRequestMakeOwn();
+          }}
+        >
+          {label}
+        </button>
+      );
+    }
+    return (
+      <a
+        href="/#studio-workbench"
+        class={className}
+        onClick={() => trackEvent('dive_done_cta_make', { mode: playerMode, placement })}
+      >
+        {label}
+      </a>
+    );
+  }
+
   return (
     <div
       ref={stageRef}
@@ -1593,6 +1642,7 @@ export default function DivePlayer({
                   DIVE AGAIN ⟲
                 </button>
               </div>
+              {renderMakeOwnCta('ds-done-viral-cta', 'above_fold', viralMakeOwnLabel)}
             </div>
 
             <section class="ds-done-sec">
@@ -1722,37 +1772,17 @@ export default function DivePlayer({
 
             <div class="ds-done-maker-cta">
               <p>Challenge friends back with your own custom prompts &amp; inside jokes.</p>
-              {onJumpToMaker ? (
-                <button
-                  type="button"
-                  class="btn-cyan"
-                  onClick={() => {
-                    trackEvent('dive_done_cta_make', { mode: playerMode });
-                    onJumpToMaker();
-                  }}
-                >
-                  BUILD YOUR OWN CUSTOM KRILLION →
-                </button>
-              ) : onRequestMakeOwn ? (
-                <button
-                  type="button"
-                  class="btn-cyan"
-                  onClick={() => {
-                    trackEvent('dive_done_cta_make', { mode: playerMode });
-                    onRequestMakeOwn();
-                  }}
-                >
-                  BUILD YOUR OWN CUSTOM KRILLION →
-                </button>
-              ) : (
+              <div class="ds-done-maker-links">
+                {renderMakeOwnCta('btn-cyan', 'bottom', 'BUILD YOUR OWN CUSTOM KRILLION →')}
                 <a
-                  href="/#studio-workbench"
-                  class="btn-cyan"
-                  onClick={() => trackEvent('dive_done_cta_make', { mode: playerMode })}
+                  href="/reel-studio/"
+                  class="btn-quiet ck-btn-compact"
+                  data-track-click="done_open_reel"
+                  onClick={() => trackEvent('done_open_reel', { mode: playerMode })}
                 >
-                  BUILD YOUR OWN CUSTOM KRILLION →
+                  RECORD 9:16 PROMO REEL ↗
                 </a>
-              )}
+              </div>
             </div>
           </div>
         </div>

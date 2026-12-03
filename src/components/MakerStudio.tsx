@@ -42,6 +42,9 @@ interface Props {
 
 export default function MakerStudio({ presetId, initialPromptText, onSwitchToReel }: Props) {
   const uid = useId();
+  const [activeTemplateId, setActiveTemplateId] = useState<string>(
+    () => presetId || SCENARIO_TEMPLATES[0].id,
+  );
   const [config, setConfig] = useState<DiveConfig>(() => {
     const matched = SCENARIO_TEMPLATES.find((t) => t.id === presetId);
     return structuredClone((matched || SCENARIO_TEMPLATES[0]).config);
@@ -177,6 +180,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     if (!found) return;
     markFirstEdit('template');
     trackEvent('maker_template_select', { template_id: templateId });
+    setActiveTemplateId(found.id);
     setEditingDiveId(null);
     setEditingToken(null);
     setBulkDrafts({});
@@ -1270,9 +1274,21 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
             {copyStatus}
           </span>
 
+          <p class="ck-dialog-reel-tip">
+            Sharing on TikTok, Reels, or Club Story? Capture a clean 9:16 vertical preview in Reel Studio.
+          </p>
+
           <div class="ck-dialog-actions-end">
             <a href={publishedUrl} class="btn-cyan ck-btn-compact" data-track-click="maker_open_live">
               OPEN LIVE DIVE →
+            </a>
+            <a
+              href="/reel-studio/"
+              class="btn-descend ck-btn-compact"
+              data-track-click="maker_open_reel"
+              onClick={() => trackEvent('maker_open_reel', { template: activeTemplateId })}
+            >
+              RECORD 9:16 REEL →
             </a>
             <form method="dialog">
               <button type="submit" value="done" class="btn-quiet ck-btn-compact">
