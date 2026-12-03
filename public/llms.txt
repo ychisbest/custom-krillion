@@ -19,6 +19,10 @@
 - `https://customkrillion.com/templates/club-pr/` — Campus Club Rush, Model UN & Student Org PR Template
 - `https://customkrillion.com/templates/classroom/` — Teacher Bell-Ringer & Classroom Icebreaker Template
 - `https://customkrillion.com/templates/fandom/` — Anime, Gaming, Marvel & Pop Lore Fandom Template
+- `https://customkrillion.com/medical-krillion/` — Playable 5-Round Medical, Anatomy & Pharmacology Krillion Edition
+- `https://customkrillion.com/sports-krillion/` — Playable 5-Round Multi-Sport, Legends & Stadium Krillion Edition
+- `https://customkrillion.com/geography-krillion/` — Playable 5-Round World Countries, Capitals, Rivers & Islands Krillion Edition
+- `https://customkrillion.com/minecraft-krillion/` — Playable 5-Round Unofficial Fan-Made Sandbox Trivia Edition (Mobs, Redstone, Biomes & Enchants)
 
 ## Scoring & Depth Scale
 - Tiers: Plankton (`+10`), Too Clever (`+15`), Schooler (`+30`), Rare (`+60`), Deep Cut (`+90`), One in a Krillion (`+120`)

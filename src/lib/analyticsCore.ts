@@ -5,6 +5,7 @@ export type RouteGroup =
   | 'reel_studio'
   | 'friends'
   | 'template'
+  | 'vertical'
   | 'not_found'
   | 'other';
 
@@ -50,6 +51,14 @@ export function classifyRouteGroup(rawPath: string): RouteGroup {
   if (p === '/reel-studio/' || p.startsWith('/reel-studio/')) return 'reel_studio';
   if (p === '/friends/' || p.startsWith('/friends/')) return 'friends';
   if (p.startsWith('/templates/')) return 'template';
+  if (
+    p === '/medical-krillion/' ||
+    p === '/sports-krillion/' ||
+    p === '/geography-krillion/' ||
+    p === '/minecraft-krillion/'
+  ) {
+    return 'vertical';
+  }
   if (p.includes('404')) return 'not_found';
   return 'other';
 }

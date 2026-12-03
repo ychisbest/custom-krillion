@@ -1,0 +1,78 @@
+---
+import VerticalEditionPage from '../../components/VerticalEditionPage.astro';
+
+const title = 'Minecraft Krillion – Play Fan-Made Mobs, Redstone & Biomes Word Game';
+const description =
+  'Play Minecraft Krillion free online: 5 unofficial fan-made trivia rounds covering mobs, redstone blocks, rare biomes, Mace enchantments, and deep-cut items with Smart Autocorrect.';
+
+const disclaimerBanner = {
+  heading: 'Unofficial Community Fan Trivia Notice',
+  body: 'Minecraft Krillion is an independent, fan-created word trivia deck hosted on CustomKrillion.com. It is NOT an official Minecraft product and is not approved by, endorsed by, or associated with Mojang Studios or Microsoft Corporation. All visual assets and audio on this page belong exclusively to our original pixel-ocean submarine interface.',
+};
+
+const overviewParagraphs = [
+  'Minecraft Krillion pairs the viral deep-sea rarity word challenge with fifteen years of sandbox survival lore — from first-night Creepers and Diamond Ore down to obscure technical blocks, rare terrain anomalies, and late-update combat mechanics. Typing Creeper, Dirt, Plains, Sharpness, or Diamond Sword gets you safely on the scoreboard at +10 Plankton, yet leaves veterans miles above the ocean floor.',
+  'True sandbox veterans sink past 3,800m Titanic Wreck and plunge into 10,900m Challenger Deep by skipping the obvious "intermediate" picks too. Everyone in Discord quickly types Ender Dragon, Warden, Bedrock, Mending, and Elytra for Too Clever (+15) or Schooler (+30). Reaching +120 One in a Krillion requires pulling Mooshroom, Endermite, Zoglin, The Killer Bunny, Heavy Core, Reinforced Deepslate, Eroded Badlands, Turtle Master, and Music Disc 11.',
+  'You can play all 5 curated rounds right above with zero downloads, or tap Customize in Maker to clone this deck for your SMP server. Want to build a private friend trivia game strictly around your realm’s base coordinates, modded packs, or inside jokes? Use the Clear All Answers button (guarded by 2-step confirmation) inside any round and drop a fresh 6-character /d/ challenge link straight into your Discord server.',
+];
+
+const tips = [
+  {
+    title: 'Skip Speedrun & Ancient City Reflex Picks',
+    body: 'Warden, Axolotl, Silk Touch, Totem of Undying, and Mending are everyone’s first "smart" guesses — pushing them straight into Too Clever or Schooler. Think technical blocks, rare variant mobs, or obscure biome slivers.',
+  },
+  {
+    title: 'Use Accepted Nicknames & Shorthand Smoothly',
+    body: 'Short on time during a 25-second rush? Aliases such as Gapple, Notch Apple, Comparator, Repeater, Killer Bunny, and End City Ship match cleanly, while Smart Autocorrect forgives rushed typos.',
+  },
+  {
+    title: 'Customize This Deck for Your SMP Discord Night',
+    body: 'Click Customize in Maker to load all 5 rounds in MakerStudio. Keep 3 mechanics rounds, click Clear All (confirm twice so nothing gets wiped by accident) on Rounds 4–5, and replace them with builds or lore from your server!',
+  },
+  {
+    title: 'Promote Unmatched SMP Trivia Answers Live',
+    body: 'Published /d/ short links track every clever answer your server friends type that missed your list. Open your Creator Manage Link afterward to promote hilarious server references into +120 One in a Krillion without changing your invite URL.',
+  },
+];
+
+const faqs = [
+  {
+    q: 'Is Minecraft Krillion affiliated with Mojang or Microsoft?',
+    a: 'No. This playable page is a 100% unofficial, fan-made trivia game hosted on CustomKrillion.com and is not affiliated with, sponsored by, or endorsed by Mojang AB or Microsoft Corporation.',
+  },
+  {
+    q: 'Which game updates are included across the 5 Minecraft Krillion rounds?',
+    a: 'Our curated pool spans classic survival staples right up through Trial Chambers, Heavy Core, Mace enchantments (Density, Breach, Wind Burst), Pale Garden, Breeze, Bogged, and the Crafter.',
+  },
+  {
+    q: 'Do community nicknames like Gapple, Notch Apple, or Killer Bunny work?',
+    a: 'Yes! Widely used player shorthand including Gapple (for Golden Apple), Notch Apple / God Apple (for Enchanted Golden Apple), End City Ship, and Killer Bunny are wired directly as aliases alongside typo-tolerant Smart matching.',
+  },
+  {
+    q: 'How can I clear one round and replace it with our own SMP server inside jokes?',
+    a: 'Tap Customize in Maker above, select any round card in MakerStudio, click Clear All, confirm in the modal dialog, and type or bulk-paste your server members, faction bases, and funniest death messages.',
+  },
+  {
+    q: 'Can Discord friends play the exact same 5 rounds live in voice chat?',
+    a: 'Yes. Clone and publish a short 6-character /d/ link for your server (up to 30 rounds!), race through the timer together, and copy-paste your 5-emoji rarity scorecard and funny missed guess straight back into Discord.',
+  },
+  {
+    q: 'Can I turn a wild Heavy Core or Music Disc 11 pull into a 9:16 TikTok or Shorts video?',
+    a: 'Yes! Visit our ad-free 9:16 Promo Reel Studio to script a fake "no echo" bluff followed by a golden One in a Krillion ocean plunge framed cleanly inside TikTok and Reels UI safe zones.',
+  },
+];
+---
+
+<VerticalEditionPage
+  deckId="minecraft-krillion"
+  title={title}
+  description={description}
+  overviewHeading="Test Deep Sandbox Knowledge Beyond Diamond Ore & Creepers"
+  overviewParagraphs={overviewParagraphs}
+  disclaimerBanner={disclaimerBanner}
+  roundTableCaption="Minecraft Krillion · 5 Fan-Made Rounds & Rarity Tiers"
+  tipsHeading="How to Hit 10,900m in Minecraft Krillion & Remix for Discord Servers"
+  tips={tips}
+  faqHeading="Minecraft Krillion FAQ"
+  faqs={faqs}
+/>

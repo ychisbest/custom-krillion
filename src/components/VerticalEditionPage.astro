@@ -1,0 +1,254 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import OceanVisuals from './OceanVisuals.astro';
+import VerticalDeckStage from './VerticalDeckStage.tsx';
+import AdNative from './ads/AdNative.astro';
+import { VERTICAL_DECKS, VERTICAL_DECK_LIST, type VerticalDeckId } from '../data/verticalDecks.ts';
+
+export interface TipCard {
+  title: string;
+  body: string;
+}
+
+export interface FaqItem {
+  q: string;
+  a: string;
+}
+
+export interface Props {
+  deckId: VerticalDeckId;
+  title: string;
+  description: string;
+  overviewHeading: string;
+  overviewParagraphs: string[];
+  disclaimerBanner?: { heading: string; body: string };
+  roundTableCaption: string;
+  tipsHeading: string;
+  tips: TipCard[];
+  faqHeading: string;
+  faqs: FaqItem[];
+}
+
+const {
+  deckId,
+  title,
+  description,
+  overviewHeading,
+  overviewParagraphs,
+  disclaimerBanner,
+  roundTableCaption,
+  tipsHeading,
+  tips,
+  faqHeading,
+  faqs,
+} = Astro.props;
+
+const deck = VERTICAL_DECKS[deckId];
+const otherEditions = VERTICAL_DECK_LIST.filter((item) => item.id !== deckId);
+const canonicalUrl = `https://customkrillion.com${deck.route}`;
+const customizeHref = `/?deck=${deck.id}#studio-workbench`;
+
+const roundRows = deck.dive.prompts.map((prompt, index) => {
+  const plankton = prompt.answers
+    .filter((a) => a.tier === 'plankton')
+    .slice(0, 3)
+    .map((a) => a.text)
+    .join(', ');
+  const rare = prompt.answers
+    .filter((a) => a.tier === 'rare' || a.tier === 'deep_cut')
+    .slice(0, 3)
+    .map((a) => a.text)
+    .join(', ');
+  const krillion = prompt.answers
+    .filter((a) => a.tier === 'krillion')
+    .slice(0, 3)
+    .map((a) => a.text)
+    .join(', ');
+
+  return {
+    round: `Round ${index + 1}: ${prompt.prompt} (${prompt.answers.length} answers)`,
+    plankton,
+    rare,
+    krillion,
+  };
+});
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebApplication',
+    name: `${deck.shortLabel} – Playable Custom Krillion Edition`,
+    url: canonicalUrl,
+    applicationCategory: 'GameApplication',
+    operatingSystem: 'Any (Web Browser, iOS, Android, Desktop)',
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+    description,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'HowTo',
+    name: `How to Play and Customize ${deck.shortLabel}`,
+    step: [
+      {
+        '@type': 'HowToStep',
+        name: `Play all 5 rounds of ${deck.shortLabel}`,
+        text: `Tap Play ${deck.shortLabel} at the top of the page and type deep-cut answers within 25 seconds per round.`,
+      },
+      {
+        '@type': 'HowToStep',
+        name: 'Clone or clear answers in Custom Maker Studio',
+        text: 'Select Customize in Maker to load all 5 rounds into MakerStudio, swap answers, or use Clear All Answers (with 2-step confirmation) to rebuild any round.',
+      },
+      {
+        '@type': 'HowToStep',
+        name: 'Publish a 6-character /d/ challenge link',
+        text: 'Generate a clean short link with a shared friend leaderboard and dynamic Answer Notes, or record a 9:16 TikTok clip in Reel Studio.',
+      },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Custom Krillion Maker', item: 'https://customkrillion.com/' },
+      { '@type': 'ListItem', position: 2, name: deck.shortLabel, item: canonicalUrl },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map((f) => ({
+      '@type': 'Question',
+      name: f.q,
+      acceptedAnswer: { '@type': 'Answer', text: f.a },
+    })),
+  },
+];
+---
+
+<BaseLayout title={title} description={description} canonicalPath={deck.route} jsonLd={jsonLd} fullBleedHero={true}>
+  <div slot="hero" class="ck-hero-stage-slot">
+    <VerticalDeckStage deckId={deckId} client:load />
+  </div>
+
+  <div class="seo-prose">
+    <div class="ck-vertical-action-bar" role="region" aria-label="Quick edition actions">
+      <a href={customizeHref} class="btn-descend ck-btn-compact" data-track-click={`vertical_bar_maker:${deck.id}`}>
+        CUSTOMIZE ALL 5 ROUNDS IN MAKER →
+      </a>
+      <a href="/reel-studio/" class="btn-cyan ck-btn-compact" data-track-click={`vertical_bar_reel:${deck.id}`}>
+        RECORD 9:16 PROMO REEL ↗
+      </a>
+      <a href="/friends/" class="btn-quiet ck-btn-compact" data-track-click={`vertical_bar_friends:${deck.id}`}>
+        FRIENDS 1V1 HUB
+      </a>
+    </div>
+
+    {
+      disclaimerBanner && (
+        <section class="seo-section" aria-label="Community attribution notice">
+          <h2>{disclaimerBanner.heading}</h2>
+          <p>{disclaimerBanner.body}</p>
+        </section>
+      )
+    }
+
+    <section class="seo-section">
+      <p class="fathom"><span>{deck.shortLabel} Guide</span><span class="fathom-depth">5 ROUNDS · 6 TIERS</span></p>
+      <h2>{overviewHeading}</h2>
+      {overviewParagraphs.map((para) => <p>{para}</p>)}
+
+      <OceanVisuals variant="depth-scale" />
+
+      <div tabindex="0" role="region" aria-labelledby="tbl-vertical-rounds" class="table-wrapper">
+        <table
+          style="--label-2: 'Plankton (+10)'; --label-3: 'Rare / Deep Cut'; --label-4: '1 in a Krillion (+120)';"
+        >
+          <caption id="tbl-vertical-rounds">{roundTableCaption}</caption>
+          <thead>
+            <tr>
+              <th>Round Prompt</th>
+              <th>Surface Plankton (+10)</th>
+              <th>Rare &amp; Deep Cut (+60 / +90)</th>
+              <th>One in a Krillion (+120)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              roundRows.map((row) => (
+                <tr>
+                  <th>{row.round}</th>
+                  <td>{row.plankton}</td>
+                  <td>{row.rare}</td>
+                  <td>{row.krillion}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <AdNative />
+
+    <section class="seo-section">
+      <h2>{tipsHeading}</h2>
+      <div class="ck-steps-grid">
+        {
+          tips.map((tip) => (
+            <article class="ck-step-card">
+              <h3>{tip.title}</h3>
+              <p>{tip.body}</p>
+            </article>
+          ))
+        }
+      </div>
+    </section>
+
+    <section class="seo-section">
+      <h2>More Playable Krillion Editions &amp; Creator Tools</h2>
+      <div class="ck-templates-grid">
+        {
+          otherEditions.map((ed) => (
+            <article class="ck-tpl-card">
+              <h3>
+                <a href={ed.route} data-track-click={`vertical_cross:${ed.id}`}>
+                  {ed.shortLabel}
+                </a>
+              </h3>
+              <p>{ed.heroSubline}</p>
+            </article>
+          ))
+        }
+        <article class="ck-tpl-card">
+          <h3>
+            <a href="/" data-track-click="vertical_cross:home">
+              Custom Krillion Maker
+            </a>
+          </h3>
+          <p>Build a custom 1–30 round trivia deck with Smart Autocorrect, Clear All tools, and 6-char /d/ links.</p>
+        </article>
+        <article class="ck-tpl-card">
+          <h3>
+            <a href="/prompts/" data-track-click="vertical_cross:prompts">
+              15 Graded Prompt Packs
+            </a>
+          </h3>
+          <p>Browse 1,000+ pre-graded trivia answers, spin the random prompt generator, or export starter JSON.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="ck-faq seo-section" aria-labelledby="vertical-faq-heading">
+      <h2 id="vertical-faq-heading">{faqHeading}</h2>
+      {
+        faqs.map((item) => (
+          <details>
+            <summary>{item.q}</summary>
+            <p>{item.a}</p>
+          </details>
+        ))
+      }
+    </section>
+  </div>
+</BaseLayout>

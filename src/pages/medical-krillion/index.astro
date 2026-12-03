@@ -1,0 +1,72 @@
+---
+import VerticalEditionPage from '../../components/VerticalEditionPage.astro';
+
+const title = 'Medical Krillion – Play Anatomy, Pharmacology & Pre-Med Trivia Free';
+const description =
+  'Play Medical Krillion free online across 5 clinical rounds covering human bones, organs, pharmacology antidotes, hospital specialties, and cranial nerves—then remix in our Maker Studio.';
+
+const overviewParagraphs = [
+  'Medical Krillion adapts the viral deep-sea rarity word game for pre-med cohorts, nursing study groups, PA students, biology clubs, and hospital orientation nights. Instead of picking from predictable four-option multiple choice, you face a tight 25-second ocean timer where the most obvious anatomical or clinical terms barely move your submarine past the sunlight zone. Typing Femur, Heart, Ibuprofen, or Pediatrics earns only 10 Plankton points because thousands of students reach for them automatically.',
+  'To sink past 3,800 meters and hit Challenger Deep at 10,900 meters, you have to dig past textbook headlines into tiny ear ossicles, chemoreceptors, board-exam antidotes, and single-purpose muscles. Reaching for Stapes, Pisiform, Organ of Corti, Pralidoxime, Aerospace Medicine, or Palmaris Longus plunges your submarine all the way down to One in a Krillion (+120) territory. Built-in 4-stage Smart Autocorrect forgives minor spelling slips on intimidating terminology during fast mobile study sprints while still keeping tricky medical distinctions accurate.',
+  'Because pre-med clubs, HuMed societies, and finals de-stressing mixers often want their own unit vocabulary, every prompt and answer pool above can be opened directly in our Custom Maker Studio with one tap. Keep the curated skeleton to add your lab practical terms, use the Clear All Answers button with 2-step confirmation to wipe a round clean for pure pharmacology flashcards, and share a 6-character link with your cohort leaderboard.',
+];
+
+const tips = [
+  {
+    title: 'Beat the "Too Clever" Anatomy Trap',
+    body: 'First-year classes rush answers like Patella, Clavicle, Appendix, and Spleen thinking those are obscure. In Medical Krillion those sit right in Too Clever (+15) — push toward ethmoid sinus landmarks, small wrist carpals, or cranial nerve roots instead.',
+  },
+  {
+    title: 'Use Smart Autocorrect During Timed Sprints',
+    body: 'Spelling Sternocleidomastoid or N-Acetylcysteine under 25 seconds on a phone keyboard is brutal. Our Smart matcher recognizes common clinical abbreviations like ENT, NICU, SCM, TFL, and 2-PAM alongside minor letter swaps.',
+  },
+  {
+    title: 'Remix Rounds for Lab Practicals or OSCE Prep',
+    body: 'Click Customize in Maker to open these 5 rounds in MakerStudio. Use Clear All Answers inside any card to drop the pre-built words after confirming, paste your exam drug list via Bulk Paste Lines, and attach 60-character mechanism Answer Notes.',
+  },
+  {
+    title: 'Host Finals De-Stressing & Pre-Med Club Nights',
+    body: 'Publish a short 6-character /d/ challenge link for your biology society, EMT squad, or HuMed finals mixer, then drop your link into group chat or film a 10-second club promo hook inside our ad-free 9:16 Reel Studio.',
+  },
+];
+
+const faqs = [
+  {
+    q: 'Is Medical Krillion hard enough for medical students, nurses, and EMTs?',
+    a: 'Yes. Surface Plankton answers welcome undergrads and curious trivia fans, while Deep Cut (+90) and One in a Krillion (+120) tiers reward USMLE, NCLEX, and anatomy-lab regulars who pull structures like Carotid Body, Hamate, Stapedius, or Deferoxamine before the clock runs out.',
+  },
+  {
+    q: 'Are clinical abbreviations like ENT, SCM, NICU, or 2-PAM accepted?',
+    a: 'Yes. All five Medical Krillion rounds include real clinical aliases so typing ENT matches Otolaryngology, NICU matches Neonatology, TFL matches Tensor Fasciae Latae, and Advil or Paracetamol match smoothly.',
+  },
+  {
+    q: 'How can I replace all answers in one round with my own pharmacology or anatomy list?',
+    a: 'Click Customize in Maker above or below the stage to load all 5 rounds in MakerStudio. Inside any round card, tap the Clear All button, confirm in the two-step safety dialog so nothing is lost accidentally, and then paste or type your own course vocabulary.',
+  },
+  {
+    q: 'Can I disable spelling forgiveness for strict Latin terminology spelling bees?',
+    a: 'Definitely. Once cloned into MakerStudio, toggle off 4-Stage Smart Autocorrect at the top of the studio or switch timer settings to 40s, 60s, or Untimed before publishing your club’s 6-character short link.',
+  },
+  {
+    q: 'Why does Medical Krillion award reveal notes on rare medical answers?',
+    a: 'Every Deep Cut and Krillion pull displays a concise clinical fact or pearl immediately on landing — turning missed or lucky guesses into memorable bite-size review moments during study breaks.',
+  },
+  {
+    q: 'Can our campus medical organization use this deck in a recruitment flyer or QR code?',
+    a: 'Yes! Generate your custom /d/ link in MakerStudio, print it onto info-night slides or booth posters, and review unmatched student guesses in your Creator Console whenever you want to approve extra jokes or campus professors live.',
+  },
+];
+---
+
+<VerticalEditionPage
+  deckId="medical-krillion"
+  title={title}
+  description={description}
+  overviewHeading="Anatomy, Pharmacology & Clinical Recall Meets Deep-Sea Rarity"
+  overviewParagraphs={overviewParagraphs}
+  roundTableCaption="Medical Krillion · All 5 Rounds & Rarity Tier Breakdown"
+  tipsHeading="How to Dominate Medical Krillion & Build Custom Study Decks"
+  tips={tips}
+  faqHeading="Medical Krillion FAQ"
+  faqs={faqs}
+/>

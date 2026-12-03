@@ -152,6 +152,27 @@ const path = Astro.url.pathname.endsWith('/') ? Astro.url.pathname : `${Astro.ur
       </button>
     </nav>
 
+    <p class="fathom ck-menu-rule"><span>Themed Editions</span></p>
+
+    <nav aria-label="Themed Krillion editions" class="ck-menu-editions">
+      <a href="/medical-krillion/" data-track-click="menu_nav:medical" aria-current={path === '/medical-krillion/' ? 'page' : undefined}>
+        <span>Medical Krillion</span>
+        <small>Anatomy · Pharm</small>
+      </a>
+      <a href="/sports-krillion/" data-track-click="menu_nav:sports" aria-current={path === '/sports-krillion/' ? 'page' : undefined}>
+        <span>Sports Krillion</span>
+        <small>Olympics · Venues</small>
+      </a>
+      <a href="/geography-krillion/" data-track-click="menu_nav:geography" aria-current={path === '/geography-krillion/' ? 'page' : undefined}>
+        <span>Krillion Geography</span>
+        <small>Map · Capitals</small>
+      </a>
+      <a href="/minecraft-krillion/" data-track-click="menu_nav:minecraft" aria-current={path === '/minecraft-krillion/' ? 'page' : undefined}>
+        <span>Minecraft Krillion</span>
+        <small>Fan Lore Trivia</small>
+      </a>
+    </nav>
+
     <a href="/reel-studio/" class="ck-menu-promo ck-menu-promo-pink" data-track-click="menu_promo:reel_studio">
       <svg class="ck-menu-promo-icon" viewBox="0 0 20 20" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
         <path fill-rule="evenodd" d="M2 3h16v14H2V3zm2 2v2h2V5H4zm0 4v2h2V9H4zm0 4v2h2v-2H4zm10-8v2h2V5h-2zm0 4v2h2V9h-2zm0 4v2h2v-2h-2zM8 5v10h4V5H8z"></path>

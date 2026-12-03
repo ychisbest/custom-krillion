@@ -1,0 +1,72 @@
+---
+import VerticalEditionPage from '../../components/VerticalEditionPage.astro';
+
+const title = 'Krillion Geography – Play World Map, Capitals, Rivers & Islands Game';
+const description =
+  'Play Krillion Geography free online across 5 world map rounds: sovereign nations, capitals, rivers and seas, mountains and deserts, plus remote islands and straits.';
+
+const overviewParagraphs = [
+  'Krillion Geography turns classic world map knowledge into an unforgiving deep-ocean dive where predictable capitals and textbook continents barely scratch the surface. Naming France, United States, Paris, Nile River, Mount Everest, or Hawaii gets you onto the board for +10 Plankton points — and leaves trivia veterans staring far up from 10,900 meters below.',
+  'To earn Deep Cut (+90) and One in a Krillion (+120) depths across all five rounds, you have to skip the usual "clever" classroom reflexes too. Everybody immediately reaches for Vatican City, Reykjavik, Canberra, Dead Sea, and Kilimanjaro thinking they beat the crowd, which traps them in Too Clever (+15). True trench pulls live in Ngerulmud, Funafuti, Lake Baikal, Okavango, Danakil Depression, K2, Socotra, and Tristan da Cunha.',
+  'Whether you are a geography teacher launching a 40-second Friday bell-ringer, a Model UN board warming up delegates, or friends testing GeoGuessr instincts against each other, all five rounds run immediately in any mobile or desktop browser. Tap Customize in Maker whenever you want to add regional state trivia, clear a round cleanly with two-step confirmation, and track your group’s Top 20 depths on a 6-character short link.',
+];
+
+const tips = [
+  {
+    title: 'Watch Out for Classic "Geography Flex" Traps',
+    body: 'Vatican City, Reykjavik, Canberra, Brasilia, and Kilimanjaro feel rare until you realize every trivia fan types them second. Aim past obvious microstates into Pacific coral atolls, Rift Valley lakes, and sub-Antarctic islands.',
+  },
+  {
+    title: 'Smart Autocorrect Handles Hard Place Spellings',
+    body: 'Spelling Kyrgyzstan, Paramaribo, Ulaanbaatar, or Sao Tome and Principe in 25 seconds on a phone is tough. Smart mode forgives one or two missed letters and accent drops like Galápagos or São Tomé automatically.',
+  },
+  {
+    title: 'Adapt Rounds for AP Human Geo or Classroom Warmups',
+    body: 'Click Customize in Maker, adjust Round Timer from 25s up to 40s or Untimed for classroom projectors, and use Clear All Answers (with 2-step confirmation) on any round you want to focus strictly on local states or continents.',
+  },
+  {
+    title: 'Add Custom Country Clues via Answer Notes',
+    body: 'Attach short 60-character memory notes inside MakerStudio — such as "Only capital with zero traffic lights" for Thimphu or "Borders three nations on Borneo" — to turn every score screen into an instant micro-lesson.',
+  },
+];
+
+const faqs = [
+  {
+    q: 'Does Krillion Geography accept alternate names like East Timor, Cape Verde, or UK?',
+    a: 'Yes. Standard international aliases including UK, USA, East Timor (for Timor-Leste), Cape Verde (for Cabo Verde), Mediterranean (for Mediterranean Sea), and Washington D.C. are built directly into each round’s alias matcher.',
+  },
+  {
+    q: 'Why does Mount Everest or Sahara Desert only give +10 points?',
+    a: 'Krillion scoring measures rarity rather than raw fame. Highest-peak and largest-desert defaults are the first words players recall under a 25-second clock, so they sit at Plankton (+10), rewarding players who dig up Taklamakan, Atacama, or Annapurna.',
+  },
+  {
+    q: 'Is Krillion Geography good for classrooms, Model UN, and World Scholar warmups?',
+    a: 'Yes! Teachers and MUN chairs regularly clone the deck into MakerStudio, switch the timer to 40 seconds or Untimed for classroom screens, and publish a 6-character link so students join on Chromebooks or phones without accounts.',
+  },
+  {
+    q: 'How can I replace one geography round with my country’s states or cities?',
+    a: 'Open Customize in Maker, click into the round you want to change, press Clear All, confirm in the safety modal, and bulk-paste your state or city list using "City, rare" or pipe-delimited notes format.',
+  },
+  {
+    q: 'Can I turn off Smart Autocorrect if my class is practicing exact spelling?',
+    a: 'Yes. Toggle 4-Stage Smart Autocorrect off inside MakerStudio settings (or per round) so only exact spellings count for full credit.',
+  },
+  {
+    q: 'What if a player names a valid remote island or strait that is not in the deck?',
+    a: 'When playing via a published custom /d/ link, unmatched guesses are saved to the creator’s Top Missed Words list. The host can promote any clever geographic pick live into Plankton, Rare, or One in a Krillion with one tap.',
+  },
+];
+---
+
+<VerticalEditionPage
+  deckId="geography-krillion"
+  title={title}
+  description={description}
+  overviewHeading="Bypass Tourist Defaults & Plunge Into Challenger Deep Cartography"
+  overviewParagraphs={overviewParagraphs}
+  roundTableCaption="Krillion Geography · 5 World Map Rounds & Depth Tiers"
+  tipsHeading="How to Reach 10,900m in Krillion Geography & Build Custom Map Quizzes"
+  tips={tips}
+  faqHeading="Krillion Geography FAQ"
+  faqs={faqs}
+/>

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { WORD_PACKS, SCENARIO_TEMPLATES, REEL_PRESETS } from '../src/data/packs.ts';
+import { VERTICAL_DECK_LIST, getVerticalDeck } from '../src/data/verticalDecks.ts';
 import {
   decodeDiveFallbackPayload,
   encodeDiveFallbackPayload,
@@ -115,6 +116,35 @@ assert.equal(classifyRouteGroup('/prompts/'), 'prompts');
 assert.equal(classifyRouteGroup('/reel-studio/'), 'reel_studio');
 assert.equal(classifyRouteGroup('/friends/'), 'friends');
 assert.equal(classifyRouteGroup('/templates/classroom/'), 'template');
+assert.equal(classifyRouteGroup('/medical-krillion/'), 'vertical');
+assert.equal(classifyRouteGroup('/sports-krillion/'), 'vertical');
+assert.equal(classifyRouteGroup('/geography-krillion/'), 'vertical');
+assert.equal(classifyRouteGroup('/minecraft-krillion/'), 'vertical');
+
+// 10. Curated vertical decks structure & domain matcher checks
+assert.equal(VERTICAL_DECK_LIST.length, 4);
+for (const deck of VERTICAL_DECK_LIST) {
+  assert.equal(deck.dive.prompts.length, 5, `${deck.id} must have 5 prompts`);
+  for (const prompt of deck.dive.prompts) {
+    assert.ok(prompt.answers.length >= 25, `${deck.id}/${prompt.id} must have >=25 answers`);
+    assert.ok(prompt.answers.some((a) => a.tier === 'krillion'), `${deck.id}/${prompt.id} must have krillion tier`);
+  }
+}
+
+const medDeck = getVerticalDeck('medical-krillion')!;
+assert.equal(matchGuessAgainstAnswers('stapes', medDeck.dive.prompts[0].answers, 'smart').entry?.tier, 'krillion');
+assert.equal(matchGuessAgainstAnswers('ent', medDeck.dive.prompts[3].answers, 'smart').entry?.text, 'Otolaryngology');
+
+const sptDeck = getVerticalDeck('sports-krillion')!;
+assert.equal(matchGuessAgainstAnswers('mijain lopez', sptDeck.dive.prompts[1].answers, 'smart').entry?.tier, 'deep_cut');
+assert.equal(matchGuessAgainstAnswers('mcg', sptDeck.dive.prompts[2].answers, 'smart').entry?.text, 'Melbourne Cricket Ground');
+
+const geoDeck = getVerticalDeck('geography-krillion')!;
+assert.equal(matchGuessAgainstAnswers('ngerulmud', geoDeck.dive.prompts[1].answers, 'smart').entry?.tier, 'krillion');
+
+const mcDeck = getVerticalDeck('minecraft-krillion')!;
+assert.equal(matchGuessAgainstAnswers('mooshroom', mcDeck.dive.prompts[0].answers, 'smart').entry?.tier, 'krillion');
+assert.equal(matchGuessAgainstAnswers('notch apple', mcDeck.dive.prompts[4].answers, 'smart').entry?.text, 'Enchanted Golden Apple');
 assert.equal(classifyTrafficSource('', 'TikTok_Bio', 'customkrillion.com'), 'tiktok_bio');
 assert.equal(classifyTrafficSource('https://www.reddit.com/r/Krillion/', '', 'customkrillion.com'), 'reddit');
 assert.equal(classifyTrafficSource('https://customkrillion.com/prompts/', '', 'www.customkrillion.com'), 'internal');

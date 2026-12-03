@@ -1,0 +1,72 @@
+---
+import VerticalEditionPage from '../../components/VerticalEditionPage.astro';
+
+const title = 'Sports Krillion – Play Olympics, Legends, Stadiums & Rule Trivia Free';
+const description =
+  'Play Sports Krillion free online with 5 multi-sport rounds covering Olympic events, iconic athletes, historic stadiums, global clubs, and deep-cut rules—no downloads or login required.';
+
+const overviewParagraphs = [
+  'Sports Krillion brings the deep-sea rarity challenge to sports group chats, fantasy league drafts, bar trivia nights, and stat-head showdowns. Everyone in a group thread can rattle off Basketball, LeBron James, Madison Square Garden, Yankees, or Touchdown within half a second — which is why surface picks leave your submarine stuck in the shallow Plankton zone for only +10 points.',
+  'Winning Sports Krillion requires dodging headline SportsCenter cliches and digging into multi-sport lore across continents and eras. Guessing Nordic Combined, Aleksandr Karelin, La Bombonera, Craven Cottage, FC St. Pauli, Rabona, or Googly drops your submarine straight past the 3,800m Titanic wreck toward the 10,900m Challenger Deep trench for +120 points.',
+  'Built right into our custom deep-sea engine, Sports Krillion pairs 4-stage Smart Autocorrect (forgiving hurried spellings on tricky European stadiums or foreign legends) with real shorthand aliases like MSG, MCG, Man Utd, and Alley-Oop. Want to turn this 5-round template into an NBA-only, NFL draft-night, or Premier League derby battle? Hit Customize in Maker to clone all 5 rounds, use Clear All Answers with two-step confirmation to wipe a round clean, and share a 6-character leaderboard link with your fantasy league.',
+];
+
+const tips = [
+  {
+    title: 'Dodge Highlight-Reel Legends & Franchises',
+    body: 'Usain Bolt, Simone Biles, Camp Nou, and the Patriots feel "smart" in the first five seconds, which puts them straight in Too Clever (+15). Look toward dominant non-US icons like Jahangir Khan, Esther Vergeer, or Hakuho Sho for +120 gold.',
+  },
+  {
+    title: 'Use Accepted Venue & Club Shorthand',
+    body: 'No time to type 24 letters under a 25-second shot clock? Aliases like MSG (Madison Square Garden), MCG (Melbourne Cricket Ground), Lakers, Cowboys, and Man Utd resolve immediately alongside smart typo rescue.',
+  },
+  {
+    title: 'Build Fantasy League or Intramural Showdowns',
+    body: 'Clone this edition into MakerStudio, clear one round with our 2-step Clear All button, and replace it with inside jokes from your Sunday rec league, college intramural squad, or fantasy football draft punishment board.',
+  },
+  {
+    title: 'Run Live Head-to-Head 1v1 Matches in Group Chat',
+    body: 'Publish your customized deck to get a 6-character /d/ code, count down with friends in voice chat, and compare emoji rarity grids plus masked "no-echo" misses to see who truly knows obscure ball.',
+  },
+];
+
+const faqs = [
+  {
+    q: 'Which sports are covered in the 5-round Sports Krillion challenge?',
+    a: 'All five rounds intentionally span global sports: Olympic disciplines, all-time athletic legends across basketball, soccer, cricket, wrestling, tennis, and sumo, historic stadiums worldwide, global pro clubs, and technical rules or trick plays.',
+  },
+  {
+    q: 'Why does Curling or Hat Trick only score +15 points?',
+    a: 'Just like original Krillion scoring, answers that players overthink in predictable ways — such as Curling during Olympics trivia or Panenka/Hat Trick — land in the Too Clever (+15) trap tier because huge numbers of players type them right after obvious staples.',
+  },
+  {
+    q: 'Do shortened names like MSG, MCG, or Man United count?',
+    a: 'Yes! Key stadium abbreviations and club nicknames are indexed in our alias array, while 4-Stage Smart Autocorrect catches transposed letters when you type rapidly on mobile.',
+  },
+  {
+    q: 'How can I turn Sports Krillion into a pure NFL, NBA, or Premier League quiz?',
+    a: 'Tap Customize in Maker to load these rounds inside MakerStudio. Click Clear All inside any round card and confirm in the dialog to start fresh with zero leftover answers, then paste your team-specific list in seconds.',
+  },
+  {
+    q: 'How do I settle arguments when a friend invents an obscure legitimate stat answer?',
+    a: 'Every published /d/ dive records unmatched "no echo" guesses in your Creator Manage Link dashboard. You can promote a friend’s valid deep-cut answer live to +60 or +120 without altering the short URL.',
+  },
+  {
+    q: 'Can I turn a Sports Krillion hot streak into a short vertical TikTok clip?',
+    a: 'Yes! Jump into /reel-studio/ to stage an auto-typing 9:16 vertical clip showing a friend bluffing an obvious guess before dropping a 10,900m Rabona or Karelin plunge inside TikTok safe zones.',
+  },
+];
+---
+
+<VerticalEditionPage
+  deckId="sports-krillion"
+  title={title}
+  description={description}
+  overviewHeading="From Benchwarmer Picks to Hall of Fame Trench Pulls"
+  overviewParagraphs={overviewParagraphs}
+  roundTableCaption="Sports Krillion · 5-Round Multi-Sport Rarity Structure"
+  tipsHeading="How to Score 10,900m+ in Sports Krillion & Customize League Decks"
+  tips={tips}
+  faqHeading="Sports Krillion FAQ"
+  faqs={faqs}
+/>

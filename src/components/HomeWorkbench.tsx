@@ -33,6 +33,7 @@ export default function HomeWorkbench({ initialTab = 'maker', presetId }: Props)
 
     const url = new URL(window.location.href);
     if (
+      url.searchParams.has('deck') ||
       url.searchParams.has('pack') ||
       url.searchParams.has('prompt') ||
       url.searchParams.has('edit') ||

@@ -41,6 +41,11 @@ interface Props {
   playsCount?: number;
   compact?: boolean;
   isHeroHome?: boolean;
+  verticalEyebrow?: string;
+  verticalTitle?: string;
+  verticalSubline?: string;
+  verticalDisclaimer?: string;
+  customizeHref?: string;
   onJumpToMaker?: () => void;
   onRequestMakeOwn?: () => void;
   onDivePatched?: (updated: DiveConfig) => void;
@@ -60,10 +65,16 @@ export default function DivePlayer({
   playsCount = 0,
   compact = false,
   isHeroHome = false,
+  verticalEyebrow,
+  verticalTitle,
+  verticalSubline,
+  verticalDisclaimer,
+  customizeHref,
   onJumpToMaker,
   onRequestMakeOwn,
   onDivePatched,
 }: Props) {
+  const isVerticalHero = Boolean(verticalTitle);
   const uid = useId();
   const [dive, setDive] = useState<DiveConfig>(initialDive);
   const [phase, setPhase] = useState<DiveStagePhase>('intro');
@@ -1096,7 +1107,9 @@ export default function DivePlayer({
   const viralMakeOwnLabel =
     playerMode === 'shared'
       ? 'DARE THEM BACK · MAKE YOUR OWN →'
-      : 'BUILD YOUR OWN CUSTOM KRILLION →';
+      : customizeHref
+        ? 'CUSTOMIZE THIS DECK IN MAKER →'
+        : 'BUILD YOUR OWN CUSTOM KRILLION →';
 
   function renderMakeOwnCta(
     className: string,
@@ -1133,7 +1146,7 @@ export default function DivePlayer({
     }
     return (
       <a
-        href="/#studio-workbench"
+        href={customizeHref || '/#studio-workbench'}
         class={className}
         onClick={() => trackEvent('dive_done_cta_make', { mode: playerMode, placement })}
       >
@@ -1145,7 +1158,7 @@ export default function DivePlayer({
   return (
     <div
       ref={stageRef}
-      class={`ds-root ${compact ? 'ds-root-compact' : ''} ${isHeroHome ? 'ds-root-hero' : ''}`}
+      class={`ds-root ${compact ? 'ds-root-compact' : ''} ${isHeroHome || isVerticalHero ? 'ds-root-hero' : ''}`}
       data-phase={phase}
       data-kb-open={kbOpen && phase === 'playing' ? '1' : undefined}
       data-kb-tight={kbOpen && kbTight && phase === 'playing' ? '1' : undefined}
@@ -1238,7 +1251,7 @@ export default function DivePlayer({
       {/* PHASE 1: INTRO SURFACE OVERLAY */}
       {phase === 'intro' && (
         <>
-          <div class={`ds-surface ${isHeroHome ? '' : 'ds-surface-shared'}`}>
+          <div class={`ds-surface ${isHeroHome ? '' : 'ds-surface-shared'} ${isVerticalHero ? 'ds-surface-vertical' : ''}`}>
             {isHeroHome ? (
               <>
                 <h1 class="ds-title" aria-label="CUSTOM KRILLION">
@@ -1252,6 +1265,13 @@ export default function DivePlayer({
                 <div class="ds-subline">
                   make your own · smart autocorrect (bartisas → barista) · rarer answers sink deeper
                 </div>
+              </>
+            ) : isVerticalHero ? (
+              <>
+                {verticalEyebrow && <div class="ds-eyebrow-pink">{verticalEyebrow}</div>}
+                <h1 class="ds-title ds-title-sub">{verticalTitle}</h1>
+                {verticalSubline && <div class="ds-subline">{verticalSubline}</div>}
+                {verticalDisclaimer && <div class="ds-vertical-disclaimer">{verticalDisclaimer}</div>}
               </>
             ) : compact ? (
               <>
@@ -1285,7 +1305,15 @@ export default function DivePlayer({
             )}
           </div>
 
-          <div class={dive.gift?.enabled ? 'ds-intro ds-intro-gift' : 'ds-intro'}>
+          <div
+            class={
+              dive.gift?.enabled
+                ? 'ds-intro ds-intro-gift'
+                : isVerticalHero
+                  ? 'ds-intro ds-intro-vertical'
+                  : 'ds-intro'
+            }
+          >
             <div class="ds-intro-inner">
               <details class="ds-howto">
                 <summary>how to play</summary>
@@ -1315,8 +1343,31 @@ export default function DivePlayer({
                   </button>
                 )}
 
+                {isVerticalHero && customizeHref && (
+                  <a
+                    href={customizeHref}
+                    class="ck-home-maker-card ck-vertical-maker-link"
+                    data-track-click="vertical_customize_click"
+                    onClick={() => trackEvent('vertical_customize_click', { title: verticalTitle || '' })}
+                  >
+                    <span class="ck-home-maker-badge">5 ROUNDS · REMIX FREE</span>
+                    <span class="ck-home-maker-heading">
+                      <Icon name="sliders" size={20} />
+                      <span class="ck-home-maker-title">CUSTOMIZE DECK</span>
+                    </span>
+                    <span class="ck-home-maker-meta">
+                      <span class="ck-live-dot" aria-hidden="true" />
+                      clear or edit in maker
+                    </span>
+                  </a>
+                )}
+
                 <button type="button" class="ds-begin-btn" data-smartlink-trigger onClick={startDive}>
-                  {isHeroHome ? '▼ BEGIN DEMO DIVE ▼' : '▼ BEGIN DESCENT ▼'}
+                  {isHeroHome
+                    ? '▼ BEGIN DEMO DIVE ▼'
+                    : isVerticalHero
+                      ? '▼ PLAY 5-ROUND DIVE ▼'
+                      : '▼ BEGIN DESCENT ▼'}
                 </button>
               </div>
 

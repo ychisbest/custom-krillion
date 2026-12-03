@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { SCENARIO_TEMPLATES, WORD_PACKS } from '../data/packs.ts';
+import { getVerticalDeck } from '../data/verticalDecks.ts';
 import { trackEvent } from '../lib/analytics.ts';
 import {
   attachDialogLightDismissFallback,
@@ -71,7 +72,9 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   const [copyStatus, setCopyStatus] = useState('');
 
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [clearDialogPromptIdx, setClearDialogPromptIdx] = useState<number | null>(null);
   const shareDialogRef = useRef<HTMLDialogElement | null>(null);
+  const clearDialogRef = useRef<HTMLDialogElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const firstEditAtRef = useRef<number | null>(null);
 
@@ -87,8 +90,12 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     if (shareDialogRef.current) {
       attachDialogLightDismissFallback(shareDialogRef.current);
     }
+    if (clearDialogRef.current) {
+      attachDialogLightDismissFallback(clearDialogRef.current);
+    }
 
     const url = new URL(window.location.href);
+    const qDeck = url.searchParams.get('deck');
     const qPack = url.searchParams.get('pack');
     const qPrompt = url.searchParams.get('prompt') || initialPromptText;
     const editId = url.searchParams.get('edit');
@@ -97,6 +104,20 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     if (editId && token) {
       loadRemoteDiveForEdit(editId, token);
       return;
+    }
+
+    if (qDeck) {
+      const deck = getVerticalDeck(qDeck);
+      if (deck) {
+        setConfig(structuredClone(deck.dive));
+        setExpandedPromptIdx(0);
+        setBulkDrafts({});
+        setShowAllAnswersByPrompt({});
+        setEditingNoteTarget(null);
+        setAutoSaveLabel(`Loaded ${deck.shortLabel}`);
+        trackEvent('maker_deck_clone', { deck: deck.id });
+        return;
+      }
     }
 
     if (qPack) {
@@ -278,13 +299,14 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     const text = (newAnsText[p.id] || '').trim();
     if (!text) return;
     markFirstEdit('answer_add');
-    const tier = newAnsTier[p.id] || 'schooler';
+    const tier = newAnsTier[p.id] || 'rare';
     const note = (newAnsNote[p.id] || '').trim().slice(0, 60);
     const nextAnswers: AnswerEntry[] = [
       { text, tier, ...(note ? { note } : {}) },
       ...p.answers.filter((a) => a.text.toLowerCase() !== text.toLowerCase()),
     ];
     updatePrompt(promptIdx, { answers: nextAnswers });
+    setPublishError('');
     setNewAnsText((prev) => ({ ...prev, [p.id]: '' }));
     setNewAnsNote((prev) => ({ ...prev, [p.id]: '' }));
     setEditingNoteTarget(null);
@@ -312,13 +334,68 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
 
   function removeAnswer(promptIdx: number, ansIdx: number) {
     const p = config.prompts[promptIdx];
-    if (p.answers.length <= 1) return;
+    if (p.answers.length === 0) return;
     markFirstEdit('answer_remove');
-    updatePrompt(promptIdx, { answers: p.answers.filter((_, i) => i !== ansIdx) });
+    const nextAnswers = p.answers.filter((_, i) => i !== ansIdx);
+    updatePrompt(promptIdx, { answers: nextAnswers });
+    setBulkDrafts((prev) =>
+      prev[p.id] !== undefined ? { ...prev, [p.id]: serializeAnswersToBulk(nextAnswers) } : prev
+    );
     if (editingNoteTarget?.promptId === p.id && editingNoteTarget.ansIdx === ansIdx) {
       setEditingNoteTarget(null);
     }
     trackEvent('maker_answer_action', { action: 'remove' });
+  }
+
+  useEffect(() => {
+    if (clearDialogPromptIdx !== null && clearDialogRef.current && !clearDialogRef.current.open) {
+      clearDialogRef.current.showModal();
+    }
+  }, [clearDialogPromptIdx]);
+
+  function openClearAnswersDialog(promptIdx: number) {
+    const p = config.prompts[promptIdx];
+    if (!p || p.answers.length === 0) return;
+    setClearDialogPromptIdx(promptIdx);
+  }
+
+  function confirmClearRoundAnswers(promptIdx: number) {
+    const p = config.prompts[promptIdx];
+    if (!p) return;
+    const clearedCount = p.answers.length;
+    markFirstEdit('answer_clear_all');
+    updatePrompt(promptIdx, { answers: [], packId: undefined });
+    setBulkDrafts((prev) => ({ ...prev, [p.id]: '' }));
+    setShowAllAnswersByPrompt((prev) => ({ ...prev, [p.id]: false }));
+    if (editingNoteTarget?.promptId === p.id) {
+      setEditingNoteTarget(null);
+    }
+    setPublishError('');
+    setAutoSaveLabel(`Cleared ${clearedCount} answers in Round ${promptIdx + 1}`);
+    trackEvent('maker_answer_action', { action: 'clear_round', count: clearedCount });
+    clearDialogRef.current?.close();
+    setClearDialogPromptIdx(null);
+  }
+
+  function confirmClearAllRoundsAnswers() {
+    const totalCleared = config.prompts.reduce((sum, item) => sum + item.answers.length, 0);
+    markFirstEdit('answer_clear_all_rounds');
+    const emptyBulk: Record<string, string> = {};
+    for (const item of config.prompts) {
+      emptyBulk[item.id] = '';
+    }
+    setConfig((prev) => ({
+      ...prev,
+      prompts: prev.prompts.map((item) => ({ ...item, answers: [], packId: undefined })),
+    }));
+    setBulkDrafts(emptyBulk);
+    setShowAllAnswersByPrompt({});
+    setEditingNoteTarget(null);
+    setPublishError('');
+    setAutoSaveLabel(`Cleared all ${totalCleared} answers`);
+    trackEvent('maker_answer_action', { action: 'clear_all_rounds', count: totalCleared });
+    clearDialogRef.current?.close();
+    setClearDialogPromptIdx(null);
   }
 
   function handleExportJson() {
@@ -942,8 +1019,22 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                       BULK PASTE LINES
                     </button>
                   </div>
-                  <span class="ck-tap-tip">Tap any rarity badge to cycle Plankton → 1 in a Krillion</span>
+                  <div class="ck-mode-bar-actions">
+                    <button
+                      type="button"
+                      class="ck-clear-ans-btn"
+                      disabled={p.answers.length === 0}
+                      aria-label={`Clear all ${p.answers.length} answers in Round ${idx + 1}`}
+                      onClick={() => openClearAnswersDialog(idx)}
+                    >
+                      CLEAR ALL ({p.answers.length})
+                    </button>
+                  </div>
                 </div>
+
+                {viewMode === 'chips' && (
+                  <p class="ck-tap-tip">Tap any rarity badge to cycle Plankton → 1 in a Krillion</p>
+                )}
 
                 {viewMode === 'chips' ? (
                   <div class="ck-chips-editor">
@@ -1016,50 +1107,57 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                       </button>
                     </div>
 
-                    <div class="ck-ans-pill-grid">
-                      {visibleAnswers.map((ans, aIdx) => {
-                        const isEditingNote =
-                          editingNoteTarget?.promptId === p.id && editingNoteTarget.ansIdx === aIdx;
-                        return (
-                          <div
-                            key={`${ans.text}-${aIdx}`}
-                            class="ck-ans-pill"
-                            style={{ borderColor: TIER_META[ans.tier].border }}
-                          >
-                            <button
-                              type="button"
-                              class="ck-tier-cycle-btn"
-                              style={{ color: TIER_META[ans.tier].color }}
-                              title={`${TIER_META[ans.tier].shortLabel} (+${TIER_META[ans.tier].points}) — click to cycle tier`}
-                              onClick={() => cycleAnswerTier(idx, aIdx)}
+                    {p.answers.length === 0 ? (
+                      <div class="ck-empty-answers-box" role="status">
+                        <strong>0 answers in Round {idx + 1}.</strong> Type a custom word above, switch to{' '}
+                        <strong>BULK PASTE LINES</strong>, or pick a starter pack from the menu.
+                      </div>
+                    ) : (
+                      <div class="ck-ans-pill-grid">
+                        {visibleAnswers.map((ans, aIdx) => {
+                          const isEditingNote =
+                            editingNoteTarget?.promptId === p.id && editingNoteTarget.ansIdx === aIdx;
+                          return (
+                            <div
+                              key={`${ans.text}-${aIdx}`}
+                              class="ck-ans-pill"
+                              style={{ borderColor: TIER_META[ans.tier].border }}
                             >
-                              <TierSprite tier={ans.tier} size={15} />
-                              <span>{TIER_META[ans.tier].shortLabel}</span>
-                            </button>
-                            <span class="ck-ans-word">{ans.text}</span>
-                            <button
-                              type="button"
-                              class={`ck-note-pill-btn ${ans.note ? 'has-note' : ''}`}
-                              title={ans.note ? `Edit reveal note: ${ans.note}` : 'Add reveal note'}
-                              aria-expanded={isEditingNote}
-                              onClick={() =>
-                                setEditingNoteTarget(isEditingNote ? null : { promptId: p.id, ansIdx: aIdx })
-                              }
-                            >
-                              {ans.note ? 'NOTE' : '+ NOTE'}
-                            </button>
-                            <button
-                              type="button"
-                              class="ck-ans-del"
-                              aria-label={`Remove ${ans.text}`}
-                              onClick={() => removeAnswer(idx, aIdx)}
-                            >
-                              <Icon name="close" size={12} />
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
+                              <button
+                                type="button"
+                                class="ck-tier-cycle-btn"
+                                style={{ color: TIER_META[ans.tier].color }}
+                                title={`${TIER_META[ans.tier].shortLabel} (+${TIER_META[ans.tier].points}) — click to cycle tier`}
+                                onClick={() => cycleAnswerTier(idx, aIdx)}
+                              >
+                                <TierSprite tier={ans.tier} size={15} />
+                                <span>{TIER_META[ans.tier].shortLabel}</span>
+                              </button>
+                              <span class="ck-ans-word">{ans.text}</span>
+                              <button
+                                type="button"
+                                class={`ck-note-pill-btn ${ans.note ? 'has-note' : ''}`}
+                                title={ans.note ? `Edit reveal note: ${ans.note}` : 'Add reveal note'}
+                                aria-expanded={isEditingNote}
+                                onClick={() =>
+                                  setEditingNoteTarget(isEditingNote ? null : { promptId: p.id, ansIdx: aIdx })
+                                }
+                              >
+                                {ans.note ? 'NOTE' : '+ NOTE'}
+                              </button>
+                              <button
+                                type="button"
+                                class="ck-ans-del"
+                                aria-label={`Remove ${ans.text}`}
+                                onClick={() => removeAnswer(idx, aIdx)}
+                              >
+                                <Icon name="close" size={12} />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
 
                     {activeNoteEntry && editingNoteTarget && (
                       <div class="ck-ans-note-drawer">
@@ -1129,10 +1227,8 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                       onInput={(e) => {
                         const raw = (e.currentTarget as HTMLTextAreaElement).value;
                         setBulkDrafts({ ...bulkDrafts, [p.id]: raw });
-                        const parsed = parseBulkAnswers(raw);
-                        if (parsed.length > 0) {
-                          updatePrompt(idx, { answers: parsed });
-                        }
+                        const parsed = raw.trim() ? parseBulkAnswers(raw) : [];
+                        updatePrompt(idx, { answers: parsed });
                       }}
                       class="ck-bulk-textarea"
                     />
@@ -1152,13 +1248,24 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
             <button
               type="button"
               class="btn-quiet"
-              onClick={() =>
+              onClick={() => {
+                if (!previewOpen) {
+                  const invalidIdx = config.prompts.findIndex((p) => !p.prompt.trim() || p.answers.length === 0);
+                  if (invalidIdx !== -1) {
+                    setExpandedPromptIdx(invalidIdx);
+                    setPublishError(
+                      `Round ${invalidIdx + 1} needs a prompt question and at least 1 answer before testing.`
+                    );
+                    return;
+                  }
+                }
+                setPublishError('');
                 setPreviewOpen((v) => {
                   const next = !v;
                   trackEvent('maker_preview_toggle', { open: next, rounds: config.prompts.length });
                   return next;
-                })
-              }
+                });
+              }}
             >
               {previewOpen ? 'HIDE TEST DRAFT' : 'TEST PLAY DRAFT'}
             </button>
@@ -1298,6 +1405,84 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
           </div>
         </div>
       </dialog>
+
+      {/* 2-Step Clear All Answers Confirmation Modal */}
+      {(() => {
+        const clearTargetIdx =
+          clearDialogPromptIdx !== null && clearDialogPromptIdx >= 0 && clearDialogPromptIdx < config.prompts.length
+            ? clearDialogPromptIdx
+            : null;
+        const clearTargetPrompt = clearTargetIdx !== null ? config.prompts[clearTargetIdx] : null;
+        const totalAnswersCount = config.prompts.reduce((sum, item) => sum + item.answers.length, 0);
+
+        return (
+          <dialog
+            ref={clearDialogRef}
+            closedby="any"
+            aria-labelledby={`${uid}-clear-title`}
+            class="ck-site-dialog"
+            onClose={() => {
+              if (clearDialogRef.current) clearDialogRef.current.returnValue = '';
+              setClearDialogPromptIdx(null);
+            }}
+          >
+            <div class="ck-site-dialog-panel">
+              <header class="ck-site-dialog-header">
+                <div>
+                  <p class="ck-site-dialog-eyebrow">CONFIRM CLEAR</p>
+                  <h2 id={`${uid}-clear-title`}>
+                    {clearTargetIdx !== null ? `Clear Round ${clearTargetIdx + 1} Answers?` : 'Clear Answers?'}
+                  </h2>
+                </div>
+                <form method="dialog">
+                  <button
+                    type="submit"
+                    value="close"
+                    class="ck-site-dialog-close"
+                    aria-label="Cancel clear answers"
+                  >
+                    ×
+                  </button>
+                </form>
+              </header>
+
+              {clearTargetPrompt && clearTargetIdx !== null && (
+                <>
+                  <p class="ck-dialog-copy">
+                    Remove all <strong>{clearTargetPrompt.answers.length}</strong> answers from “
+                    {clearTargetPrompt.prompt || 'Untitled prompt'}”? You can type your own answers from scratch or
+                    re-load a starter pack anytime.
+                  </p>
+
+                  <div class="ck-dialog-actions-end">
+                    <form method="dialog">
+                      <button type="submit" value="cancel" class="btn-quiet ck-btn-compact">
+                        CANCEL
+                      </button>
+                    </form>
+                    <button
+                      type="button"
+                      class="btn-danger-solid ck-btn-compact"
+                      onClick={() => confirmClearRoundAnswers(clearTargetIdx)}
+                    >
+                      YES, CLEAR {clearTargetPrompt.answers.length} ANSWERS
+                    </button>
+                  </div>
+
+                  {config.prompts.length > 1 && totalAnswersCount > clearTargetPrompt.answers.length && (
+                    <div class="ck-dialog-secondary-clear">
+                      <span>Want a completely blank deck?</span>
+                      <button type="button" class="ck-danger-text-btn" onClick={confirmClearAllRoundsAnswers}>
+                        Clear all {config.prompts.length} rounds ({totalAnswersCount} answers)
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </dialog>
+        );
+      })()}
     </div>
   );
 }

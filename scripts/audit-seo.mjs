@@ -14,6 +14,10 @@ const EXPECTED_PUBLIC_URLS = [
   `${SITE}/templates/club-pr/`,
   `${SITE}/templates/classroom/`,
   `${SITE}/templates/fandom/`,
+  `${SITE}/medical-krillion/`,
+  `${SITE}/sports-krillion/`,
+  `${SITE}/geography-krillion/`,
+  `${SITE}/minecraft-krillion/`,
 ];
 
 function fail(msg) {
