@@ -23,7 +23,15 @@ import {
   type RoundResult,
 } from '../lib/types.ts';
 import { Icon } from './Icons.tsx';
-import OceanDiveCanvas, { type DiveStagePhase, type StageBurst } from './OceanDiveCanvas.tsx';
+import OceanDiveCanvas, {
+  createInitialPlungeMotion,
+  type DiveStagePhase,
+  type FlashEvent,
+  type LivePlungeMotion,
+  type PlungeTierLine,
+  type StageBurst,
+  type SwarmEvent,
+} from './OceanDiveCanvas.tsx';
 import { TierSprite } from './PixelSprites.tsx';
 
 interface Props {
@@ -36,6 +44,13 @@ interface Props {
   onJumpToMaker?: () => void;
   onRequestMakeOwn?: () => void;
   onDivePatched?: (updated: DiveConfig) => void;
+}
+
+interface ExitingPromptInfo {
+  roundNum: number;
+  totalRounds: number;
+  prompt: string;
+  hint: string;
 }
 
 export default function DivePlayer({
@@ -57,19 +72,25 @@ export default function DivePlayer({
   const [guessText, setGuessText] = useState('');
   const [noEchoCount, setNoEchoCount] = useState(0);
   const [lastNoEchoWord, setLastNoEchoWord] = useState('');
-  const [shakeKey, setShakeKey] = useState(0);
   const [rounds, setRounds] = useState<RoundResult[]>([]);
   const [currentMisses, setCurrentMisses] = useState<string[]>([]);
   const [prefs, setPrefs] = useState<ClientPrefs>(() => getPrefs());
 
-  // Plunge animation state
-  const [plungeChip, setPlungeChip] = useState<{ text: string; tier: RarityTier } | null>(null);
-  const [plungeProgress, setPlungeProgress] = useState(0);
+  // Rich dive & plunge theater state
+  const [countdownNum, setCountdownNum] = useState<3 | 2 | 1 | null>(null);
+  const [exitingPrompt, setExitingPrompt] = useState<ExitingPromptInfo | null>(null);
+  const [cardInKey, setCardInKey] = useState(0);
   const [displayDepth, setDisplayDepth] = useState(0);
   const [displayScore, setDisplayScore] = useState(0);
-  const [passedTierIdx, setPassedTierIdx] = useState(-1);
+  const [plungeGoldActive, setPlungeGoldActive] = useState(false);
+  const [mascotGilding, setMascotGilding] = useState(false);
   const [mascotAnim, setMascotAnim] = useState<'' | 'celebrate' | 'faint' | 'sad' | 'roll'>('');
   const [burst, setBurst] = useState<StageBurst>({ seq: 0, kind: 'type' });
+  const [flashEvent, setFlashEvent] = useState<FlashEvent>({ seq: 0, color: 'transparent' });
+  const [swarmEvent, setSwarmEvent] = useState<SwarmEvent>({ seq: 0 });
+  const [zapSeq, setZapSeq] = useState(0);
+  const [depthCrankKey, setDepthCrankKey] = useState(0);
+  const [scoreSlamKey, setScoreSlamKey] = useState(0);
 
   // Post-game social & leaderboard state
   const [playerName, setPlayerName] = useState('');
@@ -88,21 +109,71 @@ export default function DivePlayer({
   const [promoteStatus, setPromoteStatus] = useState('');
   const creatorDialogRef = useRef<HTMLDialogElement | null>(null);
 
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const dockInnerRef = useRef<HTMLFormElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const lastCompositionEndRef = useRef<number | null>(null);
-  const timersRef = useRef<number[]>([]);
+  const timeoutsRef = useRef<number[]>([]);
+  const mainRafRef = useRef<number | null>(null);
+  const auxRafRef = useRef<number | null>(null);
+  const plungeMotionRef = useRef<LivePlungeMotion>(createInitialPlungeMotion());
+  const phaseRef = useRef<DiveStagePhase>(phase);
+  phaseRef.current = phase;
+
   const diveStartMsRef = useRef<number>(0);
   const roundStartMsRef = useRef<number>(0);
   const playCountRef = useRef<number>(0);
   const playerMode = compact ? 'preview' : diveCode ? 'shared' : 'demo';
 
+  function scheduleTimeout(fn: () => void, ms: number): number {
+    const id = window.setTimeout(fn, ms);
+    timeoutsRef.current.push(id);
+    return id;
+  }
+
   function clearStageTimers() {
-    for (const id of timersRef.current) {
+    for (const id of timeoutsRef.current) {
       window.clearTimeout(id);
-      window.clearInterval(id);
-      window.cancelAnimationFrame(id);
     }
-    timersRef.current = [];
+    timeoutsRef.current = [];
+    if (mainRafRef.current !== null) {
+      window.cancelAnimationFrame(mainRafRef.current);
+      mainRafRef.current = null;
+    }
+    if (auxRafRef.current !== null) {
+      window.cancelAnimationFrame(auxRafRef.current);
+      auxRafRef.current = null;
+    }
+  }
+
+  function resetPlungeMotion() {
+    plungeMotionRef.current = createInitialPlungeMotion();
+  }
+
+  function triggerStageShake() {
+    const el = stageRef.current;
+    if (!el) return;
+    el.classList.remove('is-shaking');
+    void el.offsetWidth;
+    el.classList.add('is-shaking');
+    scheduleTimeout(() => {
+      el.classList.remove('is-shaking');
+    }, 420);
+  }
+
+  function triggerDockJolt() {
+    const el = dockInnerRef.current;
+    if (!el) return;
+    el.classList.remove('is-jolting');
+    void el.offsetWidth;
+    el.classList.add('is-jolting');
+    scheduleTimeout(() => {
+      el.classList.remove('is-jolting');
+    }, 280);
+  }
+
+  function triggerFlash(color: string, durationMs = 420) {
+    setFlashEvent((f) => ({ seq: f.seq + 1, color, durationMs }));
   }
 
   useEffect(() => {
@@ -112,6 +183,7 @@ export default function DivePlayer({
 
   useEffect(() => {
     clearStageTimers();
+    resetPlungeMotion();
     setDive(initialDive);
     setPhase('intro');
     setRoundIdx(0);
@@ -119,7 +191,10 @@ export default function DivePlayer({
     setCurrentMisses([]);
     setDisplayDepth(0);
     setDisplayScore(0);
-    setPlungeChip(null);
+    setPlungeGoldActive(false);
+    setMascotGilding(false);
+    setExitingPrompt(null);
+    setCountdownNum(null);
     setScoreSubmitted(false);
     setBeatPercent(null);
     setExpandedCatchIdx(null);
@@ -206,6 +281,7 @@ export default function DivePlayer({
 
   function startDive() {
     clearStageTimers();
+    resetPlungeMotion();
     setRounds([]);
     setRoundIdx(0);
     setCurrentMisses([]);
@@ -214,7 +290,10 @@ export default function DivePlayer({
     setLastNoEchoWord('');
     setDisplayDepth(0);
     setDisplayScore(0);
-    setPlungeChip(null);
+    setPlungeGoldActive(false);
+    setMascotGilding(false);
+    setExitingPrompt(null);
+    setCountdownNum(null);
     setMascotAnim('');
     setScoreSubmitted(false);
     setExpandedCatchIdx(null);
@@ -235,16 +314,40 @@ export default function DivePlayer({
       prefs.lowPowerMode || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (skipTransition) {
       abyssalAudio.playSonarPing();
+      setCardInKey((k) => k + 1);
       setPhase('playing');
       return;
     }
 
+    // Smooth krillion.io 1.5s surface-to-underwater plunge countdown (3 -> 2 -> 1)
+    setCountdownNum(3);
     setPhase('descending');
-    const tid = window.setTimeout(() => {
-      abyssalAudio.playSonarPing();
-      setPhase('playing');
-    }, 950);
-    timersRef.current.push(tid);
+    plungeMotionRef.current.cameraDepth = -42;
+
+    scheduleTimeout(() => setCountdownNum(2), 480);
+    scheduleTimeout(() => {
+      setCountdownNum(1);
+      setZapSeq((z) => z + 1);
+    }, 920);
+
+    const t0 = performance.now();
+    const descDur = 1500;
+    const stepDescent = (now: number) => {
+      const p = Math.min(1, (now - t0) / descDur);
+      const eased = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+      plungeMotionRef.current.cameraDepth = -42 + (90 - -42) * eased;
+      if (p < 1) {
+        mainRafRef.current = window.requestAnimationFrame(stepDescent);
+      } else {
+        mainRafRef.current = null;
+        plungeMotionRef.current.cameraDepth = null;
+        setCountdownNum(null);
+        setCardInKey((k) => k + 1);
+        abyssalAudio.playSonarPing();
+        setPhase('playing');
+      }
+    };
+    mainRafRef.current = window.requestAnimationFrame(stepDescent);
   }
 
   function handleRoundComplete(
@@ -254,11 +357,14 @@ export default function DivePlayer({
     timedOut: boolean,
     skipped = false
   ) {
+    if (phaseRef.current !== 'playing') return;
     clearStageTimers();
+
     const startDepth = totalDepth;
     const startScore = totalScore;
     const meters = matched ? computeMetersForTier(matched.tier, dive.prompts.length) : 0;
     const pts = matched ? TIER_META[matched.tier].points : 0;
+    const targetDepth = startDepth + meters;
     const outcome = matched ? (fuzzyCorrected ? 'fuzzy' : 'exact') : skipped ? 'skip' : 'timeout';
     const elapsedMs = roundStartMsRef.current
       ? Math.max(0, Math.round(performance.now() - roundStartMsRef.current))
@@ -274,6 +380,7 @@ export default function DivePlayer({
       no_echo_count: currentMisses.length,
       elapsed_ms: elapsedMs,
     });
+
     const result: RoundResult = {
       promptIdx: roundIdx,
       promptText: activePrompt.prompt,
@@ -286,15 +393,15 @@ export default function DivePlayer({
       timedOut,
     };
 
-    const nextRounds = [...rounds, result];
-    setRounds(nextRounds);
-
     const instant =
       !matched ||
       prefs.lowPowerMode ||
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     if (instant) {
+      resetPlungeMotion();
+      plungeMotionRef.current.youDepth = targetDepth;
+      plungeMotionRef.current.cameraDepth = targetDepth;
       if (!matched) {
         abyssalAudio.playNoEcho();
         setMascotAnim('sad');
@@ -311,87 +418,296 @@ export default function DivePlayer({
                 : ''
         );
       }
-      setDisplayDepth(startDepth + meters);
+      setRounds((prev) => [...prev, result]);
+      setDisplayDepth(targetDepth);
       setDisplayScore(startScore + pts);
-      setPlungeChip(null);
+      setPlungeGoldActive(false);
+      setMascotGilding(false);
+      setExitingPrompt(null);
       setPhase('landed');
       return;
     }
 
-    // Animated krillion.io Plunge Sequence
-    const targetTierIdx = TIER_ORDER.indexOf(matched.tier);
-    const tierDurMap: Record<RarityTier, number> = {
-      plankton: 1350,
-      too_clever: 1450,
-      schooler: 1650,
-      rare: 1950,
-      deep_cut: 2200,
-      krillion: 2550,
-    };
-    const duration = tierDurMap[matched.tier];
+    // 1. Dissolve active prompt card swiftly (`ds-card-gone`)
+    setExitingPrompt({
+      roundNum: roundIdx + 1,
+      totalRounds: dive.prompts.length,
+      prompt: activePrompt.prompt,
+      hint:
+        (activePrompt.matchMode || dive.defaultMatchMode) === 'strict'
+          ? 'strict exact spelling · ▼ rarer answers sink deeper ▼'
+          : '▼ rarer answers sink deeper · smart autocorrect on ▼',
+    });
+    scheduleTimeout(() => setExitingPrompt(null), 240);
 
-    setPlungeChip({ text: matched.text.toUpperCase(), tier: matched.tier });
-    setPlungeProgress(0);
-    setPassedTierIdx(-1);
+    // 2. Build ALL 6 world-space tier lines (no spoiler on Frame 0!)
+    const now0 = performance.now();
+    const chipStartDepth = startDepth + Math.min(20, Math.max(8, meters * 0.04));
+    const lookAheadMax = Math.min(115, Math.max(54, meters * 0.24));
+    const tierLines: PlungeTierLine[] = TIER_ORDER.map((t, idx) => ({
+      tier: t,
+      depthMeters: startDepth + computeMetersForTier(t, dive.prompts.length),
+      label: TIER_META[t].label,
+      points: TIER_META[t].points,
+      color: TIER_META[t].color,
+      passed: false,
+      landedHidden: false,
+      revealAtMs: now0 + idx * 85,
+    }));
+
+    const tier = matched.tier;
+    const targetTierIdx = TIER_ORDER.indexOf(tier);
+    const tierDurMap: Record<RarityTier, number> = {
+      plankton: 2000,
+      too_clever: 2100,
+      schooler: 2200,
+      rare: 2600,
+      deep_cut: 3000,
+      krillion: 3400,
+    };
+    const duration = tierDurMap[tier];
+
+    const motion = createInitialPlungeMotion();
+    motion.active = true;
+    motion.chipVisible = true;
+    motion.chipText = matched.text.toUpperCase();
+    motion.chipDepth = chipStartDepth;
+    motion.cameraDepth = chipStartDepth + lookAheadMax;
+    motion.youDepth = chipStartDepth;
+    motion.tier = tier;
+    motion.visualTier = null; // Starts neutral cyan until first tier line is crossed!
+    motion.tierLines = tierLines;
+    motion.startedAtMs = now0;
+    plungeMotionRef.current = motion;
+
+    setPlungeGoldActive(false);
+    setMascotGilding(false);
+    setMascotAnim('');
     setPhase('plunging');
     abyssalAudio.playSink();
-    if (matched.tier === 'rare') fireBurst('ink');
 
-    let lastTierSoundIdx = -1;
-    const t0 = performance.now();
+    // Per-tier mid-plunge theater events
+    let goldIgnited = false;
+    const igniteGoldFrenzy = () => {
+      if (goldIgnited || !plungeMotionRef.current.active) return;
+      goldIgnited = true;
+      plungeMotionRef.current.goldFrenzy = true;
+      setPlungeGoldActive(true);
+      setMascotGilding(true);
+      triggerFlash('rgba(255, 209, 102, 0.44)', 460);
+      abyssalAudio.playGoldIgnite();
+    };
 
-    const step = (now: number) => {
-      const p = Math.min(1, (now - t0) / duration);
-      const eased = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
-      setPlungeProgress(eased);
-      setDisplayDepth(Math.round(startDepth + meters * eased));
-      setDisplayScore(Math.round(startScore + pts * eased));
+    if (tier === 'too_clever') {
+      scheduleTimeout(() => {
+        triggerFlash('rgba(255, 159, 67, 0.36)', 210);
+        triggerStageShake();
+        setSwarmEvent((s) => ({ seq: s.seq + 1, count: 12 }));
+      }, 260);
+      scheduleTimeout(() => {
+        triggerFlash('rgba(255, 159, 67, 0.3)', 210);
+      }, 620);
+      scheduleTimeout(() => {
+        triggerFlash('rgba(255, 159, 67, 0.28)', 210);
+        triggerStageShake();
+      }, 980);
+    }
 
-      // Fire tierline chimes proportionally as chip descends
-      const crossed = Math.min(targetTierIdx, Math.floor(eased * (targetTierIdx + 0.99)));
-      if (crossed > lastTierSoundIdx) {
-        lastTierSoundIdx = crossed;
-        setPassedTierIdx(crossed);
-        abyssalAudio.playTierLine();
-        fireBurst('tierline', TIER_META[TIER_ORDER[crossed]].color);
+    let rareMidFlashed = false;
+    const holdBackKrillMeters = tier === 'krillion' ? Math.min(240, Math.round(meters * 0.14)) : 0;
+    let lastHudDepth = startDepth;
+    let lastHudScore = startScore;
+
+    const stepPlunge = (now: number) => {
+      const p = Math.min(1, (now - now0) / duration);
+      const eased =
+        tier === 'plankton'
+          ? -(Math.cos(Math.PI * p) - 1) / 2
+          : p < 0.5
+            ? 4 * p * p * p
+            : 1 - Math.pow(-2 * p + 2, 3) / 2;
+
+      const chipDepth = chipStartDepth + (targetDepth - chipStartDepth) * eased;
+      const lookAhead = lookAheadMax * (1 - p * p);
+
+      let xOff = 0;
+      let rot = 0;
+      if (tier === 'plankton') {
+        xOff = 30 * Math.sin(7 * p) * (1 - 0.25 * p);
+        rot = 0.55 * xOff;
+      } else if (tier === 'too_clever') {
+        xOff = 7 * Math.sin(42 * p) + (Math.random() - 0.5) * 4;
+        rot = 0.9 * xOff;
+      } else if (tier === 'schooler') {
+        xOff = 14 * Math.sin(16 * p) * (1 - p);
+        rot = 0.45 * xOff;
+      } else if (tier === 'rare') {
+        xOff = 16 * Math.sin(18 * p) * (1 - p);
+        rot = 0.48 * xOff;
+        if (!rareMidFlashed && p >= 0.28) {
+          rareMidFlashed = true;
+          triggerFlash('rgba(255, 82, 82, 0.34)', 360);
+        }
+      } else if (tier === 'deep_cut') {
+        xOff = 18 * Math.sin(18 * p) * (1 - p);
+        rot = 0.45 * xOff;
+        motion.spotlightAlpha = Math.min(1, Math.max(0, (p - 0.1) / 0.26));
+        motion.spotlightRadius = 68;
+      } else if (tier === 'krillion') {
+        xOff = 24 * Math.sin(24 * p) * (1 - p);
+        rot = 0.5 * xOff;
+        if (!goldIgnited && p >= 0.72) {
+          igniteGoldFrenzy();
+        }
+      }
+
+      motion.progress = eased;
+      motion.chipDepth = chipDepth;
+      motion.chipXOff = xOff;
+      motion.chipRot = rot;
+      motion.cameraDepth = chipDepth + lookAhead;
+      motion.youDepth = chipDepth;
+
+      // Cross world-space tier lines at true depths!
+      for (let idx = 0; idx <= targetTierIdx; idx++) {
+        const line = tierLines[idx];
+        if (!line.passed && chipDepth >= line.depthMeters - 4) {
+          line.passed = true;
+          motion.visualTier = line.tier;
+          abyssalAudio.playTierLine(idx);
+          fireBurst('tierline', line.color);
+          if (tier === 'krillion' && line.tier === 'deep_cut') {
+            igniteGoldFrenzy();
+          }
+        }
+      }
+
+      const shownDepthCap = targetDepth - holdBackKrillMeters;
+      const nextHudDepth = Math.min(shownDepthCap, Math.round(chipDepth));
+      if (Math.abs(nextHudDepth - lastHudDepth) >= 3) {
+        lastHudDepth = nextHudDepth;
+        setDisplayDepth(nextHudDepth);
+      }
+      const nextHudScore = Math.round(startScore + pts * eased);
+      if (Math.abs(nextHudScore - lastHudScore) >= 2 || nextHudScore === startScore + pts) {
+        lastHudScore = nextHudScore;
+        setDisplayScore(nextHudScore);
       }
 
       if (p < 1) {
-        const fid = window.requestAnimationFrame(step);
-        timersRef.current.push(fid);
+        mainRafRef.current = window.requestAnimationFrame(stepPlunge);
       } else {
-        setPlungeChip(null);
-        setDisplayDepth(startDepth + meters);
+        mainRafRef.current = null;
+        if (tierLines[targetTierIdx]) {
+          tierLines[targetTierIdx].passed = true;
+        }
+        motion.chipDepth = targetDepth;
+        motion.cameraDepth = targetDepth;
+        motion.youDepth = targetDepth;
+        motion.chipVisible = false;
+        motion.active = false;
+
+        // Smoothly fade tier lines out right after reveal lands
+        scheduleTimeout(() => {
+          for (const l of motion.tierLines) {
+            l.landedHidden = true;
+          }
+        }, 120);
+
+        abyssalAudio.playHit(tier);
+        fireBurst(tier === 'krillion' ? 'gold' : tier === 'rare' ? 'ink' : 'land', TIER_META[tier].color);
+
+        if (tier === 'plankton') {
+          setMascotAnim('sad');
+          setDisplayDepth(targetDepth);
+        } else if (tier === 'too_clever') {
+          setMascotAnim('faint');
+          triggerStageShake();
+          setDisplayDepth(targetDepth);
+        } else if (tier === 'rare') {
+          setMascotAnim('');
+          triggerStageShake();
+          triggerFlash('rgba(255, 82, 82, 0.44)', 450);
+          setDisplayDepth(targetDepth);
+        } else if (tier === 'deep_cut') {
+          setMascotAnim('');
+          setDisplayDepth(targetDepth);
+          // Expand spotlight radius then gently dissolve darkness into open abyss
+          const spotStart = performance.now();
+          const stepSpot = (tNow: number) => {
+            const elapsedSpot = tNow - spotStart;
+            if (elapsedSpot < 360) {
+              const sp = elapsedSpot / 360;
+              motion.spotlightRadius = 68 + 148 * sp;
+              motion.spotlightAlpha = 1;
+              auxRafRef.current = window.requestAnimationFrame(stepSpot);
+            } else if (elapsedSpot < 1380) {
+              motion.spotlightRadius = 216;
+              motion.spotlightAlpha = 1;
+              auxRafRef.current = window.requestAnimationFrame(stepSpot);
+            } else if (elapsedSpot < 2050) {
+              const fp = (elapsedSpot - 1380) / 670;
+              motion.spotlightRadius = 216;
+              motion.spotlightAlpha = Math.max(0, 1 - fp);
+              auxRafRef.current = window.requestAnimationFrame(stepSpot);
+            } else {
+              motion.spotlightAlpha = 0;
+              auxRafRef.current = null;
+            }
+          };
+          auxRafRef.current = window.requestAnimationFrame(stepSpot);
+        } else if (tier === 'krillion') {
+          triggerStageShake();
+          triggerFlash('rgba(255, 209, 102, 0.56)', 580);
+          setMascotAnim('celebrate');
+          setMascotGilding(true);
+          setScoreSlamKey((k) => k + 1);
+
+          // 8-step mechanical odometer crank for the final abyssal push
+          const crankFrom = lastHudDepth;
+          const crankSteps = 8;
+          for (let stepIdx = 1; stepIdx <= crankSteps; stepIdx++) {
+            scheduleTimeout(() => {
+              const val = Math.round(crankFrom + ((targetDepth - crankFrom) * stepIdx) / crankSteps);
+              setDisplayDepth(val);
+              setDepthCrankKey((k) => k + 1);
+              abyssalAudio.playCrankTick();
+            }, stepIdx * 88);
+          }
+          scheduleTimeout(() => setMascotGilding(false), 1800);
+        } else {
+          setMascotAnim('');
+          setDisplayDepth(targetDepth);
+        }
+
         setDisplayScore(startScore + pts);
-        abyssalAudio.playHit(matched.tier);
-        fireBurst(matched.tier === 'krillion' ? 'gold' : 'land', TIER_META[matched.tier].color);
-        setMascotAnim(
-          matched.tier === 'krillion'
-            ? 'celebrate'
-            : matched.tier === 'too_clever'
-              ? 'faint'
-              : matched.tier === 'plankton'
-                ? 'sad'
-                : ''
-        );
+        setRounds((prev) => [...prev, result]);
         setPhase('landed');
       }
     };
-    const firstId = window.requestAnimationFrame(step);
-    timersRef.current.push(firstId);
+
+    mainRafRef.current = window.requestAnimationFrame(stepPlunge);
   }
 
   function nextRound() {
     clearStageTimers();
-    const nextIdx = roundIdx + 1;
+    const curDepth = totalDepth;
+    resetPlungeMotion();
+    plungeMotionRef.current.youDepth = curDepth;
     setGuessText('');
     setCurrentMisses([]);
     setNoEchoCount(0);
     setLastNoEchoWord('');
     setMascotAnim('');
+    setMascotGilding(false);
+    setPlungeGoldActive(false);
+    setExitingPrompt(null);
 
+    const nextIdx = roundIdx + 1;
     if (nextIdx >= dive.prompts.length) {
       abyssalAudio.playSurface();
+      plungeMotionRef.current.cameraDepth = null;
+      plungeMotionRef.current.youDepth = null;
       setPhase('finished');
       const hits = rounds.filter((r) => Boolean(r.matchedAnswer)).length;
       const fuzzyHits = rounds.filter((r) => r.fuzzyCorrected).length;
@@ -416,6 +732,7 @@ export default function DivePlayer({
       }
     } else {
       setRoundIdx(nextIdx);
+      setCardInKey((k) => k + 1);
       abyssalAudio.playSonarPing();
       setPhase('playing');
     }
@@ -441,7 +758,7 @@ export default function DivePlayer({
 
   function onGuessSubmit(e: Event) {
     e.preventDefault();
-    if (phase !== 'playing' || !activePrompt) return;
+    if (phaseRef.current !== 'playing' || !activePrompt) return;
     const trimmed = guessText.trim();
     if (!trimmed) return;
 
@@ -469,7 +786,7 @@ export default function DivePlayer({
       });
       setNoEchoCount(nextNoEcho);
       setLastNoEchoWord(trimmed);
-      setShakeKey((k) => k + 1);
+      triggerDockJolt();
       setCurrentMisses((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed].slice(0, 12)));
       if (prefs.clearRejectedEntry) {
         setGuessText('');
@@ -667,31 +984,35 @@ export default function DivePlayer({
   const isHot = phase === 'playing' && dive.timerSeconds > 0 && timeLeft <= 5;
 
   const cameraDepth =
-    phase === 'intro'
+    phase === 'intro' || phase === 'finished'
       ? -14
-      : phase === 'finished'
-        ? -14
-        : phase === 'descending'
-          ? 70
-          : displayDepth + 105;
-
-  const targetTierIdx = plungeChip ? TIER_ORDER.indexOf(plungeChip.tier) : 0;
+      : phase === 'descending'
+        ? 90
+        : phase === 'playing'
+          ? totalDepth + 90
+          : totalDepth;
 
   return (
     <div
+      ref={stageRef}
       class={`ds-root ${compact ? 'ds-root-compact' : ''} ${isHeroHome ? 'ds-root-hero' : ''}`}
       data-phase={phase}
     >
-      {/* Procedural Pixel Ocean Canvas */}
+      {/* Procedural Pixel Ocean Canvas + Synchronized World-Space Tier Lines & Chip */}
       <OceanDiveCanvas
         phase={phase}
         cameraDepth={cameraDepth}
         currentDepth={displayDepth}
         urgency={urgency}
         lowPower={prefs.lowPowerMode}
-        mascotGold={hasKrillionPull || plungeChip?.tier === 'krillion'}
+        mascotGold={hasKrillionPull || plungeGoldActive}
         mascotAnim={mascotAnim}
+        mascotGilding={mascotGilding}
         burst={burst}
+        plungeMotionRef={plungeMotionRef}
+        flashEvent={flashEvent}
+        swarmEvent={swarmEvent}
+        zapSeq={zapSeq}
         compact={compact}
         localScanlines={compact}
       />
@@ -701,7 +1022,14 @@ export default function DivePlayer({
         <div class="ds-hud">
           <div class="ds-pod ds-px">
             <div class="label">DEPTH</div>
-            <div class="ds-depth-num">{displayDepth.toLocaleString()}m</div>
+            <div class="ds-depth-num">
+              <span
+                key={depthCrankKey}
+                class={`ds-depth-val ${depthCrankKey > 0 ? 'is-cranking' : ''}`}
+              >
+                {displayDepth.toLocaleString()}m
+              </span>
+            </div>
           </div>
 
           <div class="ds-hud-mid">
@@ -728,7 +1056,14 @@ export default function DivePlayer({
 
           <div class="ds-pod ds-px ds-score-pod">
             <div class="label">SCORE</div>
-            <div class="ds-score-num">{displayScore}</div>
+            <div class="ds-score-num">
+              <span
+                key={scoreSlamKey}
+                class={`ds-score-val ${scoreSlamKey > 0 ? 'is-slamming' : ''}`}
+              >
+                {displayScore}
+              </span>
+            </div>
           </div>
         </div>
       )}
@@ -861,16 +1196,19 @@ export default function DivePlayer({
         </>
       )}
 
-      {/* PHASE 2: DESCENDING */}
+      {/* PHASE 2: DESCENDING SURFACE-TO-REEF GLIDE + 3->2->1 COUNTDOWN */}
       {phase === 'descending' && activePrompt && (
         <>
-          <div class="ds-card ds-px ds-card-enter">
+          <div class="ds-card ds-px ds-card-in">
             <div class="rnd">PROMPT 1 OF {dive.prompts.length}</div>
             <div class="prompt">{activePrompt.prompt}</div>
             <div class="hint">▼ rarer answers sink deeper ▼</div>
           </div>
-          <div class="ds-preview-pill">
-            descending · the clock starts in <b>1</b>
+          <div class="ds-preview-pill" role="status" aria-live="polite">
+            descending · the clock starts in{' '}
+            <b key={countdownNum ?? 0} class="ds-countdown-num">
+              {countdownNum ?? 1}
+            </b>
           </div>
         </>
       )}
@@ -878,7 +1216,7 @@ export default function DivePlayer({
       {/* PHASE 3: ACTIVE PLAYING */}
       {phase === 'playing' && activePrompt && (
         <>
-          <div class="ds-card ds-px">
+          <div key={cardInKey} class="ds-card ds-px ds-card-in">
             <div class="ds-card-top">
               <div class="rnd">
                 PROMPT {roundIdx + 1} OF {dive.prompts.length}
@@ -899,14 +1237,14 @@ export default function DivePlayer({
             </div>
           </div>
 
-          {noEchoCount > 0 && (
-            <div class="ds-reject" role="status" aria-live="polite">
-              NO ECHO ON “{lastNoEchoWord}” · TRY DEEPER ({noEchoCount} TRIED)
-            </div>
-          )}
-
           <div class={`ds-dock ${isHot ? 'hot' : ''}`}>
-            <form class="ds-dock-inner" onSubmit={onGuessSubmit}>
+            {noEchoCount > 0 && (
+              <div class="ds-reject" role="status" aria-live="polite">
+                “{lastNoEchoWord}”: no echo. try again
+              </div>
+            )}
+
+            <form ref={dockInnerRef} class="ds-dock-inner" onSubmit={onGuessSubmit}>
               <div class="ds-sonar-wrap" aria-label={dive.timerSeconds === 0 ? 'Untimed' : `${timeLeft} seconds left`}>
                 <div class="ds-sonar-scope">
                   <div class="ds-sweep" />
@@ -916,7 +1254,7 @@ export default function DivePlayer({
                 </div>
               </div>
 
-              <div class={`ds-input-col ${shakeKey > 0 ? 'ds-reject-shake' : ''}`} key={shakeKey}>
+              <div class="ds-input-col">
                 <label for={`${uid}-guess`} class="visually-hidden">
                   Type an answer — rarer answers sink deeper
                 </label>
@@ -954,98 +1292,81 @@ export default function DivePlayer({
         </>
       )}
 
-      {/* PHASE 4: PLUNGING ANIMATION WITH TIER LINES & SINKING CHIP */}
-      {phase === 'plunging' && plungeChip && (
-        <div class="ds-plunge-overlay" aria-live="polite">
-          <div class="ds-tierlines-box">
-            {TIER_ORDER.slice(0, targetTierIdx + 1).map((t, idx) => {
-              const passed = idx <= passedTierIdx;
-              const topPct = 14 + idx * 13;
-              return (
-                <div
-                  key={t}
-                  class={`ds-tierline ${passed ? 'passed' : ''}`}
-                  style={{
-                    top: `${topPct}%`,
-                    '--tc': TIER_META[t].color,
-                  }}
-                >
-                  <div class="tag">
-                    <TierSprite tier={t} size={18} glow={passed} />
-                    <span>
-                      {TIER_META[t].label} · +{TIER_META[t].points}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
+      {/* PHASE 4: EXITING PROMPT CARD DISSOLVING DURING PLUNGE LAUNCH */}
+      {phase === 'plunging' && exitingPrompt && (
+        <div class="ds-card ds-px ds-card-gone" aria-hidden="true">
+          <div class="rnd">
+            PROMPT {exitingPrompt.roundNum} OF {exitingPrompt.totalRounds}
           </div>
-
-          <div
-            class={`ds-chip ds-px ${plungeChip.tier === 'krillion' ? 'gold' : ''}`}
-            style={{
-              '--cc': TIER_META[plungeChip.tier].color,
-              top: `${16 + plungeProgress * Math.min(62, targetTierIdx * 13 + 8)}%`,
-            }}
-          >
-            “{plungeChip.text}”
-          </div>
+          <div class="prompt">{exitingPrompt.prompt}</div>
+          <div class="hint">{exitingPrompt.hint}</div>
         </div>
       )}
 
-      {/* PHASE 5: ROUND LANDED REVEAL */}
+      {/* PHASE 5: FLOATING OCEAN LANDED REVEAL + BOTTOM-ANCHORED CTA */}
       {phase === 'landed' && lastRound && (
         <>
-          <div class={`ds-landed ${lastRound.matchedAnswer ? '' : 'miss'}`}>
-            {lastRound.matchedAnswer ? (
-              <div style={{ '--tc': TIER_META[lastRound.matchedAnswer.tier].color }}>
-                <div class="ds-landed-icon">
-                  <TierSprite tier={lastRound.matchedAnswer.tier} size={74} glow />
-                </div>
-                <div class="tname">{TIER_META[lastRound.matchedAnswer.tier].label}</div>
-                <div class="tans">“{lastRound.matchedAnswer.text}”</div>
-                <div class="tpts">
-                  <b>+{lastRound.points} PTS</b> · sink {lastRound.metersGained.toLocaleString()}m
-                </div>
-                <div class="tsub">{TIER_META[lastRound.matchedAnswer.tier].tagline}</div>
-
-                {lastRound.fuzzyCorrected && prefs.answerCorrections && (
-                  <div class="ds-correction-inline">
-                    SMART AUTOCORRECT: “{lastRound.rawInput}” → {lastRound.matchedAnswer.text} ✓
-                  </div>
-                )}
-
-                {lastRound.matchedAnswer.note && (
-                  <div class="ds-note-card ds-px">
-                    <span class="ds-note-label">CREATOR NOTE</span>
-                    <p>{lastRound.matchedAnswer.note}</p>
-                  </div>
-                )}
+          <div
+            class={`ds-landed ${lastRound.matchedAnswer ? '' : 'miss'}`}
+            style={{
+              '--tc': lastRound.matchedAnswer
+                ? TIER_META[lastRound.matchedAnswer.tier].color
+                : 'var(--tier-miss-lit)',
+            }}
+          >
+            <div class="ds-landed-core">
+              <div class="ds-landed-icon">
+                <TierSprite
+                  tier={lastRound.matchedAnswer ? lastRound.matchedAnswer.tier : 'miss'}
+                  gold={lastRound.matchedAnswer?.tier === 'krillion'}
+                  size={lastRound.matchedAnswer ? 74 : 64}
+                  glow={Boolean(lastRound.matchedAnswer)}
+                />
               </div>
-            ) : (
-              <div style={{ '--tc': 'var(--tier-miss-lit)' }}>
-                <div class="ds-landed-icon">
-                  <TierSprite tier="miss" size={64} />
-                </div>
-                <div class="tname">NOTHING LANDED</div>
-                <div class="tans">
-                  {lastRound.missedGuesses.length > 0 ? `tried “${lastRound.missedGuesses[0]}”` : '—'}
-                </div>
-                <div class="tpts">
-                  <b>+0 PTS</b> · surface drift
-                </div>
-                <div class="tsub">the clock beat you to the reef.</div>
-              </div>
-            )}
+              {lastRound.matchedAnswer ? (
+                <>
+                  <div class="tname">{TIER_META[lastRound.matchedAnswer.tier].label}</div>
+                  <div class="tans">“{lastRound.matchedAnswer.text}”</div>
+                  <div class="tpts">
+                    <b>+{lastRound.points} PTS</b> · sink {lastRound.metersGained.toLocaleString()}m
+                  </div>
+                  <div class="tsub">{TIER_META[lastRound.matchedAnswer.tier].tagline}</div>
 
-            {dive.revealBestAfterRound !== false &&
-              bestPossibleForRound &&
-              lastRound.matchedAnswer?.text !== bestPossibleForRound.text && (
-                <p class="ds-best-peek">
-                  1 IN A KRILLION PICK: <strong>{bestPossibleForRound.text}</strong>
-                  {bestPossibleForRound.note ? ` — "${bestPossibleForRound.note}"` : ''}
-                </p>
+                  {lastRound.fuzzyCorrected && prefs.answerCorrections && (
+                    <div class="ds-correction-inline">
+                      SMART AUTOCORRECT: “{lastRound.rawInput}” → {lastRound.matchedAnswer.text} ✓
+                    </div>
+                  )}
+
+                  {lastRound.matchedAnswer.note && (
+                    <div class="ds-note-card">
+                      <span class="ds-note-label">CREATOR NOTE</span>
+                      <p>{lastRound.matchedAnswer.note}</p>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div class="tname">NOTHING LANDED</div>
+                  <div class="tans">
+                    {lastRound.missedGuesses.length > 0 ? `tried “${lastRound.missedGuesses[0]}”` : '—'}
+                  </div>
+                  <div class="tpts">
+                    <b>+0 PTS</b> · surface drift
+                  </div>
+                  <div class="tsub">the clock beat you to the reef.</div>
+                </>
               )}
+
+              {dive.revealBestAfterRound !== false &&
+                bestPossibleForRound &&
+                lastRound.matchedAnswer?.text !== bestPossibleForRound.text && (
+                  <p class="ds-best-peek">
+                    1 IN A KRILLION PICK: <strong>{bestPossibleForRound.text}</strong>
+                    {bestPossibleForRound.note ? ` — “${bestPossibleForRound.note}”` : ''}
+                  </p>
+                )}
+            </div>
           </div>
 
           <div class="ds-next-wrap">
@@ -1058,7 +1379,7 @@ export default function DivePlayer({
         </>
       )}
 
-      {/* PHASE 6: FINISHED DIVE LOG (Modeled 1:1 on krillion.io DoneView) */}
+      {/* PHASE 6: FINISHED DIVE LOG */}
       {phase === 'finished' && (
         <div class="ds-done">
           <div class="ds-done-inner">
@@ -1139,7 +1460,6 @@ export default function DivePlayer({
               </div>
             </div>
 
-            {/* Expandable Catch Sheet (1:1 krillion.io DoneView pattern) */}
             <section class="ds-done-sec">
               <p class="fathom">
                 <span>Your catch</span>
@@ -1217,7 +1537,6 @@ export default function DivePlayer({
               </ol>
             </section>
 
-            {/* Friend Depth Leaderboard */}
             <section class="ds-done-sec">
               <p class="fathom">
                 <span>Friend leaderboard</span>
@@ -1266,7 +1585,6 @@ export default function DivePlayer({
               )}
             </section>
 
-            {/* Make Your Own CTA */}
             <div class="ds-done-maker-cta">
               <p>Challenge friends back with your own custom prompts &amp; inside jokes.</p>
               {onJumpToMaker ? (

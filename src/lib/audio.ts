@@ -173,8 +173,17 @@ class AbyssalAudio {
     this.tone({ f0: 300, f1: 60, dur: 1.15, peak: 0.1 });
   }
 
-  playTierLine(): void {
-    this.tone({ type: 'triangle', f0: 780, f1: 1560, dur: 0.07, peak: 0.12, lp: 2500 });
+  playTierLine(tierIdx = 0): void {
+    const base = 620 + Math.min(5, Math.max(0, tierIdx)) * 115;
+    this.tone({ type: 'triangle', f0: base, f1: base * 1.85, dur: 0.075, peak: 0.12, lp: 2800 });
+  }
+
+  playCrankTick(): void {
+    this.tone({ type: 'square', f0: 520, f1: 280, dur: 0.032, a: 0.002, peak: 0.06, lp: 1800 });
+  }
+
+  playGoldIgnite(): void {
+    this.arp([659, 880, 1175], { type: 'triangle', step: 0.055, dur: 0.28, peak: 0.09, lp: 3200 });
   }
 
   playBlub(): void {
