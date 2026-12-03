@@ -4,4 +4,17 @@ import { adsConfig as ads } from '../../lib/adsConfig.ts';
 const src = ads?.enabled ? ads?.socialBar?.src : '';
 ---
 
-{src && <script is:inline data-cfasync="false" src={src} />}
+{
+  src && (
+    <script is:inline define:vars={{ src }}>
+      (function () {
+        if (!src || !window.matchMedia || !window.matchMedia('(min-width: 768px)').matches) return;
+        var s = document.createElement('script');
+        s.async = true;
+        s.setAttribute('data-cfasync', 'false');
+        s.src = src;
+        (document.body || document.head).appendChild(s);
+      })();
+    </script>
+  )
+}

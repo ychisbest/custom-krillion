@@ -88,19 +88,30 @@ function getTargetMascotPos(
   h: number,
   surfaceY: number
 ): { x: number; y: number; rot: number } {
+  const isMobile = w < 640;
   switch (phase) {
     case 'intro':
-      return { x: w * 0.72, y: surfaceY + 74, rot: -4 };
+      return isMobile
+        ? { x: w * 0.78, y: h - 94, rot: -8 }
+        : { x: w * 0.72, y: surfaceY + 74, rot: -4 };
     case 'descending':
-      return { x: w * 0.22, y: h * 0.54, rot: 14 };
+      return { x: w * (isMobile ? 0.2 : 0.22), y: h * (isMobile ? 0.56 : 0.54), rot: 14 };
     case 'playing':
-      return { x: Math.max(54, w * 0.16), y: h - 168, rot: -4 };
+      return isMobile
+        ? { x: Math.max(44, w * 0.14), y: h - 134, rot: -4 }
+        : { x: Math.max(54, w * 0.16), y: h - 168, rot: -4 };
     case 'plunging':
-      return { x: Math.min(w * 0.7, w - 58), y: h * 0.44, rot: 22 };
+      return isMobile
+        ? { x: Math.min(w * 0.78, w - 46), y: h * 0.44, rot: 22 }
+        : { x: Math.min(w * 0.7, w - 58), y: h * 0.44, rot: 22 };
     case 'landed':
-      return { x: w * 0.18, y: h * 0.28, rot: -8 };
+      return isMobile
+        ? { x: w * 0.14, y: Math.max(122, h * 0.17), rot: -8 }
+        : { x: w * 0.18, y: h * 0.28, rot: -8 };
     case 'finished':
-      return { x: w * 0.82, y: Math.max(88, h * 0.16), rot: -6 };
+      return isMobile
+        ? { x: w - 42, y: 76, rot: -6 }
+        : { x: w * 0.82, y: Math.max(88, h * 0.16), rot: -6 };
   }
 }
 
@@ -631,7 +642,8 @@ export default function OceanDiveCanvas({
       foreCtx.globalAlpha = 1;
 
       // 9. Right-Edge Vertical Pixel Depth Ruler & YOU Triangle
-      const rulerX = w - 12;
+      const isCompactRuler = w < 640;
+      const rulerX = isCompactRuler ? w - 8 : w - 12;
       const startLineY = Math.max(0, surfaceY);
       if (startLineY < h) {
         foreCtx.strokeStyle = 'rgba(125, 147, 184, 0.48)';
@@ -648,14 +660,26 @@ export default function OceanDiveCanvas({
       const maxTickM = Math.min(11500, Math.ceil(botM / tickStep) * tickStep);
       const youY = meterToY(s.currentDepth);
 
-      foreCtx.font = '14px VT323, ui-monospace, monospace';
+      foreCtx.font = isCompactRuler
+        ? '12px VT323, ui-monospace, monospace'
+        : '14px VT323, ui-monospace, monospace';
       foreCtx.textAlign = 'right';
       for (let m = minTickM; m <= maxTickM; m += tickStep) {
         const ty = meterToY(m);
         if (ty < -4 || ty > h + 4) continue;
         const isMajor = m % majorStep === 0;
         const isMid = !isMajor && m % (majorStep / 2) === 0;
-        const tw = isMajor ? 15 : isMid ? 9 : 4;
+        const tw = isCompactRuler
+          ? isMajor
+            ? 10
+            : isMid
+              ? 6
+              : 3
+          : isMajor
+            ? 15
+            : isMid
+              ? 9
+              : 4;
         foreCtx.strokeStyle = isMajor ? 'rgba(125, 147, 184, 0.72)' : 'rgba(125, 147, 184, 0.4)';
         foreCtx.lineWidth = isMajor ? 2 : 1;
         foreCtx.beginPath();
@@ -665,7 +689,7 @@ export default function OceanDiveCanvas({
 
         if (isMajor && !(s.currentDepth > 0 && Math.abs(ty - youY) < 16)) {
           foreCtx.fillStyle = 'rgba(125, 147, 184, 0.9)';
-          foreCtx.fillText(m === 0 ? '0m' : `-${m.toLocaleString()}m`, rulerX - tw - 5, Math.round(ty) + 4);
+          foreCtx.fillText(m === 0 ? '0m' : `-${m.toLocaleString()}m`, rulerX - tw - 4, Math.round(ty) + 4);
         }
       }
 
@@ -673,17 +697,17 @@ export default function OceanDiveCanvas({
         foreCtx.fillStyle = '#ff5d8f';
         foreCtx.beginPath();
         foreCtx.moveTo(rulerX + 2, youY);
-        foreCtx.lineTo(rulerX + 9, youY - 5);
-        foreCtx.lineTo(rulerX + 9, youY + 5);
+        foreCtx.lineTo(rulerX + 8, youY - 5);
+        foreCtx.lineTo(rulerX + 8, youY + 5);
         foreCtx.closePath();
         foreCtx.fill();
         foreCtx.strokeStyle = 'rgba(255, 93, 143, 0.9)';
         foreCtx.lineWidth = 2;
         foreCtx.beginPath();
-        foreCtx.moveTo(rulerX - 18, youY);
+        foreCtx.moveTo(rulerX - (isCompactRuler ? 12 : 18), youY);
         foreCtx.lineTo(rulerX + 2, youY);
         foreCtx.stroke();
-        foreCtx.fillText('YOU', rulerX - 22, youY + 4);
+        foreCtx.fillText('YOU', rulerX - (isCompactRuler ? 15 : 22), youY + 4);
       }
 
       // 10. Position Ambient Depth Facts directly via transform (avoid HUD/dock collisions)
@@ -691,7 +715,8 @@ export default function OceanDiveCanvas({
         const el = ambRefs.current[idx];
         if (!el) return;
         const fy = meterToY(fact.meters);
-        if (fy < 92 || fy > h - 104) {
+        const hideForMobileOverlap = isCompactRuler && (s.phase === 'intro' || s.phase === 'landed');
+        if (hideForMobileOverlap || fy < 92 || fy > h - 104) {
           el.style.display = 'none';
         } else {
           el.style.display = '';

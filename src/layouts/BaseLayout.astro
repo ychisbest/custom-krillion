@@ -376,7 +376,7 @@ const schemas = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
   </head>
   <body>
     <div class="hub-crt" aria-hidden="true"></div>
-    <Header />
+    <Header hasFullBleedHero={fullBleedHero} />
     <main class="site-main">
       {
         fullBleedHero ? (

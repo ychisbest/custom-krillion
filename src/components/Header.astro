@@ -1,6 +1,15 @@
 ---
+export interface Props {
+  hasFullBleedHero?: boolean;
+}
+
+const { hasFullBleedHero = false } = Astro.props;
 const path = Astro.url.pathname.endsWith('/') ? Astro.url.pathname : `${Astro.url.pathname}/`;
 ---
+
+<div class="ck-mobile-topbar" data-subpage={hasFullBleedHero ? '0' : '1'}>
+  <a href="/" class="ck-mobile-brand" data-track-click="mobile_bar_home">CUSTOM KRILLION</a>
+</div>
 
 <button
   type="button"
@@ -385,4 +394,10 @@ const path = Astro.url.pathname.endsWith('/') ? Astro.url.pathname : `${Astro.ur
       settingsDialog.showModal();
     }
   });
+
+  function syncMobileTopBar() {
+    document.documentElement.classList.toggle('ck-scrolled', window.scrollY > 36);
+  }
+  syncMobileTopBar();
+  window.addEventListener('scroll', syncMobileTopBar, { passive: true });
 </script>
