@@ -112,6 +112,13 @@ export default function DivePlayer({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const dockInnerRef = useRef<HTMLFormElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const inputFocusedRef = useRef(false);
+  const blurTimerRef = useRef<number | null>(null);
+  const baselineHeightRef = useRef<number>(0);
+  const lastWidthRef = useRef<number>(0);
+  const syncKbRef = useRef<() => void>(() => {});
+  const [kbOpen, setKbOpen] = useState(false);
+  const [kbTight, setKbTight] = useState(false);
   const lastCompositionEndRef = useRef<number | null>(null);
   const timeoutsRef = useRef<number[]>([]);
   const mainRafRef = useRef<number | null>(null);
@@ -274,6 +281,92 @@ export default function DivePlayer({
       }, 45);
     }
   }, [phase, roundIdx]);
+
+  // Sync mobile soft-keyboard height (supports both resizes-content & overlay visualViewport)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const stageEl = stageRef.current;
+
+    const clearKbState = () => {
+      stageRef.current?.style.removeProperty('--ds-vv-h');
+      setKbOpen(false);
+      setKbTight(false);
+    };
+
+    if (compact || phase !== 'playing') {
+      syncKbRef.current = clearKbState;
+      clearKbState();
+      return;
+    }
+
+    const syncKeyboardViewport = () => {
+      if (window.innerWidth > 900 || phaseRef.current !== 'playing') {
+        clearKbState();
+        return;
+      }
+
+      const w = window.innerWidth;
+      if (Math.abs(w - lastWidthRef.current) > 40) {
+        lastWidthRef.current = w;
+        baselineHeightRef.current = 0;
+      }
+
+      const vv = window.visualViewport;
+      const vvH = vv ? vv.height : window.innerHeight;
+      const vvTop = vv ? vv.offsetTop : 0;
+      const layoutH = window.innerHeight;
+
+      if (!inputFocusedRef.current || vvH > baselineHeightRef.current) {
+        baselineHeightRef.current = Math.max(baselineHeightRef.current, layoutH, vvH);
+      }
+
+      const overlayKb = layoutH - vvH > 95;
+      const resizedKb =
+        inputFocusedRef.current &&
+        ((baselineHeightRef.current > 0 && vvH < baselineHeightRef.current - 95) || vvH <= 560);
+      const isOpen = overlayKb || resizedKb;
+
+      if (isOpen) {
+        const visH = Math.max(260, Math.round(vvH));
+        stageRef.current?.style.setProperty('--ds-vv-h', `${visH}px`);
+        setKbOpen(true);
+        setKbTight(visH <= 420);
+
+        const el = stageRef.current;
+        if (el) {
+          const rectTop = el.getBoundingClientRect().top;
+          if (Math.abs(rectTop) > 4 || vvTop > 2) {
+            window.scrollTo({
+              top: Math.max(0, Math.round(window.scrollY + rectTop)),
+              behavior: 'auto',
+            });
+          }
+        }
+      } else {
+        clearKbState();
+      }
+    };
+
+    syncKbRef.current = syncKeyboardViewport;
+    syncKeyboardViewport();
+
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', syncKeyboardViewport);
+    vv?.addEventListener('scroll', syncKeyboardViewport);
+    window.addEventListener('resize', syncKeyboardViewport);
+
+    return () => {
+      if (blurTimerRef.current !== null) {
+        window.clearTimeout(blurTimerRef.current);
+        blurTimerRef.current = null;
+      }
+      vv?.removeEventListener('resize', syncKeyboardViewport);
+      vv?.removeEventListener('scroll', syncKeyboardViewport);
+      window.removeEventListener('resize', syncKeyboardViewport);
+      stageEl?.style.removeProperty('--ds-vv-h');
+      setKbOpen(false);
+    };
+  }, [phase, compact]);
 
   function fireBurst(kind: StageBurst['kind'], color?: string) {
     setBurst((b) => ({ seq: b.seq + 1, kind, color }));
@@ -766,6 +859,14 @@ export default function DivePlayer({
     const outcome = matchGuessAgainstAnswers(trimmed, activePrompt.answers, mode);
 
     if (outcome.matched && outcome.entry) {
+      if (blurTimerRef.current !== null) {
+        window.clearTimeout(blurTimerRef.current);
+        blurTimerRef.current = null;
+      }
+      inputFocusedRef.current = false;
+      setKbOpen(false);
+      stageRef.current?.style.removeProperty('--ds-vv-h');
+      inputRef.current?.blur();
       abyssalAudio.playSubmit();
       fireBurst('submit');
       handleRoundComplete(outcome.entry, outcome.matchKind === 'fuzzy', trimmed, false);
@@ -997,6 +1098,8 @@ export default function DivePlayer({
       ref={stageRef}
       class={`ds-root ${compact ? 'ds-root-compact' : ''} ${isHeroHome ? 'ds-root-hero' : ''}`}
       data-phase={phase}
+      data-kb-open={kbOpen && phase === 'playing' ? '1' : undefined}
+      data-kb-tight={kbOpen && kbTight && phase === 'playing' ? '1' : undefined}
     >
       {/* Procedural Pixel Ocean Canvas + Synchronized World-Space Tier Lines & Chip */}
       <OceanDiveCanvas
@@ -1264,6 +1367,32 @@ export default function DivePlayer({
                   name="guess"
                   type="text"
                   value={guessText}
+                  onFocus={() => {
+                    if (blurTimerRef.current !== null) {
+                      window.clearTimeout(blurTimerRef.current);
+                      blurTimerRef.current = null;
+                    }
+                    inputFocusedRef.current = true;
+                    if (compact) {
+                      scheduleTimeout(() => {
+                        dockInnerRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                      }, 180);
+                    } else {
+                      syncKbRef.current();
+                      scheduleTimeout(() => syncKbRef.current(), 120);
+                      scheduleTimeout(() => syncKbRef.current(), 320);
+                    }
+                  }}
+                  onBlur={() => {
+                    if (blurTimerRef.current !== null) {
+                      window.clearTimeout(blurTimerRef.current);
+                    }
+                    blurTimerRef.current = window.setTimeout(() => {
+                      blurTimerRef.current = null;
+                      inputFocusedRef.current = false;
+                      syncKbRef.current();
+                    }, 130);
+                  }}
                   onInput={(e) => {
                     setGuessText((e.currentTarget as HTMLInputElement).value);
                     fireBurst('type');
@@ -1284,7 +1413,13 @@ export default function DivePlayer({
                 </div>
               </div>
 
-              <button type="submit" class="ds-dive-btn">
+              <button
+                type="submit"
+                class="ds-dive-btn"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                }}
+              >
                 DIVE
               </button>
             </form>

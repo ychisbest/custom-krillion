@@ -171,7 +171,7 @@ function getTargetMascotPos(
       return { x: w * (isMobile ? 0.2 : 0.22), y: h * (isMobile ? 0.56 : 0.54), rot: 14 };
     case 'playing':
       return isMobile
-        ? { x: Math.max(44, w * 0.14), y: h - 134, rot: -4 }
+        ? { x: Math.max(40, w * 0.14), y: h < 520 ? Math.max(h * 0.6, h - 102) : h - 134, rot: -4 }
         : { x: Math.max(54, w * 0.16), y: h - 168, rot: -4 };
     case 'plunging':
       if (chipVisible) {
