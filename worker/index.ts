@@ -84,8 +84,6 @@ async function ensureSchema(db: D1Database): Promise<void> {
       props_json TEXT NOT NULL DEFAULT '{}'
     )`),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_analytics_ts_event ON analytics_events(ts_utc, event)`),
-    db.prepare(`CREATE INDEX IF NOT EXISTS idx_analytics_session ON analytics_events(session_id, ts_utc)`),
-    db.prepare(`CREATE INDEX IF NOT EXISTS idx_analytics_route_ts ON analytics_events(route_group, ts_utc)`),
   ]);
   schemaReady = true;
 }
@@ -313,10 +311,8 @@ async function handleAnalyticsIngest(
     return new Response(null, { status: 204 });
   }
 
-  const allowed = await checkRateLimit(env.DB, 'ev', getClientIp(request), 360);
-  if (!allowed) {
-    return new Response(null, { status: 204 });
-  }
+  // /api/ev relies on UA filtering, 24 KB payload limit, and 25-event batch cap
+  // instead of writing to rate_limits in D1 on every telemetry beacon.
 
   const defaultSession = sanitizeSessionId(body.sessionId);
   const defaultSource = sanitizeChannel(body.source);
