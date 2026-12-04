@@ -42,8 +42,12 @@ export function decodeDiveFallbackPayload(encoded: string): DiveConfig | null {
  * 2. GitHub Lionel-Messi-10/deep-dive JSON ({ title, questions/prompts: [{ question/prompt, answers: [...] }] })
  * 3. everythingle-style JSON exports
  */
-export function normalizeImportedDiveJson(raw: unknown): DiveConfig | null {
+export function normalizeImportedDiveJson(
+  raw: unknown,
+  options?: { allowEmptyDraft?: boolean }
+): DiveConfig | null {
   if (!raw || typeof raw !== 'object') return null;
+  const allowEmptyDraft = Boolean(options?.allowEmptyDraft);
   const obj = raw as Record<string, unknown>;
 
   const rawPrompts = Array.isArray(obj.prompts)
@@ -61,7 +65,8 @@ export function normalizeImportedDiveJson(raw: unknown): DiveConfig | null {
   for (let i = 0; i < Math.min(30, rawPrompts.length); i++) {
     const p = rawPrompts[i] as Record<string, unknown>;
     if (!p || typeof p !== 'object') continue;
-    const promptText = String(p.prompt || p.question || p.category || p.title || `Round ${i + 1}`).trim();
+    const rawPromptText = String(p.prompt ?? p.question ?? p.category ?? p.title ?? '').trim();
+    const promptText = allowEmptyDraft ? rawPromptText : rawPromptText || `Round ${i + 1}`;
     const rawAnswers = p.answers || p.words || p.options;
     let answers: AnswerEntry[] = [];
 
@@ -111,7 +116,7 @@ export function normalizeImportedDiveJson(raw: unknown): DiveConfig | null {
       }
     }
 
-    if (answers.length > 0) {
+    if (answers.length > 0 || allowEmptyDraft) {
       prompts.push({
         id: String(p.id || `p-${i + 1}`),
         prompt: promptText.slice(0, 140),
@@ -128,9 +133,10 @@ export function normalizeImportedDiveJson(raw: unknown): DiveConfig | null {
   const timerSeconds = (allowedTimers.includes(rawTimer) ? rawTimer : 25) as DiveConfig['timerSeconds'];
 
   const giftObj = obj.gift && typeof obj.gift === 'object' ? (obj.gift as Record<string, unknown>) : null;
+  const cleanTitle = String(obj.title ?? obj.name ?? '').trim().slice(0, 80);
 
   return {
-    title: String(obj.title || obj.name || 'Custom Krillion Dive').trim().slice(0, 80) || 'Custom Krillion Dive',
+    title: allowEmptyDraft ? cleanTitle : cleanTitle || 'Custom Krillion Dive',
     subtitle: obj.subtitle ? String(obj.subtitle).slice(0, 140) : undefined,
     creatorName: obj.creatorName ? String(obj.creatorName).slice(0, 32) : undefined,
     timerSeconds,

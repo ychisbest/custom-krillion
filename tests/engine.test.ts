@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { inflateSync } from 'node:zlib';
-import { WORD_PACKS, SCENARIO_TEMPLATES, REEL_PRESETS } from '../src/data/packs.ts';
+import { createBlankDiveConfig, WORD_PACKS, SCENARIO_TEMPLATES, REEL_PRESETS } from '../src/data/packs.ts';
 import { VERTICAL_DECK_LIST, getVerticalDeck } from '../src/data/verticalDecks.ts';
 import { renderDynamicOgPng } from '../worker/ogPng.ts';
 import {
@@ -229,5 +229,22 @@ assert.ok(idatData && idatData.length > 0, 'OG PNG must contain IDAT chunk');
 assert.equal(sawIend, true, 'OG PNG must end with IEND chunk');
 const inflated = inflateSync(idatData);
 assert.equal(inflated.length, 630 * (1 + 1200 * 4), 'Inflated PNG scanlines must match 1200x630 RGBA');
+
+// 11. Blank starter dive config & draft-only empty round normalization
+const blankDeck = createBlankDiveConfig();
+assert.equal(blankDeck.title, '');
+assert.equal(blankDeck.timerSeconds, 25);
+assert.equal(blankDeck.prompts.length, 3);
+assert.ok(blankDeck.prompts.every((p) => p.prompt === '' && p.answers.length === 0));
+assert.equal(
+  normalizeImportedDiveJson(blankDeck),
+  null,
+  'Strict playback/import normalization must still reject completely empty rounds'
+);
+const restoredBlankDraft = normalizeImportedDiveJson(blankDeck, { allowEmptyDraft: true });
+assert.ok(restoredBlankDraft, 'Draft normalization must preserve blank starter decks');
+assert.equal(restoredBlankDraft.title, '');
+assert.equal(restoredBlankDraft.prompts.length, 3);
+assert.ok(restoredBlankDraft.prompts.every((p) => p.prompt === '' && p.answers.length === 0));
 
 console.log('✅ All CustomKrillion core engine tests passed!');

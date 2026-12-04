@@ -2757,6 +2757,64 @@ dialog.ck-site-dialog::backdrop {
   background: rgba(255, 209, 102, 0.08);
 }
 
+.ck-blank-start-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  margin-bottom: 10px;
+  background: rgba(77, 227, 255, 0.06);
+  border: 2px solid rgba(77, 227, 255, 0.45);
+}
+
+.ck-blank-start-bar.is-active {
+  background: rgba(77, 227, 255, 0.13);
+  border-color: var(--color-lumen-cyan);
+  box-shadow: inset 4px 0 0 var(--color-lumen-cyan);
+}
+
+.ck-blank-start-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ck-blank-start-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  letter-spacing: 0.12em;
+  color: var(--color-lumen-cyan);
+  text-transform: uppercase;
+}
+
+.ck-blank-start-sub {
+  font-size: 16px;
+  color: var(--color-drift);
+  line-height: 1.25;
+}
+
+.ck-blank-start-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .ck-blank-start-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .ck-blank-start-btn {
+    width: 100%;
+    text-align: center;
+  }
+}
+
 .ck-scenario-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
@@ -2772,13 +2830,18 @@ dialog.ck-site-dialog::backdrop {
   padding: 12px 14px;
   background: var(--color-panel);
   border: 2px solid var(--color-line);
-  border-top: 3px solid var(--sc, var(--color-lumen-cyan));
+  border-top: 3px solid var(--sc-accent, var(--sc, var(--color-lumen-cyan)));
   transition: transform 90ms steps(2), border-color 110ms steps(2);
 }
 
 .ck-scenario-card:hover {
-  border-color: var(--sc, var(--color-lumen-cyan));
+  border-color: var(--sc-accent, var(--sc, var(--color-lumen-cyan)));
   transform: translateY(-2px);
+}
+
+.ck-scenario-card.is-active {
+  border-color: var(--sc-accent, var(--color-lumen-cyan));
+  background: rgba(14, 34, 61, 0.96);
 }
 
 .ck-scenario-badge {
@@ -5686,6 +5749,7 @@ html[data-low-power="1"] .ds-crt-zap {
   .ds-missed-chip,
   .ck-code-stage,
   .ck-webview-bar,
+  .ck-blank-start-bar,
   .ds-catch-summary {
     border: 1px solid Highlight;
   }

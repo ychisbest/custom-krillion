@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { SCENARIO_TEMPLATES, WORD_PACKS } from '../data/packs.ts';
+import { createBlankDiveConfig, SCENARIO_TEMPLATES, WORD_PACKS } from '../data/packs.ts';
 import { getVerticalDeck } from '../data/verticalDecks.ts';
 import { trackEvent } from '../lib/analytics.ts';
 import {
@@ -31,7 +31,8 @@ type MakerConfirmAction =
   | { kind: 'clear_answers'; promptIdx: number }
   | { kind: 'switch_template'; templateId: string; templateTitle: string }
   | { kind: 'load_pack'; promptIdx: number; packId: string; packTitle: string }
-  | { kind: 'delete_round'; promptIdx: number };
+  | { kind: 'delete_round'; promptIdx: number }
+  | { kind: 'start_blank' };
 
 const SCENARIO_ICON: Record<string, IconName> = {
   'birthday-gift': 'gift',
@@ -86,6 +87,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   const confirmDialogRef = useRef<HTMLDialogElement | null>(null);
   const confirmedGuardRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const titleInputRef = useRef<HTMLInputElement | null>(null);
   const firstEditAtRef = useRef<number | null>(null);
 
   function markFirstEdit(field: string) {
@@ -114,12 +116,27 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     const url = new URL(window.location.href);
     const qDeck = url.searchParams.get('deck');
     const qPack = url.searchParams.get('pack');
+    const qPreset = url.searchParams.get('preset');
+    const qBlank = url.searchParams.get('blank');
     const qPrompt = url.searchParams.get('prompt') || initialPromptText;
     const editId = url.searchParams.get('edit');
     const token = url.searchParams.get('token');
 
     if (editId && token) {
       loadRemoteDiveForEdit(editId, token);
+      return;
+    }
+
+    if (qPreset === 'blank' || qBlank === '1') {
+      setConfig(createBlankDiveConfig(3));
+      setActiveTemplateId('blank');
+      setExpandedPromptIdx(0);
+      setBulkDrafts({});
+      setShowAllAnswersByPrompt({});
+      setEditingNoteTarget(null);
+      setHasDirtyEdits(false);
+      setDirtyPromptIds({});
+      setAutoSaveLabel('Blank 3-round deck');
       return;
     }
 
@@ -182,9 +199,12 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
       try {
         const saved = localStorage.getItem(DRAFT_STORAGE_KEY);
         if (saved) {
-          const parsed = normalizeImportedDiveJson(JSON.parse(saved));
+          const parsed = normalizeImportedDiveJson(JSON.parse(saved), { allowEmptyDraft: true });
           if (parsed) {
             setConfig(parsed);
+            if (parsed.prompts.some((item) => item.id.startsWith('blank-'))) {
+              setActiveTemplateId('blank');
+            }
             setHasDirtyEdits(true);
             setDirtyPromptIds(Object.fromEntries(parsed.prompts.map((item) => [item.id, true])));
             setAutoSaveLabel('Restored draft');
@@ -225,25 +245,56 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     } catch {}
   }
 
-  function performApplyScenarioTemplate(templateId: string) {
-    const found = SCENARIO_TEMPLATES.find((t) => t.id === templateId);
-    if (!found) return;
-    markFirstEdit('template');
-    trackEvent('maker_template_select', { template_id: templateId });
-    setActiveTemplateId(found.id);
+  function resetWorkspaceDraft(nextTemplateId: string, nextConfig: DiveConfig, statusLabel: string) {
+    setActiveTemplateId(nextTemplateId);
     setEditingDiveId(null);
     setEditingToken(null);
     setBulkDrafts({});
+    setShowAllAnswersByPrompt({});
     setExpandedPromptIdx(0);
     setEditingNoteTarget(null);
     setPublishError('');
+    setPreviewOpen(false);
     setHasDirtyEdits(false);
     setDirtyPromptIds({});
     try {
       localStorage.removeItem(DRAFT_STORAGE_KEY);
     } catch {}
-    setConfig(structuredClone(found.config));
-    setAutoSaveLabel(`Loaded ${found.title}`);
+    setConfig(nextConfig);
+    setAutoSaveLabel(statusLabel);
+  }
+
+  function performApplyScenarioTemplate(templateId: string) {
+    const found = SCENARIO_TEMPLATES.find((t) => t.id === templateId);
+    if (!found) return;
+    markFirstEdit('template');
+    trackEvent('maker_template_select', { template_id: templateId });
+    resetWorkspaceDraft(found.id, structuredClone(found.config), `Loaded ${found.title}`);
+  }
+
+  function performStartBlank() {
+    markFirstEdit('start_blank');
+    trackEvent('maker_template_select', { template_id: 'blank' });
+    resetWorkspaceDraft('blank', createBlankDiveConfig(3), 'Blank 3-round deck');
+    window.requestAnimationFrame(() => {
+      titleInputRef.current?.focus();
+    });
+  }
+
+  function hasEnteredCustomContent() {
+    return (
+      Boolean(config.title.trim()) ||
+      config.prompts.some((p) => Boolean(p.prompt.trim()) || p.answers.length > 0)
+    );
+  }
+
+  function handleStartBlank() {
+    if (hasDirtyEdits && hasEnteredCustomContent()) {
+      confirmedGuardRef.current = false;
+      setConfirmAction({ kind: 'start_blank' });
+      return;
+    }
+    performStartBlank();
   }
 
   function applyScenarioTemplate(templateId: string) {
@@ -704,7 +755,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
 
   return (
     <div class="ck-maker">
-      {/* 1. 4 Scenario Templates */}
+      {/* 1. Start Blank + 4 Scenario Templates */}
       <div class="ck-scenario-bar">
         <div class="ck-scenario-bar-head">
           <span class="ck-section-kicker">30-SECOND TEMPLATES · NO SIGN-UP</span>
@@ -712,12 +763,30 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
             <Icon name="check" size={14} /> {autoSaveLabel}
           </span>
         </div>
+        <div class={`ck-blank-start-bar ${activeTemplateId === 'blank' ? 'is-active' : ''}`}>
+          <div class="ck-blank-start-copy">
+            <span class="ck-blank-start-kicker">
+              <Icon name="plus" size={14} /> SKIP PRESET WORDS · BUILD FROM SCRATCH
+            </span>
+            <span class="ck-blank-start-sub">
+              Opens 3 clean empty rounds (0 preset answers to delete) — ready for inside jokes or class names
+            </span>
+          </div>
+          <button
+            type="button"
+            class="btn-cyan ck-btn-compact ck-blank-start-btn"
+            aria-pressed={activeTemplateId === 'blank'}
+            onClick={handleStartBlank}
+          >
+            {activeTemplateId === 'blank' ? 'BLANK DECK ACTIVE ✓' : '+ START BLANK'}
+          </button>
+        </div>
         <div class="ck-scenario-grid">
           {SCENARIO_TEMPLATES.slice(0, 4).map((tpl) => (
             <button
               key={tpl.id}
               type="button"
-              class="ck-scenario-card"
+              class={`ck-scenario-card ${activeTemplateId === tpl.id ? 'is-active' : ''}`}
               style={{ '--sc-accent': tpl.accent }}
               onClick={() => applyScenarioTemplate(tpl.id)}
             >
@@ -775,6 +844,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                 DIVE TITLE <span aria-hidden="true">*</span>
               </label>
               <input
+                ref={titleInputRef}
                 id={`${uid}-title`}
                 name="title"
                 type="text"
@@ -787,6 +857,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                   setPublishError('');
                   setConfig({ ...config, title: (e.currentTarget as HTMLInputElement).value });
                 }}
+                placeholder="e.g. Friday Night Squad Trivia, Model UN Rush..."
                 class="ck-pixel-input"
               />
             </div>
@@ -1638,6 +1709,9 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
         } else if (confirmAction?.kind === 'switch_template') {
           eyebrow = 'UNSAVED CHANGES';
           titleText = `Switch to “${confirmAction.templateTitle}”?`;
+        } else if (confirmAction?.kind === 'start_blank') {
+          eyebrow = 'UNSAVED CHANGES';
+          titleText = 'Start a Blank 3-Round Dive?';
         } else if (confirmAction?.kind === 'load_pack') {
           eyebrow = 'REPLACE ROUND';
           titleText = `Load “${confirmAction.packTitle}” Into Round ${confirmAction.promptIdx + 1}?`;
@@ -1749,6 +1823,39 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                       }}
                     >
                       YES, REPLACE DRAFT
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {confirmAction?.kind === 'start_blank' && (
+                <>
+                  <p class="ck-dialog-copy">
+                    Starting a blank 3-round deck will replace your current {config.prompts.length} rounds and unsaved
+                    edits in “{config.title || 'this draft'}”.
+                  </p>
+
+                  <div class="ck-dialog-actions-end">
+                    <button
+                      type="button"
+                      value="cancel"
+                      class="btn-quiet ck-btn-compact"
+                      onClick={cancelConfirmDialog}
+                    >
+                      KEEP MY DRAFT
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-danger-solid ck-btn-compact"
+                      onClick={() => {
+                        confirmedGuardRef.current = true;
+                        trackEvent('maker_overwrite_guard', { kind: 'start_blank', confirmed: true });
+                        performStartBlank();
+                        confirmDialogRef.current?.close();
+                        setConfirmAction(null);
+                      }}
+                    >
+                      YES, START BLANK
                     </button>
                   </div>
                 </>

@@ -1347,3 +1347,21 @@ export const EXTRA_PROMPT_IDEAS: Array<{
     krillionExample: 'The Lakes / Cowboy Like Me / Right Where You Left Me',
   },
 ];
+
+/** Builds a clean starter DiveConfig with empty rounds so creators do not have to delete preset words. */
+export function createBlankDiveConfig(roundCount = 3): DiveConfig {
+  const safeRounds = Math.min(10, Math.max(1, Number.isFinite(roundCount) ? Math.round(roundCount) : 3));
+  return {
+    title: '',
+    creatorName: '',
+    timerSeconds: 25,
+    defaultMatchMode: 'smart',
+    revealBestAfterRound: true,
+    prompts: Array.from({ length: safeRounds }, (_, i) => ({
+      id: `blank-${i + 1}`,
+      prompt: '',
+      matchMode: 'smart' as const,
+      answers: [],
+    })),
+  };
+}
