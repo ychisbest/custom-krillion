@@ -7,6 +7,7 @@ import {
 } from '../src/lib/analyticsCore.ts';
 import { normalizeImportedDiveJson } from '../src/lib/codec.ts';
 import { normalizeGuess } from '../src/lib/matcher.ts';
+import { renderDynamicOgPng } from './ogPng.ts';
 
 export interface Env {
   DB: D1Database;
@@ -15,9 +16,24 @@ export interface Env {
   TELEMETRY_FORWARD_URL?: string;
 }
 
+interface DiveRow {
+  id: string;
+  title: string;
+  creator_name: string;
+  config_json: string;
+  plays: number;
+  created_at: string;
+  parent_dive_id: string | null;
+  root_dive_id: string | null;
+  gen: number;
+  share_channel: string;
+}
+
 const CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 const BLOCKED_TERMS_RE = /\b(porn|xxx|nigger|faggot|kys|child\s*porn)\b/i;
-const BOT_UA_RE = /bot|crawl|spider|headless|lighthouse|pingdom|curl|python|wget|uptime|slurp|bingpreview|ahrefs|semrush/i;
+const BOT_UA_RE = /bot|crawl|spider|headless|lighthouse|pingdom|curl|python|wget|uptime|slurp|bingpreview|ahrefs|semrush|discordbot|twitterbot|facebookexternalhit|whatsapp|telegrambot|slackbot|applebot|imessage/i;
+const ALLOWED_ORIGIN_RE = /^https:\/\/(?:www\.)?customkrillion\.com$|^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/i;
+
 const MIRROR_EVENTS = new Set([
   'page_view',
   'ad_rendered',
@@ -28,9 +44,25 @@ const MIRROR_EVENTS = new Set([
   'dive_finish',
   'maker_publish_success',
   'reel_play',
+  'dive_remix_publish',
 ]);
 
 let schemaReady = false;
+
+async function ensureColumn(
+  db: D1Database,
+  table: string,
+  column: string,
+  definitionSql: string
+): Promise<boolean> {
+  const info = await db.prepare(`PRAGMA table_info(${table})`).all<{ name: string }>();
+  const exists = (info.results || []).some((r) => r.name === column);
+  if (!exists) {
+    await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${definitionSql}`).run();
+    return true;
+  }
+  return false;
+}
 
 async function ensureSchema(db: D1Database): Promise<void> {
   if (schemaReady) return;
@@ -43,6 +75,10 @@ async function ensureSchema(db: D1Database): Promise<void> {
       config_json TEXT NOT NULL,
       visibility TEXT NOT NULL DEFAULT 'unlisted',
       plays INTEGER NOT NULL DEFAULT 0,
+      parent_dive_id TEXT,
+      root_dive_id TEXT,
+      gen INTEGER NOT NULL DEFAULT 0,
+      share_channel TEXT NOT NULL DEFAULT 'direct',
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     )`),
@@ -54,6 +90,7 @@ async function ensureSchema(db: D1Database): Promise<void> {
       score INTEGER NOT NULL,
       grid_text TEXT NOT NULL DEFAULT '',
       funny_miss TEXT NOT NULL DEFAULT '',
+      client_run_id TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     )`),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_scores_dive_rank ON scores(dive_id, depth DESC, score DESC, id ASC)`),
@@ -85,6 +122,19 @@ async function ensureSchema(db: D1Database): Promise<void> {
     )`),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_analytics_ts_event ON analytics_events(ts_utc, event)`),
   ]);
+
+  // Self-heal pre-0004 schemas cleanly on first boot
+  await ensureColumn(db, 'dives', 'parent_dive_id', 'TEXT');
+  await ensureColumn(db, 'dives', 'root_dive_id', 'TEXT');
+  await ensureColumn(db, 'dives', 'gen', 'INTEGER NOT NULL DEFAULT 0');
+  await ensureColumn(db, 'dives', 'share_channel', "TEXT NOT NULL DEFAULT 'direct'");
+  await ensureColumn(db, 'scores', 'client_run_id', 'TEXT');
+
+  await db.batch([
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_dives_lineage ON dives(root_dive_id, parent_dive_id)`),
+    db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_scores_dive_run ON scores(dive_id, client_run_id) WHERE client_run_id IS NOT NULL`),
+  ]);
+
   schemaReady = true;
 }
 
@@ -155,22 +205,117 @@ async function checkRateLimit(db: D1Database, action: string, ip: string, maxPer
   const key = `${action}:${hourBucket}:${ipHash}`;
 
   const row = await db
-    .prepare('SELECT hits FROM rate_limits WHERE bucket_key = ?')
-    .bind(key)
+    .prepare(
+      `INSERT INTO rate_limits (bucket_key, hits, window_start)
+       VALUES (?, 1, ?)
+       ON CONFLICT(bucket_key) DO UPDATE SET hits = hits + 1
+       RETURNING hits`
+    )
+    .bind(key, hourBucket)
     .first<{ hits: number }>();
 
-  if (!row) {
-    await db
-      .prepare('INSERT INTO rate_limits (bucket_key, hits, window_start) VALUES (?, 1, ?)')
-      .bind(key, hourBucket)
-      .run();
-    return true;
+  return Number(row?.hits || 1) <= maxPerHour;
+}
+
+function getEdgeCache(): Cache | null {
+  try {
+    return (caches as unknown as { default?: Cache }).default || null;
+  } catch {
+    return null;
   }
-  if (row.hits >= maxPerHour) {
-    return false;
+}
+
+function diveCacheRequest(diveId: string): Request {
+  return new Request(`https://cache.internal/v1/dive/${encodeURIComponent(diveId)}`, { method: 'GET' });
+}
+
+function statsCacheRequest(diveId: string): Request {
+  return new Request(`https://cache.internal/v1/stats/${encodeURIComponent(diveId)}`, { method: 'GET' });
+}
+
+async function readDiveCached(
+  env: Env,
+  ctx: ExecutionContext,
+  diveId: string
+): Promise<DiveRow | null> {
+  const cache = getEdgeCache();
+  const cacheKey = diveCacheRequest(diveId);
+  if (cache) {
+    try {
+      const hit = await cache.match(cacheKey);
+      if (hit) {
+        return (await hit.json()) as DiveRow;
+      }
+    } catch {}
   }
-  await db.prepare('UPDATE rate_limits SET hits = hits + 1 WHERE bucket_key = ?').bind(key).run();
-  return true;
+
+  await ensureSchema(env.DB);
+  const row = await env.DB.prepare(
+    `SELECT id, title, creator_name, config_json, plays, created_at,
+            parent_dive_id, root_dive_id, gen, share_channel
+     FROM dives WHERE id = ?`
+  )
+    .bind(diveId)
+    .first<DiveRow>();
+
+  if (row && cache) {
+    try {
+      ctx.waitUntil(
+        cache.put(
+          cacheKey,
+          new Response(JSON.stringify(row), {
+            headers: {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Cache-Control': 'public, max-age=60',
+            },
+          })
+        )
+      );
+    } catch {}
+  }
+  return row || null;
+}
+
+async function invalidateDiveEdgeCaches(diveId: string): Promise<void> {
+  const cache = getEdgeCache();
+  if (!cache) return;
+  try {
+    await Promise.all([
+      cache.delete(diveCacheRequest(diveId)),
+      cache.delete(statsCacheRequest(diveId)),
+    ]);
+  } catch {}
+}
+
+function bumpDivePlaysAsync(
+  env: Env,
+  ctx: ExecutionContext,
+  diveId: string,
+  currentPlays: number,
+  userAgent: string
+): number {
+  if (!userAgent || BOT_UA_RE.test(userAgent)) {
+    return currentPlays;
+  }
+  if (currentPlays < 200) {
+    ctx.waitUntil(
+      env.DB.prepare('UPDATE dives SET plays = plays + 1 WHERE id = ?')
+        .bind(diveId)
+        .run()
+        .catch(() => {})
+    );
+    return currentPlays + 1;
+  }
+  // Sample 10% at high volume to prevent D1 hot-row write contention
+  if (Math.random() < 0.1) {
+    ctx.waitUntil(
+      env.DB.prepare('UPDATE dives SET plays = plays + 10 WHERE id = ?')
+        .bind(diveId)
+        .run()
+        .catch(() => {})
+    );
+  }
+  return currentPlays;
 }
 
 async function getStatsPayload(db: D1Database, diveId: string) {
@@ -241,6 +386,14 @@ function sanitizeChannel(raw: unknown): string {
   return s || 'direct';
 }
 
+function sanitizeCodeParam(raw: unknown): string {
+  const s = String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, '');
+  return /^[a-z0-9_-]{4,16}$/.test(s) ? s : '';
+}
+
 function buildMirrorMeta(path: string, props: Record<string, string | number | boolean>): string {
   if (typeof props.meta === 'string' && props.meta) {
     return `${props.meta}:${path}`.slice(0, 120);
@@ -289,6 +442,25 @@ async function mirrorTelemetry(forwardUrl: string, userAgent: string, items: Cle
   );
 }
 
+async function fetchHtmlAsset(env: Env, url: URL, targetPath: string): Promise<string> {
+  let shellRes = await env.ASSETS.fetch(
+    new Request(new URL(targetPath, url.origin).toString(), {
+      method: 'GET',
+      headers: { Accept: 'text/html' },
+    })
+  );
+  if ((shellRes.status === 307 || shellRes.status === 308) && shellRes.headers.get('Location')) {
+    const redirectTarget = new URL(shellRes.headers.get('Location')!, url.origin);
+    shellRes = await env.ASSETS.fetch(
+      new Request(redirectTarget.toString(), {
+        method: 'GET',
+        headers: { Accept: 'text/html' },
+      })
+    );
+  }
+  return shellRes.text();
+}
+
 async function handleAnalyticsIngest(
   request: Request,
   env: Env,
@@ -296,6 +468,11 @@ async function handleAnalyticsIngest(
 ): Promise<Response> {
   const ua = request.headers.get('User-Agent') || '';
   if (!ua || BOT_UA_RE.test(ua)) {
+    return new Response(null, { status: 204 });
+  }
+
+  const origin = (request.headers.get('Origin') || '').trim();
+  if (origin && !ALLOWED_ORIGIN_RE.test(origin)) {
     return new Response(null, { status: 204 });
   }
 
@@ -310,9 +487,6 @@ async function handleAnalyticsIngest(
   } catch {
     return new Response(null, { status: 204 });
   }
-
-  // /api/ev relies on UA filtering, 24 KB payload limit, and 25-event batch cap
-  // instead of writing to rate_limits in D1 on every telemetry beacon.
 
   const defaultSession = sanitizeSessionId(body.sessionId);
   const defaultSource = sanitizeChannel(body.source);
@@ -357,24 +531,32 @@ async function handleAnalyticsIngest(
     return new Response(null, { status: 204 });
   }
 
-  await env.DB.batch(
-    rows.map((r) =>
-      env.DB.prepare(
-        `INSERT INTO analytics_events
-         (ts_utc, session_id, event, path, route_group, source, device, country, props_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).bind(
-        r.ts_utc,
-        r.session_id,
-        r.event,
-        r.path,
-        r.route_group,
-        r.source,
-        r.device,
-        r.country,
-        r.props_json
-      )
-    )
+  // Non-blocking D1 batch write + telemetry mirror in waitUntil so beacon never blocks client
+  ctx.waitUntil(
+    (async () => {
+      try {
+        await ensureSchema(env.DB);
+        await env.DB.batch(
+          rows.map((r) =>
+            env.DB.prepare(
+              `INSERT INTO analytics_events
+               (ts_utc, session_id, event, path, route_group, source, device, country, props_json)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            ).bind(
+              r.ts_utc,
+              r.session_id,
+              r.event,
+              r.path,
+              r.route_group,
+              r.source,
+              r.device,
+              r.country,
+              r.props_json
+            )
+          )
+        );
+      } catch {}
+    })()
   );
 
   const forwardUrl = (env.TELEMETRY_FORWARD_URL || '').trim();
@@ -403,6 +585,7 @@ async function handleAnalyticsSummary(request: Request, env: Env, url: URL): Pro
   const rawDays = Number(url.searchParams.get('days') || '7') || 7;
   const days = Math.min(90, Math.max(1, Math.round(rawDays)));
   const since = new Date(Date.now() - days * 86400_000).toISOString();
+  const sinceSqlite = since.slice(0, 19).replace('T', ' ');
 
   const [
     overviewRow,
@@ -418,6 +601,9 @@ async function handleAnalyticsSummary(request: Request, env: Env, url: URL): Pro
     packRows,
     scrollRows,
     errorRows,
+    diveLineageRow,
+    channelRows,
+    viralEventsRow,
   ] = await Promise.all([
     env.DB.prepare(
       `SELECT
@@ -567,6 +753,47 @@ async function handleAnalyticsSummary(request: Request, env: Env, url: URL): Pro
     )
       .bind(since)
       .all(),
+
+    env.DB.prepare(
+      `SELECT
+         COUNT(*) AS total_dives_created,
+         SUM(CASE WHEN parent_dive_id IS NOT NULL THEN 1 ELSE 0 END) AS remix_child_dives,
+         COALESCE(MAX(gen), 0) AS max_gen
+       FROM dives
+       WHERE created_at >= ?`
+    )
+      .bind(sinceSqlite)
+      .first<{ total_dives_created: number; remix_child_dives: number; max_gen: number }>(),
+
+    env.DB.prepare(
+      `SELECT COALESCE(share_channel, 'direct') AS share_channel, COUNT(*) AS count
+       FROM dives
+       WHERE created_at >= ?
+       GROUP BY share_channel
+       ORDER BY count DESC
+       LIMIT 12`
+    )
+      .bind(sinceSqlite)
+      .all<{ share_channel: string; count: number }>(),
+
+    env.DB.prepare(
+      `SELECT
+         COUNT(DISTINCT CASE
+           WHEN event IN ('page_view', 'shared_dive_load') AND (
+             (COALESCE(json_extract(props_json, '$.ch'), '') != '' AND COALESCE(json_extract(props_json, '$.ch'), 'direct') != 'direct')
+             OR CAST(COALESCE(json_extract(props_json, '$.gen'), 0) AS INTEGER) >= 1
+           ) THEN session_id
+         END) AS viral_entry_sessions,
+         COUNT(DISTINCT CASE
+           WHEN event = 'dive_finish' AND (
+             path = '/d/:code/' OR json_extract(props_json, '$.mode') = 'shared'
+           ) THEN session_id
+         END) AS shared_finish_sessions
+       FROM analytics_events
+       WHERE ts_utc >= ?`
+    )
+      .bind(since)
+      .first<{ viral_entry_sessions: number; shared_finish_sessions: number }>(),
   ]);
 
   const byEventMap = new Map<string, { count: number; sessions: number }>();
@@ -588,6 +815,14 @@ async function handleAnalyticsSummary(request: Request, env: Env, url: URL): Pro
   const bounceRatePct =
     uniqueSessions > 0 ? Math.round((singleEventSessions / uniqueSessions) * 1000) / 10 : 0;
 
+  const diveStartSessions = Number(byEventMap.get('dive_start')?.sessions || 0);
+  const viralEntrySessions = Number(viralEventsRow?.viral_entry_sessions || 0);
+  const sharedFinishSessions = Number(viralEventsRow?.shared_finish_sessions || 0);
+  const remixChildDives = Number(diveLineageRow?.remix_child_dives || 0);
+
+  const kPlay = diveStartSessions > 0 ? Math.round((viralEntrySessions / diveStartSessions) * 1000) / 1000 : 0;
+  const kCreate = sharedFinishSessions > 0 ? Math.round((remixChildDives / sharedFinishSessions) * 1000) / 1000 : 0;
+
   return jsonResp({
     ok: true,
     window_days: days,
@@ -600,6 +835,16 @@ async function handleAnalyticsSummary(request: Request, env: Env, url: URL): Pro
       bounce_rate_pct: bounceRatePct,
       returning_sessions: Number(returningRow?.returning_sessions || 0),
     },
+    viral: {
+      total_dives_created: Number(diveLineageRow?.total_dives_created || 0),
+      remix_child_dives: remixChildDives,
+      max_gen: Number(diveLineageRow?.max_gen || 0),
+      viral_entry_sessions: viralEntrySessions,
+      shared_finish_sessions: sharedFinishSessions,
+      k_play: kPlay,
+      k_create: kCreate,
+      by_share_channel: channelRows.results || [],
+    },
     funnels: {
       gameplay: pickFunnel([
         'page_view',
@@ -610,6 +855,16 @@ async function handleAnalyticsSummary(request: Request, env: Env, url: URL): Pro
         'dive_png_download',
         'dive_score_post',
         'dive_done_cta_make',
+      ]),
+      viral: pickFunnel([
+        'code_join_submit',
+        'dive_share_copy',
+        'dive_native_share',
+        'dive_png_download',
+        'dive_remix_open',
+        'dive_remix_publish',
+        'dive_missed_nominate',
+        'creator_shoutback_copy',
       ]),
       maker: pickFunnel([
         'hero_jump_maker',
@@ -660,7 +915,103 @@ export default {
       return Response.redirect(`${url.origin}/reel-studio/`, 301);
     }
 
-    // 1. Dynamic OG Card SVG for shared shortlinks (/og/:code.svg)
+    // 0b. Anti-Link-Blocking Short Code Entry (/c/:code & /c/) — STRICT NOINDEX, NOFOLLOW
+    const codeRedirectMatch = pathname.match(/^\/c\/([A-Za-z0-9_-]{4,16})\/?$/);
+    if (codeRedirectMatch && (request.method === 'GET' || request.method === 'HEAD')) {
+      const code = codeRedirectMatch[1].toLowerCase();
+      return new Response(null, {
+        status: 302,
+        headers: {
+          Location: `${url.origin}/d/${encodeURIComponent(code)}/?ch=code`,
+          'X-Robots-Tag': 'noindex, nofollow',
+          'Cache-Control': 'no-store',
+        },
+      });
+    }
+
+    if ((pathname === '/c' || pathname === '/c/') && (request.method === 'GET' || request.method === 'HEAD')) {
+      const html = await fetchHtmlAsset(env, url, '/c/');
+      return new Response(html, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'X-Robots-Tag': 'noindex, nofollow',
+          'Cache-Control': 'no-store',
+        },
+      });
+    }
+
+    // 1. Dynamic OG Card PNG (/og/:code.png) — Crawler-compatible PNG with Edge Cache
+    const ogPngMatch = pathname.match(/^\/og\/([A-Za-z0-9_-]{4,16})\.png$/);
+    if (ogPngMatch && (request.method === 'GET' || request.method === 'HEAD')) {
+      const code = ogPngMatch[1].toLowerCase();
+      const cache = getEdgeCache();
+      const cacheKey = new Request(url.toString(), { method: 'GET' });
+      if (cache) {
+        try {
+          const cached = await cache.match(cacheKey);
+          if (cached) return cached;
+        } catch {}
+      }
+
+      let title = 'Custom Krillion Deep-Sea Challenge';
+      let promptCount = 5;
+      let creator = 'Diver';
+      let plays = 0;
+      let topDepth = 0;
+      let playerCount = 0;
+
+      try {
+        await ensureSchema(env.DB);
+        const [row, statRow] = await Promise.all([
+          readDiveCached(env, ctx, code),
+          env.DB.prepare(
+            'SELECT COALESCE(MAX(depth), 0) AS top_depth, COUNT(*) AS player_count FROM scores WHERE dive_id = ?'
+          )
+            .bind(code)
+            .first<{ top_depth: number; player_count: number }>(),
+        ]);
+
+        if (row) {
+          title = row.title;
+          creator = row.creator_name;
+          plays = row.plays;
+          const cfg = JSON.parse(row.config_json);
+          if (Array.isArray(cfg?.prompts)) promptCount = cfg.prompts.length;
+        }
+        if (statRow) {
+          topDepth = Number(statRow.top_depth || 0);
+          playerCount = Number(statRow.player_count || 0);
+        }
+      } catch {}
+
+      const pngBytes = await renderDynamicOgPng({
+        code,
+        title,
+        creator,
+        promptCount,
+        plays,
+        topDepth,
+        playerCount,
+      });
+
+      const res = new Response(request.method === 'HEAD' ? null : (pngBytes as unknown as BodyInit), {
+        status: 200,
+        headers: {
+          'Content-Type': 'image/png',
+          'Cache-Control': 'public, max-age=300',
+          'X-Robots-Tag': 'noindex, noimageindex',
+        },
+      });
+      if (cache && request.method === 'GET') {
+        try {
+          ctx.waitUntil(cache.put(cacheKey, res.clone()));
+        } catch {}
+      }
+      return res;
+    }
+
+    // 1b. Legacy Dynamic OG Card SVG (/og/:code.svg)
     const ogMatch = pathname.match(/^\/og\/([A-Za-z0-9_-]{4,16})\.svg$/);
     if (ogMatch && request.method === 'GET') {
       const code = ogMatch[1].toLowerCase();
@@ -669,12 +1020,7 @@ export default {
       let creator = 'Diver';
       let plays = 0;
       try {
-        await ensureSchema(env.DB);
-        const row = await env.DB.prepare(
-          'SELECT title, creator_name, config_json, plays FROM dives WHERE id = ?'
-        )
-          .bind(code)
-          .first<{ title: string; creator_name: string; config_json: string; plays: number }>();
+        const row = await readDiveCached(env, ctx, code);
         if (row) {
           title = row.title;
           creator = row.creator_name;
@@ -688,25 +1034,25 @@ export default {
         headers: {
           'Content-Type': 'image/svg+xml; charset=utf-8',
           'Cache-Control': 'public, max-age=300',
-          'X-Robots-Tag': 'noindex',
+          'X-Robots-Tag': 'noindex, noimageindex',
         },
       });
     }
 
     // 2. REST API (/api/*)
     if (pathname.startsWith('/api/')) {
+      if (pathname === '/api/ev' && request.method === 'POST') {
+        return handleAnalyticsIngest(request, env, ctx);
+      }
+
       try {
         await ensureSchema(env.DB);
-      } catch (err) {
+      } catch {
         return jsonResp({ ok: false, error: 'Database unavailable' }, 503);
       }
 
       if (pathname === '/api/health' && request.method === 'GET') {
         return jsonResp({ ok: true, service: 'customkrillioncom', time: new Date().toISOString() });
-      }
-
-      if (pathname === '/api/ev' && request.method === 'POST') {
-        return handleAnalyticsIngest(request, env, ctx);
       }
 
       if (pathname === '/api/analytics/summary' && request.method === 'GET') {
@@ -737,7 +1083,11 @@ export default {
         if (rawText.length > 36_000) {
           return jsonResp({ ok: false, error: 'Dive configuration exceeds 32KB limit.' }, 413);
         }
-        let body: { config?: unknown } = {};
+        let body: {
+          config?: unknown;
+          parentDiveId?: unknown;
+          shareChannel?: unknown;
+        } = {};
         try {
           body = JSON.parse(rawText);
         } catch {
@@ -765,14 +1115,47 @@ export default {
           id = randomChars(7);
         }
 
+        // Server-verified viral lineage resolution (prevents client spoofing)
+        const reqParentId = sanitizeCodeParam(body.parentDiveId);
+        const shareChannel = sanitizeChannel(body.shareChannel || 'direct');
+        let parentId: string | null = null;
+        let rootId = id;
+        let gen = 0;
+
+        if (reqParentId && reqParentId !== id) {
+          const parentRow = await env.DB.prepare(
+            'SELECT id, root_dive_id, gen FROM dives WHERE id = ?'
+          )
+            .bind(reqParentId)
+            .first<{ id: string; root_dive_id: string | null; gen: number }>();
+          if (parentRow) {
+            parentId = parentRow.id;
+            rootId = parentRow.root_dive_id || parentRow.id;
+            gen = Math.min(10, Math.max(0, Number(parentRow.gen || 0)) + 1);
+          }
+        }
+
         const editToken = randomChars(28);
         const editTokenHash = await sha256Hex(editToken);
 
         await env.DB.prepare(
-          `INSERT INTO dives (id, edit_token_hash, title, creator_name, config_json, visibility)
-           VALUES (?, ?, ?, ?, ?, 'unlisted')`
+          `INSERT INTO dives (
+             id, edit_token_hash, title, creator_name, config_json, visibility,
+             parent_dive_id, root_dive_id, gen, share_channel
+           )
+           VALUES (?, ?, ?, ?, ?, 'unlisted', ?, ?, ?, ?)`
         )
-          .bind(id, editTokenHash, normalized.title, normalized.creatorName || 'Diver', configJson)
+          .bind(
+            id,
+            editTokenHash,
+            normalized.title,
+            normalized.creatorName || 'Diver',
+            configJson,
+            parentId,
+            rootId,
+            gen,
+            shareChannel
+          )
           .run();
 
         return jsonResp({
@@ -780,6 +1163,13 @@ export default {
           id,
           editToken,
           shareUrl: `/d/${id}/`,
+          lineage: {
+            diveId: id,
+            parentId,
+            rootId,
+            gen,
+            ch: shareChannel,
+          },
         });
       }
 
@@ -790,24 +1180,13 @@ export default {
         const subAction = diveRoute[2] || '';
 
         if (!subAction && request.method === 'GET') {
-          const row = await env.DB.prepare(
-            'SELECT id, title, creator_name, config_json, plays, created_at FROM dives WHERE id = ?'
-          )
-            .bind(diveId)
-            .first<{
-              id: string;
-              title: string;
-              creator_name: string;
-              config_json: string;
-              plays: number;
-              created_at: string;
-            }>();
-
+          const row = await readDiveCached(env, ctx, diveId);
           if (!row) {
             return jsonResp({ ok: false, error: 'Dive not found' }, 404);
           }
 
-          await env.DB.prepare('UPDATE dives SET plays = plays + 1 WHERE id = ?').bind(diveId).run();
+          const ua = request.headers.get('User-Agent') || '';
+          const nextPlays = bumpDivePlaysAsync(env, ctx, diveId, row.plays, ua);
 
           return jsonResp({
             ok: true,
@@ -815,9 +1194,16 @@ export default {
               id: row.id,
               title: row.title,
               creatorName: row.creator_name,
-              plays: row.plays + 1,
+              plays: nextPlays,
               createdAt: row.created_at,
               config: JSON.parse(row.config_json),
+              lineage: {
+                diveId: row.id,
+                parentId: row.parent_dive_id || null,
+                rootId: row.root_dive_id || row.id,
+                gen: Number(row.gen || 0),
+                ch: row.share_channel || 'direct',
+              },
             },
           });
         }
@@ -879,12 +1265,34 @@ export default {
               .run();
           }
 
+          await invalidateDiveEdgeCaches(diveId);
           return jsonResp({ ok: true, id: diveId });
         }
 
         if (subAction === 'stats' && request.method === 'GET') {
+          const cache = getEdgeCache();
+          const statsKey = statsCacheRequest(diveId);
+          if (cache) {
+            try {
+              const hit = await cache.match(statsKey);
+              if (hit) {
+                return hit;
+              }
+            } catch {}
+          }
+
           const stats = await getStatsPayload(env.DB, diveId);
-          return jsonResp({ ok: true, ...stats });
+          const res = jsonResp(
+            { ok: true, ...stats },
+            200,
+            { 'Cache-Control': 'public, max-age=15' }
+          );
+          if (cache) {
+            try {
+              ctx.waitUntil(cache.put(statsKey, res.clone()));
+            } catch {}
+          }
+          return res;
         }
 
         if (subAction === 'scores' && request.method === 'POST') {
@@ -901,6 +1309,7 @@ export default {
 
           const body = (await request.json().catch(() => ({}))) as {
             missedOnly?: boolean;
+            clientRunId?: string;
             playerName?: string;
             depth?: number;
             score?: number;
@@ -909,35 +1318,36 @@ export default {
             missedWords?: Array<{ promptIdx: number; word: string }>;
           };
 
-          // Batch upsert missed answers
-          if (Array.isArray(body.missedWords) && body.missedWords.length > 0) {
-            const stmts: D1PreparedStatement[] = [];
-            for (const item of body.missedWords.slice(0, 30)) {
-              const pIdx = Math.max(0, Math.min(29, Math.trunc(Number(item.promptIdx) || 0)));
-              const rawWord = String(item.word || '').trim().slice(0, 48);
-              const norm = normalizeGuess(rawWord, true);
-              if (!norm || norm.length < 2 || BLOCKED_TERMS_RE.test(rawWord)) continue;
-              stmts.push(
-                env.DB.prepare(
-                  `INSERT INTO missed_answers (dive_id, prompt_idx, word, display_word, hits)
-                   VALUES (?, ?, ?, ?, 1)
-                   ON CONFLICT(dive_id, prompt_idx, word)
-                   DO UPDATE SET hits = hits + 1, updated_at = datetime('now')`
-                ).bind(diveId, pIdx, norm, rawWord)
-              );
-            }
-            if (stmts.length > 0) {
-              await env.DB.batch(stmts);
+          // Build upserts for missed words (max 10 on score post to reduce D1 writes, synchronous when missedOnly nomination)
+          const rawMissed = Array.isArray(body.missedWords)
+            ? body.missedWords.slice(0, body.missedOnly ? 5 : 10)
+            : [];
+          const missedStmts: D1PreparedStatement[] = [];
+          for (const item of rawMissed) {
+            const pIdx = Math.max(0, Math.min(29, Math.trunc(Number(item.promptIdx) || 0)));
+            const rawWord = String(item.word || '').trim().slice(0, 48);
+            const norm = normalizeGuess(rawWord, true);
+            if (!norm || norm.length < 2 || BLOCKED_TERMS_RE.test(rawWord)) continue;
+            missedStmts.push(
+              env.DB.prepare(
+                `INSERT INTO missed_answers (dive_id, prompt_idx, word, display_word, hits)
+                 VALUES (?, ?, ?, ?, 1)
+                 ON CONFLICT(dive_id, prompt_idx, word)
+                 DO UPDATE SET hits = hits + 1, updated_at = datetime('now')`
+              ).bind(diveId, pIdx, norm, rawWord)
+            );
+          }
+
+          if (missedStmts.length > 0) {
+            if (body.missedOnly) {
+              await env.DB.batch(missedStmts);
+            } else {
+              ctx.waitUntil(env.DB.batch(missedStmts).catch(() => {}));
             }
           }
 
           let beatPercent: number | null = null;
           if (!body.missedOnly) {
-            const countRow = await env.DB.prepare('SELECT COUNT(*) AS cnt FROM scores WHERE dive_id = ?')
-              .bind(diveId)
-              .first<{ cnt: number }>();
-            const currentCount = Number(countRow?.cnt || 0);
-
             const cleanName = String(body.playerName || 'Diver')
               .trim()
               .slice(0, 20);
@@ -945,26 +1355,43 @@ export default {
             const depth = Math.max(0, Math.min(20_000, Math.trunc(Number(body.depth) || 0)));
             const score = Math.max(0, Math.min(5_000, Math.trunc(Number(body.score) || 0)));
             const gridText = String(body.gridText || '').slice(0, 80);
-            const funnyMiss = String(body.funnyMiss || '').slice(0, 32);
+            const rawFunny = String(body.funnyMiss || '').trim().slice(0, 32);
+            const funnyMiss = BLOCKED_TERMS_RE.test(rawFunny) ? '' : rawFunny;
+            const rawRunId = String(body.clientRunId || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 36);
+            const clientRunId = rawRunId.length >= 6 ? rawRunId : null;
 
-            if (currentCount < 500) {
+            const preRow = await env.DB.prepare('SELECT COUNT(*) AS cnt FROM scores WHERE dive_id = ?')
+              .bind(diveId)
+              .first<{ cnt: number }>();
+            const preCount = Number(preRow?.cnt || 0);
+
+            if (preCount < 500) {
               await env.DB.prepare(
-                `INSERT INTO scores (dive_id, player_name, depth, score, grid_text, funny_miss)
-                 VALUES (?, ?, ?, ?, ?, ?)`
+                `INSERT OR IGNORE INTO scores (dive_id, player_name, depth, score, grid_text, funny_miss, client_run_id)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)`
               )
-                .bind(diveId, safeName, depth, score, gridText, funnyMiss)
+                .bind(diveId, safeName, depth, score, gridText, funnyMiss, clientRunId)
                 .run();
             }
 
-            const lowerRow = await env.DB.prepare(
-              'SELECT COUNT(*) AS lowerCnt FROM scores WHERE dive_id = ? AND depth < ?'
+            const rankRow = await env.DB.prepare(
+              `SELECT
+                 COUNT(*) AS totalCnt,
+                 SUM(CASE WHEN depth < ? THEN 1 ELSE 0 END) AS lowerCnt
+               FROM scores WHERE dive_id = ?`
             )
-              .bind(diveId, depth)
-              .first<{ lowerCnt: number }>();
-            const denom = Math.max(1, currentCount);
-            beatPercent = currentCount === 0 ? 100 : Math.min(99, Math.round((Number(lowerRow?.lowerCnt || 0) / denom) * 100));
+              .bind(depth, diveId)
+              .first<{ totalCnt: number; lowerCnt: number }>();
+
+            const totalCnt = Number(rankRow?.totalCnt || 0);
+            const lowerCnt = Number(rankRow?.lowerCnt || 0);
+            beatPercent =
+              totalCnt <= 1
+                ? 100
+                : Math.min(99, Math.round((lowerCnt / Math.max(1, totalCnt - 1)) * 100));
           }
 
+          await invalidateDiveEdgeCaches(diveId);
           const stats = await getStatsPayload(env.DB, diveId);
           return jsonResp({ ok: true, beatPercent, ...stats });
         }
@@ -976,51 +1403,34 @@ export default {
     // 3. Dynamic UGC Shortlink Route (/d/:code or /d/) — STRICT NOINDEX, NOFOLLOW!
     const shortMatch = pathname.match(/^\/d\/([A-Za-z0-9_-]{4,16})\/?$/);
     if (pathname === '/d' || pathname === '/d/' || shortMatch) {
-      let shellRes = await env.ASSETS.fetch(
-        new Request(new URL('/d/', url.origin).toString(), {
-          method: 'GET',
-          headers: { Accept: 'text/html' },
-        })
-      );
-      if ((shellRes.status === 307 || shellRes.status === 308) && shellRes.headers.get('Location')) {
-        const redirectTarget = new URL(shellRes.headers.get('Location')!, url.origin);
-        shellRes = await env.ASSETS.fetch(
-          new Request(redirectTarget.toString(), {
-            method: 'GET',
-            headers: { Accept: 'text/html' },
-          })
-        );
-      }
-      let html = await shellRes.text();
+      let html = await fetchHtmlAsset(env, url, '/d/');
 
       if (shortMatch) {
         const code = shortMatch[1].toLowerCase();
+        const ua = request.headers.get('User-Agent') || '';
+        const ch = sanitizeChannel(url.searchParams.get('ch') || 'direct');
         try {
-          await ensureSchema(env.DB);
-          const row = await env.DB.prepare(
-            'SELECT id, title, creator_name, config_json, plays FROM dives WHERE id = ?'
-          )
-            .bind(code)
-            .first<{
-              id: string;
-              title: string;
-              creator_name: string;
-              config_json: string;
-              plays: number;
-            }>();
-
+          const row = await readDiveCached(env, ctx, code);
           if (row) {
-            await env.DB.prepare('UPDATE dives SET plays = plays + 1 WHERE id = ?').bind(code).run();
+            const nextPlays = bumpDivePlaysAsync(env, ctx, code, row.plays, ua);
             const parsedCfg = JSON.parse(row.config_json);
             const pCount = Array.isArray(parsedCfg?.prompts) ? parsedCfg.prompts.length : 5;
             const pageTitle = escapeHtml(`${row.title} – Play Custom Krillion Dive`);
             const pageDesc = escapeHtml(
-              `Can you sink deeper than ${row.creator_name || 'your friends'}? ${pCount} custom prompts · Smart Autocorrect · Rarer answers dive deeper!`
+              `Can you sink deeper than ${row.creator_name || 'your friends'}? ${pCount} custom prompts · Code ${code.toUpperCase()} · Rarer answers dive deeper!`
             );
-            const ogImg = `${url.origin}/og/${encodeURIComponent(code)}.svg`;
+            const ogVersion = Math.floor((row.plays || 0) / 5);
+            const ogImg = `${url.origin}/og/${encodeURIComponent(code)}.png?v=${ogVersion}`;
             const preloadPayload = safeJsonForScript({
               ...parsedCfg,
-              plays: row.plays + 1,
+              plays: nextPlays,
+            });
+            const lineagePayload = safeJsonForScript({
+              diveId: code,
+              parentId: row.parent_dive_id || null,
+              rootId: row.root_dive_id || code,
+              gen: Number(row.gen || 0),
+              ch,
             });
 
             html = html
@@ -1030,8 +1440,16 @@ export default {
                 `<meta property="og:title" content="${pageTitle}" />`
               )
               .replace(
+                /<meta name="twitter:title"[^>]*>/i,
+                `<meta name="twitter:title" content="${pageTitle}" />`
+              )
+              .replace(
                 /<meta property="og:description"[^>]*>/i,
                 `<meta property="og:description" content="${pageDesc}" />`
+              )
+              .replace(
+                /<meta name="twitter:description"[^>]*>/i,
+                `<meta name="twitter:description" content="${pageDesc}" />`
               )
               .replace(
                 /<meta name="description"[^>]*>/i,
@@ -1042,11 +1460,17 @@ export default {
                 `<meta property="og:image" content="${ogImg}" />`
               )
               .replace(
+                /<meta name="twitter:image"[^>]*>/i,
+                `<meta name="twitter:image" content="${ogImg}" />`
+              )
+              .replace(
                 '</head>',
-                `<script>window.__INITIAL_DIVE_CODE__=${safeJsonForScript(code)};window.__INITIAL_DIVE__=${preloadPayload};</script></head>`
+                `<script>window.__INITIAL_DIVE_CODE__=${safeJsonForScript(code)};window.__INITIAL_DIVE__=${preloadPayload};window.__LINEAGE__=${lineagePayload};</script></head>`
               );
           }
-        } catch {}
+        } catch {
+          // Graceful D1 outage fallback: keep serving static /d/ HTML shell without 503
+        }
       }
 
       return new Response(html, {

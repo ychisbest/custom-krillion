@@ -84,18 +84,33 @@ if (fs.existsSync(sitemapPath)) {
     }
   }
   for (const loc of locs) {
-    if (loc.includes('/d/') || loc.includes('/404')) {
-      fail(`Sitemap must exclude /d/ and /404 routes, found: ${loc}`);
+    if (loc.includes('/d/') || loc.includes('/c/') || loc.includes('/404')) {
+      fail(`Sitemap must exclude /d/, /c/, and /404 routes, found: ${loc}`);
     }
   }
-  console.log(`✅ Sitemap verified (${locs.length} public URLs, 0 UGC/404 leaks)`);
+  console.log(`✅ Sitemap verified (${locs.length} public URLs, 0 UGC/code/404 leaks)`);
 }
 
-const dHtmlPath = path.join(DIST, 'd', 'index.html');
-if (fs.existsSync(dHtmlPath)) {
-  const dHtml = fs.readFileSync(dHtmlPath, 'utf8');
-  if (!/noindex,\s*nofollow/i.test(dHtml)) {
-    fail('dist/d/index.html must enforce noindex, nofollow');
+for (const ugcRel of [path.join('d', 'index.html'), path.join('c', 'index.html')]) {
+  const full = path.join(DIST, ugcRel);
+  if (!fs.existsSync(full)) {
+    fail(`Missing required noindex route artifact: dist/${ugcRel}`);
+    continue;
+  }
+  const html = fs.readFileSync(full, 'utf8');
+  if (!/noindex,\s*nofollow/i.test(html)) {
+    fail(`dist/${ugcRel} must enforce noindex, nofollow`);
+  }
+  if (/rec-shelf|data-smartlink/i.test(html)) {
+    fail(`dist/${ugcRel} must contain zero ad containers/smartlinks`);
+  }
+}
+
+const reelHtmlPath = path.join(DIST, 'reel-studio', 'index.html');
+if (fs.existsSync(reelHtmlPath)) {
+  const reelHtml = fs.readFileSync(reelHtmlPath, 'utf8');
+  if (/rec-shelf|data-smartlink/i.test(reelHtml)) {
+    fail('dist/reel-studio/index.html must contain zero ad containers/smartlinks');
   }
 }
 
@@ -106,6 +121,7 @@ for (const file of htmlFiles) {
   const rel = path.relative(DIST, file);
   const html = fs.readFileSync(file, 'utf8');
   const is404 = rel.includes('404');
+  const isCodeEntry = rel === path.join('c', 'index.html');
 
   if (/\bsr-only\b/.test(html)) {
     fail(`${rel} contains forbidden sr-only class`);
@@ -134,7 +150,7 @@ for (const file of htmlFiles) {
     fail(`${rel} missing visual media (<svg> or <img>)`);
   }
 
-  if (!is404) {
+  if (!is404 && !isCodeEntry) {
     const words = countMainWords(html);
     console.log(`  [Page] ${rel.padEnd(36)} mainWords=${words}`);
     if (words < 650) {

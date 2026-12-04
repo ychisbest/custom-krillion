@@ -1,6 +1,7 @@
 export type RouteGroup =
   | 'home'
   | 'shared_dive'
+  | 'code_entry'
   | 'prompts'
   | 'reel_studio'
   | 'friends'
@@ -20,6 +21,9 @@ const SOURCE_RULES: Array<[RegExp, string]> = [
   [/(^|\.)duckduckgo\.com$/i, 'duckduckgo'],
   [/(^|\.)yahoo\.com$/i, 'yahoo'],
   [/(^|\.)tiktok\.com$/i, 'tiktok'],
+  [/(^|\.)snapchat\.com$/i, 'snapchat'],
+  [/(^|\.)(whatsapp\.com|wa\.me)$/i, 'whatsapp'],
+  [/(^|\.)(t\.me|telegram\.org)$/i, 'telegram'],
   [/(^|\.)reddit\.com$|redd\.it$/i, 'reddit'],
   [/(^|\.)discord\.(com|gg)$/i, 'discord'],
   [/(^|\.)github\.(com|io)$/i, 'github'],
@@ -37,6 +41,12 @@ export function normalizeAnalyticsPath(rawPath: string): string {
   if (/^\/d\/[A-Za-z0-9_-]{4,16}\/?$/i.test(normalized)) {
     return '/d/:code/';
   }
+  if (/^\/c\/[A-Za-z0-9_-]{4,16}\/?$/i.test(normalized)) {
+    return '/c/:code/';
+  }
+  if (/^\/c\/?$/i.test(normalized)) {
+    return '/c/';
+  }
   if (!normalized.endsWith('/') && !/\.[a-z0-9]{1,8}$/i.test(normalized)) {
     normalized = `${normalized}/`;
   }
@@ -47,6 +57,7 @@ export function classifyRouteGroup(rawPath: string): RouteGroup {
   const p = normalizeAnalyticsPath(rawPath);
   if (p === '/') return 'home';
   if (p === '/d/' || p === '/d/:code/' || p.startsWith('/d/')) return 'shared_dive';
+  if (p === '/c/' || p === '/c/:code/' || p.startsWith('/c/')) return 'code_entry';
   if (p === '/prompts/' || p.startsWith('/prompts/')) return 'prompts';
   if (p === '/reel-studio/' || p.startsWith('/reel-studio/')) return 'reel_studio';
   if (p === '/friends/' || p.startsWith('/friends/')) return 'friends';

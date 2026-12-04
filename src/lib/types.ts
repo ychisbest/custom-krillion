@@ -266,6 +266,8 @@ export interface ReelScript {
   ctaHeadline: string;
   ctaSubline: string;
   ctaHandle: string;
+  liveDiveCode?: string;
+  cliffhangerCutoff?: boolean;
   scenes: ReelScene[];
 }
 

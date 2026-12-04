@@ -377,6 +377,14 @@ console.log(
   `Overview: events=${ov.total_events || 0} | sessions=${ov.unique_sessions || 0} | views=${ov.page_views || 0} | engaged=${ov.engaged_sessions || 0} | bounce=${ov.bounce_rate_pct || 0}% | returning=${ov.returning_sessions || 0}`
 );
 
+const vir = data.viral || {};
+console.log(
+  `Viral & K-Factor: K_play=${vir.k_play ?? 0} | K_create=${vir.k_create ?? 0} | total_dives=${vir.total_dives_created ?? 0} | remix_children=${vir.remix_child_dives ?? 0} | max_gen=${vir.max_gen ?? 0} | viral_entries=${vir.viral_entry_sessions ?? 0} | shared_finishes=${vir.shared_finish_sessions ?? 0}`
+);
+if (Array.isArray(vir.by_share_channel) && vir.by_share_channel.length > 0) {
+  printSection('Viral Share Channels (Dives)', vir.by_share_channel, ['share_channel', 'count']);
+}
+
 for (const [name, steps] of Object.entries(data.funnels || {})) {
   console.log(`\n--- Funnel: ${name} ---`);
   for (const s of steps) {

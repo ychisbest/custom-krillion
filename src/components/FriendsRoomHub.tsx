@@ -10,14 +10,20 @@ export default function FriendsRoomHub() {
   function handleJoin(e: Event) {
     e.preventDefault();
     const raw = joinCode.trim();
-    const match = raw.match(/\/d\/([A-Za-z0-9_-]{4,16})/) || raw.match(/^([A-Za-z0-9_-]{4,16})$/);
+    const compact = raw.replace(/\s+/g, '');
+    const match =
+      raw.match(/\/(?:d|c)\/([A-Za-z0-9_-]{4,16})/i) ||
+      compact.match(/^([A-Za-z0-9_-]{4,16})$/);
     if (!match) {
+      trackEvent('code_join_submit', { valid: false, source: 'friends_page' });
       trackEvent('friends_join_submit', { valid: false });
       setJoinErr('Enter a valid 6-character dive code (e.g. k7m9p2) or paste a full /d/ link.');
       return;
     }
+    const resolved = match[1].toLowerCase();
+    trackEvent('code_join_submit', { valid: true, source: 'friends_page', dive_id: resolved });
     trackEvent('friends_join_submit', { valid: true });
-    window.location.href = `/d/${encodeURIComponent(match[1])}/`;
+    window.location.href = `/d/${encodeURIComponent(resolved)}/?ch=friends_code`;
   }
 
   return (

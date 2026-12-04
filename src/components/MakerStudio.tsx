@@ -615,7 +615,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
         const data = (await res.json()) as { ok?: boolean };
         if (data.ok) {
           setPublishedUrl(`${origin}/d/${editingDiveId}/`);
-          setPrivateEditUrl(`${origin}/d/${editingDiveId}/?editToken=${encodeURIComponent(editingToken)}`);
+          setPrivateEditUrl(`${origin}/d/${editingDiveId}/#edit=${encodeURIComponent(editingToken)}`);
           trackEvent('maker_publish_success', {
             is_update: true,
             storage: 'd1',
@@ -631,10 +631,20 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
         }
       }
 
+      let parentDiveId: string | undefined;
+      let shareChannel = 'maker';
+      try {
+        const rawLin = window.__LINEAGE__ || JSON.parse(sessionStorage.getItem('ck_last_lineage') || 'null');
+        if (rawLin && typeof rawLin.diveId === 'string' && rawLin.diveId) {
+          parentDiveId = rawLin.diveId;
+          shareChannel = 'maker_after_play';
+        }
+      } catch {}
+
       const res = await fetch('/api/dives', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ config }),
+        body: JSON.stringify({ config, parentDiveId, shareChannel }),
       });
       const data = (await res.json()) as { ok?: boolean; id?: string; editToken?: string; error?: string };
       if (data.ok && data.id && data.editToken) {
@@ -649,7 +659,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
         setEditingDiveId(data.id);
         setEditingToken(data.editToken);
         setPublishedUrl(`${origin}/d/${data.id}/`);
-        setPrivateEditUrl(`${origin}/d/${data.id}/?editToken=${encodeURIComponent(data.editToken)}`);
+        setPrivateEditUrl(`${origin}/d/${data.id}/#edit=${encodeURIComponent(data.editToken)}`);
         trackEvent('maker_publish_success', {
           is_update: false,
           storage: 'd1',
@@ -1525,10 +1535,35 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
             </div>
           </div>
 
+          {editingDiveId && (
+            <div class="ck-share-field-box">
+              <label for={`${uid}-pub-code`} class="ck-field-label">
+                SHORT CODE (FOR TIKTOK / IG / SNAPCHAT: CUSTOMKRILLION.COM/C)
+              </label>
+              <div class="ck-score-input-row">
+                <input
+                  id={`${uid}-pub-code`}
+                  type="text"
+                  readOnly
+                  value={editingDiveId.toUpperCase()}
+                  class="ck-pixel-input ck-code-readonly"
+                />
+                <button
+                  type="button"
+                  class="btn-cyan ck-btn-compact"
+                  data-copied={copiedKey === 'code' ? '' : undefined}
+                  onClick={() => copyField('code', editingDiveId.toUpperCase())}
+                >
+                  {copiedKey === 'code' ? 'COPIED ✓' : 'COPY CODE'}
+                </button>
+              </div>
+            </div>
+          )}
+
           {privateEditUrl && (
             <div class="ck-share-field-box ck-secret-box">
               <label for={`${uid}-edit-url`} class="ck-field-label">
-                SECRET CREATOR MANAGE LINK (PROMOTE MISSED WORDS)
+                SECRET CREATOR MANAGE LINK (#EDIT RECOVERY KEY)
               </label>
               <div class="ck-score-input-row">
                 <input id={`${uid}-edit-url`} type="text" readOnly value={privateEditUrl} class="ck-pixel-input" />
@@ -1557,7 +1592,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
               OPEN LIVE DIVE →
             </a>
             <a
-              href="/reel-studio/"
+              href={editingDiveId ? `/reel-studio/?code=${encodeURIComponent(editingDiveId)}` : '/reel-studio/'}
               class="btn-descend ck-btn-compact"
               data-track-click="maker_open_reel"
               onClick={() => trackEvent('maker_open_reel', { template: activeTemplateId })}

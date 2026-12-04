@@ -86,6 +86,20 @@ export default function ReelStudio() {
 
   useEffect(() => {
     setPrefs(getPrefs());
+    if (typeof window !== 'undefined') {
+      const rawCode = (new URLSearchParams(window.location.search).get('code') || '')
+        .trim()
+        .replace(/[^a-zA-Z0-9_-]/g, '')
+        .slice(0, 16)
+        .toUpperCase();
+      if (rawCode.length >= 4) {
+        setScript((prev) => ({
+          ...prev,
+          liveDiveCode: rawCode,
+          ctaHandle: `customkrillion.com/c · ${rawCode}`,
+        }));
+      }
+    }
     return subscribePrefs(setPrefs);
   }, []);
 
@@ -313,18 +327,49 @@ export default function ReelStudio() {
 
       if (!(await sleepCancellable(380, myRunId))) return;
 
-      for (const att of scene.attempts) {
+      for (let aIdx = 0; aIdx < scene.attempts.length; aIdx++) {
+        const att = scene.attempts[aIdx];
         if (runIdRef.current !== myRunId) return;
+        const isLastScene = s === script.scenes.length - 1;
+        const lastHitAttemptIdx = scene.attempts.map((a) => a.outcome).lastIndexOf('hit');
+        const isCliffhanger = Boolean(
+          script.cliffhangerCutoff && isLastScene && lastHitAttemptIdx >= 0 && aIdx === lastHitAttemptIdx
+        );
+
         setNoEchoWord('');
         setTypedDisplay('');
         if (!(await sleepCancellable(200, myRunId))) return;
 
-        for (let i = 1; i <= att.typedText.length; i++) {
+        const targetLen = isCliffhanger
+          ? Math.max(3, Math.min(att.typedText.length, Math.ceil(att.typedText.length * 0.6)))
+          : att.typedText.length;
+
+        for (let i = 1; i <= targetLen; i++) {
           if (runIdRef.current !== myRunId) return;
           setTypedDisplay(att.typedText.slice(0, i));
           abyssalAudio.playKeyTap();
           fireBurst('type');
           if (!(await sleepCancellable(charDelay, myRunId))) return;
+        }
+
+        if (isCliffhanger) {
+          if (!(await sleepCancellable(480, myRunId))) return;
+          triggerStageShake();
+          triggerFlash('#ff5d8f', 260);
+          clearRoundTimerInterval();
+          abyssalAudio.playSurface();
+          plungeMotionRef.current.cameraDepth = null;
+          plungeMotionRef.current.youDepth = null;
+          setLandedHit(null);
+          setStagePhase('finished');
+          setMode('cta_end');
+          trackEvent('reel_complete', {
+            scenes: script.scenes.length,
+            speed: script.typingSpeed,
+            cliffhanger: true,
+            live_code: script.liveDiveCode || '',
+          });
+          return;
         }
 
         if (!(await sleepCancellable(240, myRunId))) return;
@@ -590,7 +635,11 @@ export default function ReelStudio() {
                 onClick={() => {
                   stopPerformance(false);
                   trackEvent('reel_preset_select', { preset_id: p.id });
-                  setScript(structuredClone(p.script));
+                  setScript((prev) => ({
+                    ...structuredClone(p.script),
+                    liveDiveCode: prev.liveDiveCode,
+                    cliffhangerCutoff: prev.cliffhangerCutoff,
+                  }));
                 }}
               >
                 {p.label}
@@ -820,6 +869,42 @@ export default function ReelStudio() {
               />
             </div>
           </div>
+          <div class="ck-form-row-2">
+            <div class="ck-field">
+              <label for={`${uid}-livecode`} class="ck-field-label">
+                LIVE DIVE CODE (/C ENTRY)
+              </label>
+              <input
+                id={`${uid}-livecode`}
+                type="text"
+                maxLength={16}
+                placeholder="e.g. K7M9P2"
+                value={script.liveDiveCode || ''}
+                onInput={(e) => {
+                  const clean = (e.currentTarget as HTMLInputElement).value
+                    .replace(/[^a-zA-Z0-9_-]/g, '')
+                    .toUpperCase();
+                  setScript({ ...script, liveDiveCode: clean });
+                }}
+                class="ck-pixel-input"
+              />
+            </div>
+            <div class="ck-field ck-field-center">
+              <label class="ds-lb-remix-check">
+                <input
+                  type="checkbox"
+                  checked={Boolean(script.cliffhangerCutoff)}
+                  onChange={(e) =>
+                    setScript({
+                      ...script,
+                      cliffhangerCutoff: (e.currentTarget as HTMLInputElement).checked,
+                    })
+                  }
+                />
+                <span>Cliffhanger cutoff (stop final word at 60%)</span>
+              </label>
+            </div>
+          </div>
         </div>
 
         <div class="ck-maker-left-btns">
@@ -1047,11 +1132,22 @@ export default function ReelStudio() {
                   {milestone.zone.replace('THE ', '')}
                 </div>
                 <div class="tname" style={{ color: milestone.accent }}>
-                  {hasKrillionPull ? 'ONE IN A KRILLION' : milestone.zone}
+                  {script.cliffhangerCutoff
+                    ? 'THINK YOU KNOW IT?'
+                    : hasKrillionPull
+                      ? 'ONE IN A KRILLION'
+                      : milestone.zone}
                 </div>
                 <h3>{script.ctaHeadline}</h3>
                 <p>{script.ctaSubline}</p>
-                <span class="ck-reel-handle">{script.ctaHandle}</span>
+                {script.liveDiveCode ? (
+                  <div class="ck-reel-live-code">
+                    <span>CUSTOMKRILLION.COM/C</span>
+                    <strong>CODE: {script.liveDiveCode}</strong>
+                  </div>
+                ) : (
+                  <span class="ck-reel-handle">{script.ctaHandle}</span>
+                )}
               </div>
             </div>
           )}

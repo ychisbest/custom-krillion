@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { trackEvent } from '../lib/analytics.ts';
 import { abyssalAudio } from '../lib/audio.ts';
 import { renderResultCardPng } from '../lib/canvasCard.ts';
+import { encodeDiveFallbackPayload } from '../lib/codec.ts';
 import {
   attachDialogLightDismissFallback,
   copyTextSafe,
@@ -19,9 +20,11 @@ import {
   type DiveConfig,
   type LeaderboardEntry,
   type MissedWordStat,
+  type PromptConfig,
   type RarityTier,
   type RoundResult,
 } from '../lib/types.ts';
+import type { ClientLineage } from './SharedDiveShell.tsx';
 import { runDescentTheater, runPlungeTheater } from '../lib/plungeTheater.ts';
 import { Icon } from './Icons.tsx';
 import OceanDiveCanvas, {
@@ -39,6 +42,7 @@ interface Props {
   diveCode?: string | null;
   urlEditToken?: string | null;
   playsCount?: number;
+  lineage?: ClientLineage | null;
   compact?: boolean;
   isHeroHome?: boolean;
   verticalEyebrow?: string;
@@ -58,11 +62,16 @@ interface ExitingPromptInfo {
   hint: string;
 }
 
+function makeClientRunId(): string {
+  return `run_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
 export default function DivePlayer({
   initialDive,
   diveCode = null,
   urlEditToken = null,
   playsCount = 0,
+  lineage = null,
   compact = false,
   isHeroHome = false,
   verticalEyebrow,
@@ -86,6 +95,7 @@ export default function DivePlayer({
   const [rounds, setRounds] = useState<RoundResult[]>([]);
   const [currentMisses, setCurrentMisses] = useState<string[]>([]);
   const [prefs, setPrefs] = useState<ClientPrefs>(() => getPrefs());
+  const [clientRunId, setClientRunId] = useState<string>(() => makeClientRunId());
 
   // Rich dive & plunge theater state
   const [countdownNum, setCountdownNum] = useState<3 | 2 | 1 | null>(null);
@@ -111,6 +121,9 @@ export default function DivePlayer({
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [topMissed, setTopMissed] = useState<MissedWordStat[]>([]);
   const [expandedCatchIdx, setExpandedCatchIdx] = useState<number | null>(null);
+  const [showAllLeaderboard, setShowAllLeaderboard] = useState(false);
+  const [autoRemixOnPost, setAutoRemixOnPost] = useState(true);
+  const [nominatedKeys, setNominatedKeys] = useState<Record<string, boolean>>({});
   const [copyMsg, setCopyMsg] = useState('');
   const [copiedFlag, setCopiedFlag] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
@@ -118,7 +131,30 @@ export default function DivePlayer({
   // Creator live-manage modal
   const [editToken, setEditToken] = useState<string | null>(urlEditToken || null);
   const [promoteStatus, setPromoteStatus] = useState('');
+  const [lastPromoted, setLastPromoted] = useState<{ word: string; tier: RarityTier } | null>(null);
+  const [shoutCopied, setShoutCopied] = useState(false);
+  const [shoutStatus, setShoutStatus] = useState('');
+  const [privCopied, setPrivCopied] = useState(false);
+  const [privStatus, setPrivStatus] = useState('');
   const creatorDialogRef = useRef<HTMLDialogElement | null>(null);
+
+  // 15-second inline Revenge Remix drawer
+  const remixDialogRef = useRef<HTMLDialogElement | null>(null);
+  const [remixTitle, setRemixTitle] = useState('');
+  const [remixRoundIdx, setRemixRoundIdx] = useState(0);
+  const [remixTrapWord, setRemixTrapWord] = useState('');
+  const [remixTrapNote, setRemixTrapNote] = useState('');
+  const [remixTauntMsg, setRemixTauntMsg] = useState('');
+  const [remixSubmitting, setRemixSubmitting] = useState(false);
+  const [remixError, setRemixError] = useState('');
+  const [remixResult, setRemixResult] = useState<{
+    id: string;
+    playerUrl: string;
+    editUrl: string;
+    fallback: boolean;
+  } | null>(null);
+  const [remixCopiedKey, setRemixCopiedKey] = useState<'code' | 'link' | 'edit' | null>(null);
+  const [remixCopyStatus, setRemixCopyStatus] = useState('');
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const dockInnerRef = useRef<HTMLFormElement | null>(null);
@@ -216,6 +252,10 @@ export default function DivePlayer({
     setScoreSubmitted(false);
     setBeatPercent(null);
     setExpandedCatchIdx(null);
+    setShowAllLeaderboard(false);
+    setNominatedKeys({});
+    setRemixResult(null);
+    setClientRunId(makeClientRunId());
     return clearStageTimers;
   }, [initialDive]);
 
@@ -239,6 +279,9 @@ export default function DivePlayer({
   useEffect(() => {
     if (creatorDialogRef.current) {
       attachDialogLightDismissFallback(creatorDialogRef.current);
+    }
+    if (remixDialogRef.current) {
+      attachDialogLightDismissFallback(remixDialogRef.current);
     }
   }, []);
 
@@ -401,6 +444,9 @@ export default function DivePlayer({
     setMascotAnim('');
     setScoreSubmitted(false);
     setExpandedCatchIdx(null);
+    setShowAllLeaderboard(false);
+    setRemixResult(null);
+    setClientRunId(makeClientRunId());
     abyssalAudio.playBegin();
     const isReplay = playCountRef.current > 0;
     playCountRef.current += 1;
@@ -713,22 +759,67 @@ export default function DivePlayer({
         : window.location.href
       : 'https://customkrillion.com/';
 
+  function shareUrlWithCh(ch: string): string {
+    if (typeof window === 'undefined') return 'https://customkrillion.com/';
+    if (diveCode) {
+      return `${window.location.origin}/d/${diveCode}/?ch=${encodeURIComponent(ch)}`;
+    }
+    try {
+      const u = new URL(window.location.href);
+      u.searchParams.set('ch', ch);
+      return u.toString();
+    } catch {
+      return shareUrl;
+    }
+  }
+
   function buildShareText(): string {
     const maskedMiss =
       funnyMiss.length > 2 ? `${funnyMiss.slice(0, 2)}${'•'.repeat(Math.min(5, funnyMiss.length - 2))}` : '';
+    const depthLine = `${totalDepth.toLocaleString()}m (${currentMilestone.zone})${beatPercent !== null ? ` · Deeper than ${beatPercent}%` : ` · ${totalScore} pts`}`;
     return [
-      `🌊 ${dive.title}`,
-      `Depth: ${totalDepth.toLocaleString()}m (${currentMilestone.zone}) · ${totalScore} pts`,
+      `🤿 ${dive.title}`,
+      depthLine,
       emojiGrid,
-      maskedMiss ? `Funniest no-echo: "${maskedMiss}"` : null,
-      `Play or make your own: ${shareUrl}`,
+      maskedMiss ? `Wildest no-echo: "${maskedMiss}"` : null,
+      `Can you beat me? ${shareUrlWithCh('share')}`,
+      diveCode ? `Code: ${diveCode.toUpperCase()} at customkrillion.com/c` : null,
     ]
       .filter(Boolean)
       .join('\n');
   }
 
   async function handleCopyResults() {
-    const ok = await copyTextSafe(buildShareText());
+    const text = buildShareText();
+    const isCoarseMobile =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: coarse)').matches;
+
+    if (isCoarseMobile && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: dive.title,
+          text,
+        });
+        trackEvent('dive_native_share', { mode: playerMode, depth: totalDepth, ok: true });
+        setCopiedFlag(true);
+        setCopyMsg(formatVoiceOverSafeStatus('Shared dive log!'));
+        if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = window.setTimeout(() => {
+          setCopiedFlag(false);
+          setCopyMsg('');
+        }, 2200);
+        return;
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError') {
+          trackEvent('dive_native_share', { mode: playerMode, depth: totalDepth, ok: false });
+          return;
+        }
+      }
+    }
+
+    const ok = await copyTextSafe(text);
     trackEvent('dive_share_copy', { mode: playerMode, depth: totalDepth, ok });
     if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
     setCopiedFlag(ok);
@@ -748,6 +839,8 @@ export default function DivePlayer({
       beatPercent,
       rounds,
       shareUrl,
+      diveCode,
+      funnyMiss,
     });
     if (!dataUrl) return;
     trackEvent('dive_png_download', { mode: playerMode, depth: totalDepth });
@@ -757,12 +850,193 @@ export default function DivePlayer({
     a.click();
   }
 
+  function openRemixDrawer(trigger: 'above_fold' | 'after_score' | 'bottom') {
+    const basePrompts = dive.prompts.slice(0, 3);
+    const defaultRound = Math.max(
+      0,
+      basePrompts.findIndex((_, i) => (rounds[i]?.missedGuesses?.length || 0) > 0)
+    );
+    const seedWord = rounds[defaultRound]?.missedGuesses?.[0] || funnyMiss || '';
+    const who = (playerName.trim() || 'My').slice(0, 14);
+    setRemixTitle(`${who}'s Revenge: ${dive.title}`.slice(0, 56));
+    setRemixRoundIdx(defaultRound);
+    setRemixTrapWord(seedWord.slice(0, 36));
+    setRemixTrapNote('');
+    setRemixTauntMsg(
+      totalDepth > 0
+        ? `Beat my ${totalDepth.toLocaleString()}m! Wait till Round ${defaultRound + 1}`
+        : `Think you know our crew better than me?`
+    );
+    setRemixError('');
+    setRemixResult(null);
+    setRemixCopiedKey(null);
+    setRemixCopyStatus('');
+    trackEvent('dive_remix_open', {
+      trigger,
+      mode: playerMode,
+      parent_id: diveCode || '',
+      gen: lineage?.gen ?? 0,
+    });
+    remixDialogRef.current?.showModal();
+  }
+
+  async function handleRemixSubmit(e: Event) {
+    e.preventDefault();
+    setRemixError('');
+
+    const remixedPrompts: PromptConfig[] = structuredClone(dive.prompts.slice(0, 3));
+    if (remixedPrompts.length === 0) {
+      setRemixError('This dive has no prompts to remix.');
+      return;
+    }
+
+    const safeIdx = Math.max(0, Math.min(remixedPrompts.length - 1, remixRoundIdx));
+    const targetPrompt = remixedPrompts[safeIdx];
+    const cleanTrap = remixTrapWord.trim().slice(0, 36);
+    const cleanNote = remixTrapNote.trim().slice(0, 60);
+
+    if (cleanTrap) {
+      const existing = targetPrompt.answers.find(
+        (a) => a.text.trim().toLowerCase() === cleanTrap.toLowerCase()
+      );
+      if (existing) {
+        existing.tier = 'krillion';
+        if (cleanNote) existing.note = cleanNote;
+      } else {
+        targetPrompt.answers.unshift({
+          text: cleanTrap,
+          tier: 'krillion',
+          note: cleanNote || undefined,
+        });
+      }
+    }
+
+    const sender = playerName.trim().slice(0, 20) || 'Challenger';
+    const taunt = remixTauntMsg.trim().slice(0, 140);
+    const remixedConfig: DiveConfig = {
+      title: (remixTitle.trim() || `${sender}'s Revenge Dive`).slice(0, 60),
+      subtitle: `${remixedPrompts.length} fast rounds · 25s timer · Revenge Challenge`,
+      creatorName: sender,
+      timerSeconds: 25,
+      defaultMatchMode: dive.defaultMatchMode || 'smart',
+      revealBestAfterRound: true,
+      gift: taunt
+        ? {
+            enabled: true,
+            senderName: sender,
+            recipientName: dive.creatorName || 'Host',
+            introMessage: taunt,
+            finaleMessage: `${sender} dared you back! Beat their ${totalDepth.toLocaleString()}m.`,
+          }
+        : undefined,
+      prompts: remixedPrompts,
+    };
+
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://customkrillion.com';
+    setRemixSubmitting(true);
+    try {
+      const res = await fetch('/api/dives', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          config: remixedConfig,
+          parentDiveId: diveCode || undefined,
+          shareChannel: 'remix_drawer',
+        }),
+      });
+      const data = (await res.json()) as { ok?: boolean; id?: string; editToken?: string; error?: string };
+      if (data.ok && data.id && data.editToken) {
+        saveOwnedDive({
+          id: data.id,
+          title: remixedConfig.title,
+          editToken: data.editToken,
+          createdAt: new Date().toISOString(),
+        });
+        const playerUrl = `${origin}/d/${data.id}/?ch=remix`;
+        const editUrl = `${origin}/d/${data.id}/#edit=${encodeURIComponent(data.editToken)}`;
+        setRemixResult({ id: data.id, playerUrl, editUrl, fallback: false });
+        trackEvent('dive_remix_publish', {
+          ok: true,
+          parent_id: diveCode || '',
+          root_id: lineage?.rootId || diveCode || '',
+          gen: (lineage?.gen ?? 0) + 1,
+          trap_added: Boolean(cleanTrap),
+          rounds: remixedPrompts.length,
+        });
+        return;
+      }
+      throw new Error(data.error || 'fallback');
+    } catch {
+      const encoded = encodeDiveFallbackPayload(remixedConfig);
+      setRemixResult({
+        id: 'OFFLINE',
+        playerUrl: `${origin}/d/#payload=${encoded}`,
+        editUrl: '',
+        fallback: true,
+      });
+      trackEvent('dive_remix_publish', {
+        ok: true,
+        parent_id: diveCode || '',
+        trap_added: Boolean(cleanTrap),
+        rounds: remixedPrompts.length,
+        fallback: true,
+      });
+    } finally {
+      setRemixSubmitting(false);
+    }
+  }
+
+  async function copyRemixField(key: 'code' | 'link' | 'edit', text: string) {
+    const ok = await copyTextSafe(text);
+    trackEvent('dive_remix_share_copy', { kind: key, ok });
+    setRemixCopiedKey(ok ? key : null);
+    setRemixCopyStatus(formatVoiceOverSafeStatus(ok ? 'Copied!' : 'Copy failed'));
+    window.setTimeout(() => {
+      setRemixCopiedKey(null);
+      setRemixCopyStatus('');
+    }, 2200);
+  }
+
+  async function handleNominateMissedWord(stat: MissedWordStat) {
+    if (!diveCode) return;
+    const key = `${stat.promptIdx}:${stat.word}`;
+    if (nominatedKeys[key]) return;
+    setNominatedKeys((prev) => ({ ...prev, [key]: true }));
+    trackEvent('dive_missed_nominate', {
+      prompt_idx: stat.promptIdx,
+      hits: stat.hits + 1,
+    });
+    try {
+      const res = await fetch(`/api/dives/${encodeURIComponent(diveCode)}/scores`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          missedOnly: true,
+          missedWords: [{ promptIdx: stat.promptIdx, word: stat.displayWord }],
+        }),
+      });
+      const data = (await res.json()) as { ok?: boolean; topMissed?: MissedWordStat[] };
+      if (data.ok && Array.isArray(data.topMissed)) {
+        setTopMissed(data.topMissed);
+      }
+    } catch {}
+  }
+
   async function handlePostScore(e: Event) {
     e.preventDefault();
     const cleanName = playerName.trim().slice(0, 20) || 'Anonymous Diver';
     if (!diveCode) {
       setLeaderboard((prev) =>
-        [...prev, { playerName: cleanName, depth: totalDepth, score: totalScore, gridText: emojiGrid }]
+        [
+          ...prev,
+          {
+            playerName: cleanName,
+            depth: totalDepth,
+            score: totalScore,
+            gridText: emojiGrid,
+            funnyMiss: funnyMiss.slice(0, 32),
+          },
+        ]
           .sort((a, b) => b.depth - a.depth || b.score - a.score)
           .slice(0, 20)
       );
@@ -786,7 +1060,8 @@ export default function DivePlayer({
           score: totalScore,
           gridText: emojiGrid,
           funnyMiss: funnyMiss.slice(0, 32),
-          missedWords: missedPayload.slice(0, 25),
+          missedWords: missedPayload.slice(0, 10),
+          clientRunId,
         }),
       });
       const data = (await res.json()) as {
@@ -805,7 +1080,11 @@ export default function DivePlayer({
           depth: totalDepth,
           ok: true,
           beat_pct: typeof data.beatPercent === 'number' ? data.beatPercent : -1,
+          auto_remix: autoRemixOnPost,
         });
+        if (autoRemixOnPost && playerMode === 'shared') {
+          openRemixDrawer('after_score');
+        }
       } else {
         trackEvent('dive_score_post', { mode: playerMode, depth: totalDepth, ok: false });
       }
@@ -845,6 +1124,7 @@ export default function DivePlayer({
         setTopMissed((prev) =>
           prev.filter((m) => !(m.promptIdx === stat.promptIdx && m.word === stat.word))
         );
+        setLastPromoted({ word: stat.displayWord, tier: chosenTier });
         setPromoteStatus(`Promoted "${stat.displayWord}" to ${TIER_META[chosenTier].label}! Same short link updated.`);
         trackEvent('creator_missed_promote', { tier: chosenTier, hits: stat.hits, ok: true });
       } else {
@@ -855,6 +1135,36 @@ export default function DivePlayer({
       setPromoteStatus('Network error while saving.');
       trackEvent('creator_missed_promote', { tier: chosenTier, hits: stat.hits, ok: false });
     }
+  }
+
+  async function handleCopyGroupShoutout() {
+    if (!lastPromoted || !diveCode) return;
+    const msg = [
+      `🔥 Just promoted "${lastPromoted.word}" to ${TIER_META[lastPromoted.tier].label} (+${TIER_META[lastPromoted.tier].points} pts) on "${dive.title}"!`,
+      `Re-dive & claim the leaderboard: ${shareUrlWithCh('shoutback')}`,
+      `Code: ${diveCode.toUpperCase()} at customkrillion.com/c`,
+    ].join('\n');
+    const ok = await copyTextSafe(msg);
+    setShoutCopied(ok);
+    setShoutStatus(formatVoiceOverSafeStatus(ok ? 'Copied shout-out!' : 'Copy failed'));
+    trackEvent('creator_shoutback_copy', { tier: lastPromoted.tier, ok });
+    window.setTimeout(() => {
+      setShoutCopied(false);
+      setShoutStatus('');
+    }, 2200);
+  }
+
+  async function handleCopyPrivateEditLink() {
+    if (!diveCode || !editToken) return;
+    const url = `${window.location.origin}/d/${diveCode}/#edit=${encodeURIComponent(editToken)}`;
+    const ok = await copyTextSafe(url);
+    setPrivCopied(ok);
+    setPrivStatus(formatVoiceOverSafeStatus(ok ? 'Copied #edit link!' : 'Copy failed'));
+    trackEvent('creator_magic_link_copy', { ok, dive_id: diveCode });
+    window.setTimeout(() => {
+      setPrivCopied(false);
+      setPrivStatus('');
+    }, 2200);
   }
 
   const lastRound = rounds[rounds.length - 1];
@@ -1390,229 +1700,564 @@ export default function DivePlayer({
       )}
 
       {/* PHASE 6: FINISHED DIVE LOG */}
-      {phase === 'finished' && (
-        <div class="ds-done">
-          <div class="ds-done-inner">
-            <div class="ds-done-top">
-              <div>
-                <div class="ds-done-krill">CUSTOM KRILLION</div>
-                <div class="ds-done-sub">
-                  {dive.title} · {currentMilestone.zone}
+      {phase === 'finished' && (() => {
+        const matchedCount = rounds.filter((r) => Boolean(r.matchedAnswer)).length;
+        const ahead = leaderboard.filter((e) => e.depth > totalDepth);
+        const nearestAhead = ahead.length > 0 ? ahead[ahead.length - 1] : null;
+        const cleanSubmitName = (playerName.trim() || 'Anonymous Diver').toLowerCase();
+        const visibleLbRows = showAllLeaderboard
+          ? leaderboard.map((entry, idx) => ({ entry, rank: idx + 1 }))
+          : leaderboard
+              .map((entry, idx) => ({ entry, rank: idx + 1 }))
+              .filter(({ entry, rank }) => {
+                if (rank <= 3) return true;
+                return (
+                  scoreSubmitted &&
+                  entry.depth === totalDepth &&
+                  entry.playerName.trim().toLowerCase() === cleanSubmitName
+                );
+              });
+        const remixPromptChoices = dive.prompts.slice(0, 3);
+
+        return (
+          <div class="ds-done">
+            <div class="ds-done-inner">
+              <div class="ds-done-top">
+                <div>
+                  <div class="ds-done-krill">
+                  CUSTOM KRILLION
+                  {lineage && lineage.gen > 0 ? ` · GEN ${lineage.gen} REMATCH` : ''}
+                </div>
+                  <div class="ds-done-sub">
+                    {dive.title} · {currentMilestone.zone}
+                  </div>
+                </div>
+                {diveCode && editToken && (
+                  <button
+                    type="button"
+                    class="btn-quiet ck-btn-compact"
+                    onClick={() => {
+                      trackEvent('creator_manage_open', { missed_count: topMissed.length });
+                      fetchStats(diveCode);
+                      creatorDialogRef.current?.showModal();
+                    }}
+                  >
+                    MANAGE ({topMissed.length})
+                  </button>
+                )}
+              </div>
+
+              <div class="ds-done-hero-box">
+                <div class="ds-done-depth" style={{ color: currentMilestone.accent }}>
+                  {totalDepth.toLocaleString()}m
+                </div>
+                <div class="ds-done-landmark">
+                  {currentMilestone.landmark} · <strong>{totalScore} PTS</strong>
+                  {beatPercent !== null && <> · DEEPER THAN {beatPercent}%</>}
+                </div>
+                <div class="ds-done-tiles" aria-label="Round rarity strip">
+                  {rounds.map((r, i) => (
+                    <span
+                      key={i}
+                      class="ds-done-tile"
+                      title={
+                        r.matchedAnswer
+                          ? `Round ${i + 1}: ${TIER_META[r.matchedAnswer.tier].label}`
+                          : `Round ${i + 1}: Missed`
+                      }
+                      style={{
+                        background: r.matchedAnswer ? TIER_META[r.matchedAnswer.tier].color : 'var(--tier-miss)',
+                      }}
+                    />
+                  ))}
                 </div>
               </div>
-              {diveCode && editToken && (
-                <button
-                  type="button"
-                  class="btn-quiet ck-btn-compact"
-                  onClick={() => {
-                    trackEvent('creator_manage_open', { missed_count: topMissed.length });
-                    fetchStats(diveCode);
-                    creatorDialogRef.current?.showModal();
-                  }}
-                >
-                  MANAGE ({topMissed.length})
-                </button>
+
+              {dive.gift?.enabled && dive.gift.finaleMessage && (
+                <div class="ds-gift-finale">
+                  <div class="ds-gift-kicker">FINALE MESSAGE</div>
+                  <p>“{dive.gift.finaleMessage}”</p>
+                </div>
               )}
-            </div>
 
-            <div class="ds-done-hero-box">
-              <div class="ds-done-depth" style={{ color: currentMilestone.accent }}>
-                {totalDepth.toLocaleString()}m
+              <div class="ds-done-actions">
+                <div class="ds-done-primary-pair">
+                  <button
+                    type="button"
+                    class="btn-descend"
+                    data-copied={copiedFlag ? '' : undefined}
+                    onClick={handleCopyResults}
+                  >
+                    {copiedFlag ? 'COPIED LOG ✓' : 'SHARE / CHALLENGE'}
+                  </button>
+                  {playerMode === 'shared' || (!onJumpToMaker && !customizeHref) ? (
+                    <button
+                      type="button"
+                      class="ds-done-viral-cta"
+                      onClick={() => openRemixDrawer('above_fold')}
+                    >
+                      15s REVENGE DIVE →
+                    </button>
+                  ) : (
+                    renderMakeOwnCta('ds-done-viral-cta', 'above_fold', viralMakeOwnLabel)
+                  )}
+                </div>
+                <span class="ck-copy-tip-inline" role="status">
+                  {copyMsg}
+                </span>
+                <div class="ds-done-subactions">
+                  <button type="button" class="btn-cyan" onClick={handleDownloadPng}>
+                    SAVE 9:16 CARD
+                  </button>
+                  <button type="button" class="btn-quiet" onClick={startDive}>
+                    DIVE AGAIN ⟲
+                  </button>
+                </div>
               </div>
-              <div class="ds-done-landmark">
-                {currentMilestone.landmark} · <strong>{totalScore} PTS</strong>
-                {beatPercent !== null && <> · DEEPER THAN {beatPercent}%</>}
-              </div>
-              <div class="ds-done-tiles" aria-label="Round rarity strip">
-                {rounds.map((r, i) => (
-                  <span
-                    key={i}
-                    class="ds-done-tile"
-                    title={
-                      r.matchedAnswer
-                        ? `Round ${i + 1}: ${TIER_META[r.matchedAnswer.tier].label}`
-                        : `Round ${i + 1}: Missed`
-                    }
-                    style={{
-                      background: r.matchedAnswer ? TIER_META[r.matchedAnswer.tier].color : 'var(--tier-miss)',
-                    }}
-                  />
-                ))}
-              </div>
-            </div>
 
-            {dive.gift?.enabled && dive.gift.finaleMessage && (
-              <div class="ds-gift-finale">
-                <div class="ds-gift-kicker">FINALE MESSAGE</div>
-                <p>“{dive.gift.finaleMessage}”</p>
-              </div>
-            )}
+              <section class="ds-done-sec ds-done-lb-sec">
+                <p class="fathom">
+                  <span>Friend leaderboard</span>
+                </p>
 
-            <div class="ds-done-actions">
-              <button
-                type="button"
-                class="btn-descend"
-                data-copied={copiedFlag ? '' : undefined}
-                onClick={handleCopyResults}
-              >
-                {copiedFlag ? 'COPIED DIVE LOG ✓' : 'SHARE / COPY RESULT'}
-              </button>
-              <span class="ck-copy-tip-inline" role="status">
-                {copyMsg}
-              </span>
-              <div class="ds-done-subactions">
-                <button type="button" class="btn-cyan" onClick={handleDownloadPng}>
-                  SAVE 9:16 PNG
-                </button>
-                <button type="button" class="btn-quiet" onClick={startDive}>
-                  DIVE AGAIN ⟲
-                </button>
-              </div>
-              {renderMakeOwnCta('ds-done-viral-cta', 'above_fold', viralMakeOwnLabel)}
-            </div>
+                {diveCode && topMissed.length > 0 && (
+                  <div class="ds-missed-strip" aria-label="Wildest missed guesses to nominate">
+                    <span class="ds-missed-kicker">NO-ECHO WALL (TAP TO UPVOTE):</span>
+                    <div class="ds-missed-pills">
+                      {topMissed.slice(0, 3).map((stat) => {
+                        const key = `${stat.promptIdx}:${stat.word}`;
+                        const isNom = Boolean(nominatedKeys[key]);
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            class="ds-missed-chip"
+                            aria-pressed={isNom}
+                            onClick={() => handleNominateMissedWord(stat)}
+                          >
+                            <span>“{stat.displayWord}”</span>
+                            <small>{isNom ? '✓ +1' : `${stat.hits}×`}</small>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
-            <section class="ds-done-sec">
-              <p class="fathom">
-                <span>Your catch</span>
-              </p>
-              <ol class="ds-catch-list">
-                {rounds.map((r, idx) => {
-                  const isOpen = expandedCatchIdx === idx;
-                  const pAnswers = dive.prompts[r.promptIdx]?.answers || [];
-                  const tierColor = r.matchedAnswer ? TIER_META[r.matchedAnswer.tier].color : 'var(--tier-miss-lit)';
-                  return (
-                    <li key={r.promptIdx} class="ds-catch-item">
-                      <button
-                        type="button"
-                        class="ds-catch-row"
-                        aria-expanded={isOpen}
-                        onClick={() => {
-                          const nextOpen = !isOpen;
-                          setExpandedCatchIdx(nextOpen ? idx : null);
-                          trackEvent('dive_catch_expand', {
-                            round: idx + 1,
-                            matched: Boolean(r.matchedAnswer),
-                            open: nextOpen,
-                          });
-                        }}
-                      >
-                        <span class="ds-catch-num">{idx + 1}</span>
-                        <TierSprite tier={r.matchedAnswer ? r.matchedAnswer.tier : 'miss'} size={20} />
-                        <span class="ds-catch-copy">
-                          <span class="ds-catch-prompt">{r.promptText}</span>
-                          <span class="ds-catch-ans">
-                            {r.matchedAnswer ? (
-                              <>
-                                “{r.matchedAnswer.text}”
-                                {r.fuzzyCorrected ? ` (from “${r.rawInput}”)` : ''}
-                              </>
-                            ) : (
-                              `No echo${r.missedGuesses[0] ? ` (tried “${r.missedGuesses[0]}”)` : ''}`
+                {leaderboard.length > 0 && (
+                  <p class="ds-lb-taunt">
+                    {nearestAhead
+                      ? `⚡ ${(nearestAhead.depth - totalDepth).toLocaleString()}m behind #${ahead.length} ${nearestAhead.playerName} — dive again or dare them back!`
+                      : `🏆 TOP DEPTH ON THIS BOARD! Share now before anyone catches ${totalDepth.toLocaleString()}m.`}
+                  </p>
+                )}
+
+                {!scoreSubmitted ? (
+                  <form class="ds-lb-post-wrap" onSubmit={handlePostScore}>
+                    <div class="ds-lb-form">
+                      <label for={`${uid}-pname`} class="visually-hidden">
+                        Nickname for depth leaderboard
+                      </label>
+                      <input
+                        id={`${uid}-pname`}
+                        name="playerName"
+                        type="text"
+                        maxLength={20}
+                        value={playerName}
+                        onInput={(e) => setPlayerName((e.currentTarget as HTMLInputElement).value)}
+                        placeholder="your nickname..."
+                        class="ck-pixel-input"
+                      />
+                      <button type="submit" class="btn-quiet" disabled={submittingScore}>
+                        {submittingScore ? 'POSTING...' : 'POST DEPTH'}
+                      </button>
+                    </div>
+                    {playerMode === 'shared' && remixPromptChoices.length > 0 && (
+                      <label class="ds-lb-remix-check">
+                        <input
+                          type="checkbox"
+                          checked={autoRemixOnPost}
+                          onChange={(e) => setAutoRemixOnPost((e.currentTarget as HTMLInputElement).checked)}
+                        />
+                        <span>Also remix 1 round to dare them back (15s)</span>
+                      </label>
+                    )}
+                  </form>
+                ) : (
+                  <p class="ds-posted-msg" role="status">
+                    Depth logged on the board. Share this link or launch a 15s revenge dive!
+                  </p>
+                )}
+
+                {visibleLbRows.length > 0 && (
+                  <>
+                    <ol class="ds-friends-board">
+                      {visibleLbRows.map(({ entry, rank }) => (
+                        <li key={`${rank}-${entry.playerName}-${entry.depth}`}>
+                          <span class="rank">#{rank}</span>
+                          <span class="name">
+                            {entry.playerName}
+                            <small>{entry.gridText}</small>
+                            {entry.funnyMiss && (
+                              <em class="ds-lb-miss">no-echo: “{entry.funnyMiss}”</em>
                             )}
                           </span>
-                        </span>
-                        <span class="ds-catch-pts" style={{ color: tierColor }}>
-                          +{r.points}
-                        </span>
-                        <span class="ds-catch-toggle">{isOpen ? '−' : '+'}</span>
+                          <span class="score">
+                            {entry.depth.toLocaleString()}
+                            <small>m</small>
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                    {leaderboard.length > 3 && (
+                      <button
+                        type="button"
+                        class="ds-lb-expand-btn"
+                        onClick={() => setShowAllLeaderboard((s) => !s)}
+                      >
+                        {showAllLeaderboard ? 'SHOW TOP 3 ▲' : `SHOW ALL ${leaderboard.length} DIVERS ▾`}
                       </button>
+                    )}
+                  </>
+                )}
+              </section>
 
-                      {r.matchedAnswer?.note && (
-                        <p class="ds-catch-note">Note: {r.matchedAnswer.note}</p>
-                      )}
+              <details
+                class="ds-done-sec ds-catch-details"
+                onToggle={(e) =>
+                  trackEvent('dive_catch_expand', {
+                    open: (e.currentTarget as HTMLDetailsElement).open,
+                    rounds: rounds.length,
+                    matched: matchedCount,
+                  })
+                }
+              >
+                <summary class="ds-catch-summary">
+                  <span>YOUR CATCH · {matchedCount}/{rounds.length} LANDED</span>
+                  <span class="ds-catch-summary-hint">REVIEW ANSWERS ▾</span>
+                </summary>
+                <ol class="ds-catch-list">
+                  {rounds.map((r, idx) => {
+                    const isOpen = expandedCatchIdx === idx;
+                    const pAnswers = dive.prompts[r.promptIdx]?.answers || [];
+                    const tierColor = r.matchedAnswer ? TIER_META[r.matchedAnswer.tier].color : 'var(--tier-miss-lit)';
+                    return (
+                      <li key={r.promptIdx} class="ds-catch-item">
+                        <button
+                          type="button"
+                          class="ds-catch-row"
+                          aria-expanded={isOpen}
+                          onClick={() => {
+                            const nextOpen = !isOpen;
+                            setExpandedCatchIdx(nextOpen ? idx : null);
+                            trackEvent('dive_catch_expand', {
+                              round: idx + 1,
+                              matched: Boolean(r.matchedAnswer),
+                              open: nextOpen,
+                            });
+                          }}
+                        >
+                          <span class="ds-catch-num">{idx + 1}</span>
+                          <TierSprite tier={r.matchedAnswer ? r.matchedAnswer.tier : 'miss'} size={20} />
+                          <span class="ds-catch-copy">
+                            <span class="ds-catch-prompt">{r.promptText}</span>
+                            <span class="ds-catch-ans">
+                              {r.matchedAnswer ? (
+                                <>
+                                  “{r.matchedAnswer.text}”
+                                  {r.fuzzyCorrected ? ` (from “${r.rawInput}”)` : ''}
+                                </>
+                              ) : (
+                                `No echo${r.missedGuesses[0] ? ` (tried “${r.missedGuesses[0]}”)` : ''}`
+                              )}
+                            </span>
+                          </span>
+                          <span class="ds-catch-pts" style={{ color: tierColor }}>
+                            +{r.points}
+                          </span>
+                          <span class="ds-catch-toggle">{isOpen ? '−' : '+'}</span>
+                        </button>
 
-                      {isOpen && pAnswers.length > 0 && (
-                        <div class="ds-answer-sheet">
-                          {TIER_ORDER.slice()
-                            .reverse()
-                            .map((tier) => {
-                              const items = pAnswers.filter((a) => a.tier === tier);
-                              if (items.length === 0) return null;
-                              return (
-                                <div key={tier} class="ds-sheet-group">
-                                  <span class="ds-sheet-tier" style={{ color: TIER_META[tier].color }}>
-                                    {TIER_META[tier].label} (+{TIER_META[tier].points})
-                                  </span>
-                                  <span class="ds-sheet-words">
-                                    {items.slice(0, 12).map((a) => a.text).join(' · ')}
-                                    {items.length > 12 ? ` (+${items.length - 12} more)` : ''}
-                                  </span>
-                                </div>
-                              );
-                            })}
-                        </div>
-                      )}
-                    </li>
-                  );
-                })}
-              </ol>
-            </section>
+                        {r.matchedAnswer?.note && (
+                          <p class="ds-catch-note">Note: {r.matchedAnswer.note}</p>
+                        )}
 
-            <section class="ds-done-sec">
-              <p class="fathom">
-                <span>Friend leaderboard</span>
-              </p>
-              {!scoreSubmitted ? (
-                <form class="ds-lb-form" onSubmit={handlePostScore}>
-                  <label for={`${uid}-pname`} class="visually-hidden">
-                    Nickname for depth leaderboard
-                  </label>
-                  <input
-                    id={`${uid}-pname`}
-                    name="playerName"
-                    type="text"
-                    maxLength={20}
-                    value={playerName}
-                    onInput={(e) => setPlayerName((e.currentTarget as HTMLInputElement).value)}
-                    placeholder="your nickname..."
-                    class="ck-pixel-input"
-                  />
-                  <button type="submit" class="btn-quiet" disabled={submittingScore}>
-                    {submittingScore ? 'POSTING...' : 'POST DEPTH'}
-                  </button>
-                </form>
-              ) : (
-                <p class="ds-posted-msg" role="status">
-                  Depth logged on the board. Share this link to challenge friends.
-                </p>
-              )}
-
-              {leaderboard.length > 0 && (
-                <ol class="ds-friends-board">
-                  {leaderboard.slice(0, 10).map((entry, idx) => (
-                    <li key={idx}>
-                      <span class="rank">#{idx + 1}</span>
-                      <span class="name">
-                        {entry.playerName}
-                        <small>{entry.gridText}</small>
-                      </span>
-                      <span class="score">
-                        {entry.depth.toLocaleString()}
-                        <small>m</small>
-                      </span>
-                    </li>
-                  ))}
+                        {isOpen && pAnswers.length > 0 && (
+                          <div class="ds-answer-sheet">
+                            {TIER_ORDER.slice()
+                              .reverse()
+                              .map((tier) => {
+                                const items = pAnswers.filter((a) => a.tier === tier);
+                                if (items.length === 0) return null;
+                                return (
+                                  <div key={tier} class="ds-sheet-group">
+                                    <span class="ds-sheet-tier" style={{ color: TIER_META[tier].color }}>
+                                      {TIER_META[tier].label} (+{TIER_META[tier].points})
+                                    </span>
+                                    <span class="ds-sheet-words">
+                                      {items.slice(0, 12).map((a) => a.text).join(' · ')}
+                                      {items.length > 12 ? ` (+${items.length - 12} more)` : ''}
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ol>
-              )}
-            </section>
+              </details>
 
-            <div class="ds-done-maker-cta">
-              <p>Challenge friends back with your own custom prompts &amp; inside jokes.</p>
-              <div class="ds-done-maker-links">
-                {renderMakeOwnCta('btn-cyan', 'bottom', 'BUILD YOUR OWN CUSTOM KRILLION →')}
-                <a
-                  href="/reel-studio/"
-                  class="btn-quiet ck-btn-compact"
-                  data-track-click="done_open_reel"
-                  onClick={() => trackEvent('done_open_reel', { mode: playerMode })}
-                >
-                  RECORD 9:16 PROMO REEL ↗
-                </a>
+              <div class="ds-done-maker-cta">
+                <p>Build a brand-new 3–7 round deck or film your own TikTok/Reels hook.</p>
+                <div class="ds-done-maker-links">
+                  {renderMakeOwnCta('btn-cyan', 'bottom', 'FULL MAKER STUDIO →')}
+                  <a
+                    href={`/reel-studio/${diveCode ? `?code=${encodeURIComponent(diveCode)}` : ''}`}
+                    class="btn-quiet ck-btn-compact"
+                    data-track-click="done_open_reel"
+                    onClick={() => trackEvent('done_open_reel', { mode: playerMode, dive_id: diveCode || '' })}
+                  >
+                    RECORD 9:16 PROMO REEL ↗
+                  </a>
+                </div>
               </div>
             </div>
           </div>
+        );
+      })()}
+
+      {/* Native 15-Second Inline Revenge Remix Modal / Bottom Sheet */}
+      <dialog
+        ref={remixDialogRef}
+        closedby="any"
+        aria-labelledby={`${uid}-remix-title`}
+        class="ck-site-dialog ck-remix-dialog"
+        onClose={() => {
+          if (remixDialogRef.current) remixDialogRef.current.returnValue = '';
+        }}
+      >
+        <div class="ck-site-dialog-panel">
+          <header class="ck-site-dialog-header">
+            <div>
+              <p class="ck-site-dialog-eyebrow">15-SECOND REVENGE REMIX</p>
+              <h2 id={`${uid}-remix-title`}>
+                {remixResult ? 'Your Revenge Dive Is Live' : 'Plant 1 Secret Trap & Dare Back'}
+              </h2>
+            </div>
+            <form method="dialog">
+              <button type="submit" value="close" class="ck-site-dialog-close" aria-label="Close remix dialog">
+                ×
+              </button>
+            </form>
+          </header>
+
+          {!remixResult ? (
+            <form class="ck-remix-form" onSubmit={handleRemixSubmit}>
+              <p class="ck-dialog-copy">
+                Keeps 3 fast rounds (~60s) from this deck. Hide one insider word as{' '}
+                <strong style={{ color: '#ffd166' }}>ONE IN A KRILLION (+120)</strong> and fire back.
+              </p>
+
+              <div class="ck-field">
+                <label for={`${uid}-remix-name`} class="ck-field-label">
+                  CHALLENGE TITLE
+                </label>
+                <input
+                  id={`${uid}-remix-name`}
+                  type="text"
+                  maxLength={60}
+                  value={remixTitle}
+                  onInput={(e) => setRemixTitle((e.currentTarget as HTMLInputElement).value)}
+                  class="ck-pixel-input"
+                  required
+                />
+              </div>
+
+              <div class="ck-field">
+                <label for={`${uid}-remix-rnd`} class="ck-field-label">
+                  ROUND TO PLANT YOUR TRAP IN
+                </label>
+                <select
+                  id={`${uid}-remix-rnd`}
+                  class="ck-pack-select"
+                  value={remixRoundIdx}
+                  onChange={(e) => setRemixRoundIdx(Number((e.currentTarget as HTMLSelectElement).value) || 0)}
+                >
+                  {dive.prompts.slice(0, 3).map((p, idx) => (
+                    <option key={p.id || idx} value={idx}>
+                      R{idx + 1}: {p.prompt.slice(0, 48)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div class="ck-form-row-2">
+                <div class="ck-field">
+                  <label for={`${uid}-remix-trap`} class="ck-field-label">
+                    SECRET KRILLION TRAP (+120 PTS)
+                  </label>
+                  <input
+                    id={`${uid}-remix-trap`}
+                    type="text"
+                    maxLength={36}
+                    value={remixTrapWord}
+                    onInput={(e) => setRemixTrapWord((e.currentTarget as HTMLInputElement).value)}
+                    placeholder="insider joke or niche answer..."
+                    autofocus
+                    class="ck-pixel-input"
+                  />
+                </div>
+                <div class="ck-field">
+                  <label for={`${uid}-remix-note`} class="ck-field-label">
+                    POP-UP NOTE (OPTIONAL)
+                  </label>
+                  <input
+                    id={`${uid}-remix-note`}
+                    type="text"
+                    maxLength={60}
+                    value={remixTrapNote}
+                    onInput={(e) => setRemixTrapNote((e.currentTarget as HTMLInputElement).value)}
+                    placeholder="only our squad knows this!"
+                    class="ck-pixel-input"
+                  />
+                </div>
+              </div>
+
+              <div class="ck-field">
+                <label for={`${uid}-remix-taunt`} class="ck-field-label">
+                  ENVELOPE DARE TO {dive.creatorName ? dive.creatorName.toUpperCase() : 'FRIENDS'}
+                </label>
+                <input
+                  id={`${uid}-remix-taunt`}
+                  type="text"
+                  maxLength={140}
+                  value={remixTauntMsg}
+                  onInput={(e) => setRemixTauntMsg((e.currentTarget as HTMLInputElement).value)}
+                  class="ck-pixel-input"
+                />
+              </div>
+
+              {remixError && (
+                <p class="ck-error-msg" role="alert">
+                  {remixError}
+                </p>
+              )}
+
+              <div class="ck-dialog-actions-end">
+                <button
+                  type="button"
+                  class="btn-quiet ck-btn-compact"
+                  onClick={() => remixDialogRef.current?.close()}
+                >
+                  CANCEL
+                </button>
+                <button type="submit" class="btn-descend ck-btn-compact" disabled={remixSubmitting}>
+                  {remixSubmitting ? 'LAUNCHING...' : 'LAUNCH REVENGE DIVE →'}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <div class="ck-remix-done">
+              <p class="ck-dialog-copy">
+                Drop the link or 6-character code back in the group chat — dare them to beat your{' '}
+                <strong>{totalDepth.toLocaleString()}m</strong>.
+              </p>
+
+              {!remixResult.fallback && (
+                <div class="ck-share-field-box">
+                  <label for={`${uid}-rm-code`} class="ck-field-label">
+                    6-CHAR SHORT CODE (CUSTOMKRILLION.COM/C)
+                  </label>
+                  <div class="ck-score-input-row">
+                    <input
+                      id={`${uid}-rm-code`}
+                      type="text"
+                      readOnly
+                      value={remixResult.id.toUpperCase()}
+                      class="ck-pixel-input ck-code-readonly"
+                    />
+                    <button
+                      type="button"
+                      class="btn-cyan ck-btn-compact"
+                      data-copied={remixCopiedKey === 'code' ? '' : undefined}
+                      onClick={() => copyRemixField('code', remixResult.id.toUpperCase())}
+                    >
+                      {remixCopiedKey === 'code' ? 'COPIED ✓' : 'COPY CODE'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div class="ck-share-field-box">
+                <label for={`${uid}-rm-url`} class="ck-field-label">
+                  CHALLENGE LINK
+                </label>
+                <div class="ck-score-input-row">
+                  <input
+                    id={`${uid}-rm-url`}
+                    type="text"
+                    readOnly
+                    value={remixResult.playerUrl}
+                    class="ck-pixel-input"
+                  />
+                  <button
+                    type="button"
+                    class="btn-descend ck-btn-compact"
+                    data-copied={remixCopiedKey === 'link' ? '' : undefined}
+                    onClick={() => copyRemixField('link', remixResult.playerUrl)}
+                  >
+                    {remixCopiedKey === 'link' ? 'COPIED ✓' : 'COPY LINK'}
+                  </button>
+                </div>
+              </div>
+
+              {remixResult.editUrl && (
+                <div class="ck-share-field-box ck-secret-box">
+                  <label for={`${uid}-rm-edit`} class="ck-field-label">
+                    PRIVATE #EDIT RECOVERY LINK (WEBVIEW SAFE)
+                  </label>
+                  <div class="ck-score-input-row">
+                    <input
+                      id={`${uid}-rm-edit`}
+                      type="text"
+                      readOnly
+                      value={remixResult.editUrl}
+                      class="ck-pixel-input"
+                    />
+                    <button
+                      type="button"
+                      class="btn-quiet ck-btn-compact"
+                      data-copied={remixCopiedKey === 'edit' ? '' : undefined}
+                      onClick={() => copyRemixField('edit', remixResult.editUrl)}
+                    >
+                      {remixCopiedKey === 'edit' ? 'SAVED ✓' : 'COPY #EDIT'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <span class="ck-copy-tip-inline" role="status">
+                {remixCopyStatus}
+              </span>
+
+              <div class="ck-dialog-actions-end">
+                <a href={remixResult.playerUrl} class="btn-cyan ck-btn-compact">
+                  OPEN NEW DIVE →
+                </a>
+                <button
+                  type="button"
+                  class="btn-quiet ck-btn-compact"
+                  onClick={() => remixDialogRef.current?.close()}
+                >
+                  DONE
+                </button>
+              </div>
+            </div>
+          )}
         </div>
-      )}
+      </dialog>
 
       {/* Native Light-Dismiss Creator Manage Dialog */}
       <dialog
@@ -1643,9 +2288,26 @@ export default function DivePlayer({
           </p>
 
           {promoteStatus && (
-            <p class="ck-status-msg" role="status">
-              {promoteStatus}
-            </p>
+            <div class="ck-shoutback-bar">
+              <p class="ck-status-msg" role="status">
+                {promoteStatus}
+              </p>
+              {lastPromoted && diveCode && (
+                <div class="ck-shoutback-actions">
+                  <button
+                    type="button"
+                    class="btn-descend ck-btn-compact"
+                    data-copied={shoutCopied ? '' : undefined}
+                    onClick={handleCopyGroupShoutout}
+                  >
+                    {shoutCopied ? 'COPIED SHOUT-OUT ✓' : 'COPY GROUP SHOUT-OUT'}
+                  </button>
+                  <span class="ck-copy-tip-inline" role="status">
+                    {shoutStatus}
+                  </span>
+                </div>
+              )}
+            </div>
           )}
 
           {topMissed.length === 0 ? (
@@ -1680,11 +2342,28 @@ export default function DivePlayer({
             </div>
           )}
 
-          <form method="dialog" class="ck-dialog-actions-end">
-            <button type="submit" value="done" class="btn-quiet">
-              CLOSE
-            </button>
-          </form>
+          <div class="ck-dialog-actions-end">
+            {diveCode && editToken && (
+              <>
+                <button
+                  type="button"
+                  class="btn-cyan ck-btn-compact"
+                  data-copied={privCopied ? '' : undefined}
+                  onClick={handleCopyPrivateEditLink}
+                >
+                  {privCopied ? 'SAVED #EDIT LINK ✓' : 'COPY PRIVATE #EDIT LINK'}
+                </button>
+                <span class="ck-copy-tip-inline" role="status">
+                  {privStatus}
+                </span>
+              </>
+            )}
+            <form method="dialog">
+              <button type="submit" value="done" class="btn-quiet">
+                CLOSE
+              </button>
+            </form>
+          </div>
         </div>
       </dialog>
     </div>

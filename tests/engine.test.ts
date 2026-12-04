@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { inflateSync } from 'node:zlib';
 import { WORD_PACKS, SCENARIO_TEMPLATES, REEL_PRESETS } from '../src/data/packs.ts';
 import { VERTICAL_DECK_LIST, getVerticalDeck } from '../src/data/verticalDecks.ts';
+import { renderDynamicOgPng } from '../worker/ogPng.ts';
 import {
   decodeDiveFallbackPayload,
   encodeDiveFallbackPayload,
@@ -168,5 +170,64 @@ assert.equal('email' in cleanedProps, false);
 assert.equal('userpassword' in cleanedProps, false);
 assert.equal('apitoken' in cleanedProps, false);
 assert.equal(String(cleanedProps.verylong).length, 80);
+
+// 11. Viral shortcode path normalization, social channels, and 3-round friends-1v1 preset
+assert.equal(normalizeAnalyticsPath('/c'), '/c/');
+assert.equal(normalizeAnalyticsPath('/c/K7M9P2/'), '/c/:code/');
+assert.equal(classifyRouteGroup('/c/'), 'code_entry');
+assert.equal(classifyRouteGroup('/c/k7m9p2/'), 'code_entry');
+assert.equal(classifyTrafficSource('https://l.snapchat.com/', '', 'customkrillion.com'), 'snapchat');
+assert.equal(classifyTrafficSource('https://wa.me/', '', 'customkrillion.com'), 'whatsapp');
+assert.equal(classifyTrafficSource('https://t.me/share', '', 'customkrillion.com'), 'telegram');
+
+const friendsPreset = SCENARIO_TEMPLATES.find((t) => t.id === 'friends-1v1')!;
+assert.ok(friendsPreset);
+assert.equal(friendsPreset.config.prompts.length, 3, 'friends-1v1 should stay fast at 3 rounds');
+
+// 12. Dynamic pixel PNG OG generator (/og/:code.png)
+const ogPng = await renderDynamicOgPng({
+  code: 'k7m9p2',
+  title: 'Friday Minecraft Challenge https://evil.example.com',
+  creator: 'Steve',
+  promptCount: 3,
+  plays: 42,
+  topDepth: 6840,
+  playerCount: 11,
+});
+assert.ok(ogPng instanceof Uint8Array);
+assert.deepEqual(
+  Array.from(ogPng.subarray(0, 8)),
+  [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+  'OG PNG must start with PNG magic header'
+);
+const view = new DataView(ogPng.buffer, ogPng.byteOffset, ogPng.byteLength);
+assert.equal(view.getUint32(16), 1200, 'OG PNG width must be 1200');
+assert.equal(view.getUint32(20), 630, 'OG PNG height must be 630');
+
+// Locate IDAT chunk and verify zlib decompression size matches 630 * (1 + 1200 * 4)
+let offset = 8;
+let idatData: Uint8Array | null = null;
+let sawIend = false;
+while (offset + 8 <= ogPng.length) {
+  const len = view.getUint32(offset);
+  const type = String.fromCharCode(
+    ogPng[offset + 4],
+    ogPng[offset + 5],
+    ogPng[offset + 6],
+    ogPng[offset + 7]
+  );
+  if (type === 'IDAT') {
+    idatData = ogPng.subarray(offset + 8, offset + 8 + len);
+  }
+  if (type === 'IEND') {
+    sawIend = true;
+    break;
+  }
+  offset += 12 + len;
+}
+assert.ok(idatData && idatData.length > 0, 'OG PNG must contain IDAT chunk');
+assert.equal(sawIend, true, 'OG PNG must end with IEND chunk');
+const inflated = inflateSync(idatData);
+assert.equal(inflated.length, 630 * (1 + 1200 * 4), 'Inflated PNG scanlines must match 1200x630 RGBA');
 
 console.log('✅ All CustomKrillion core engine tests passed!');

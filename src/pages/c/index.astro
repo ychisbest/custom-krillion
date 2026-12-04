@@ -1,0 +1,18 @@
+---
+import ShortCodeEntry from '../../components/ShortCodeEntry.tsx';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+
+const title = 'Enter Dive Code – Jump Into a Custom Krillion Challenge';
+const description =
+  'Type a 6-character Custom Krillion short code from TikTok, Instagram Story, Snapchat, or Discord to open your friend’s deep-sea dive instantly.';
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  canonicalPath="/c/"
+  noindex={true}
+  allowSocialBar={false}
+>
+  <ShortCodeEntry client:load />
+</BaseLayout>

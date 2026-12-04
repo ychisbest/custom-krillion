@@ -152,6 +152,9 @@ const schemas = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
           if (/(^|\.)google\./.test(h)) return 'google';
           if (/(^|\.)bing\.com$/.test(h)) return 'bing';
           if (/(^|\.)tiktok\.com$/.test(h)) return 'tiktok';
+          if (/(^|\.)snapchat\.com$/.test(h)) return 'snapchat';
+          if (/(^|\.)(whatsapp\.com|wa\.me)$/.test(h)) return 'whatsapp';
+          if (/(^|\.)(t\.me|telegram\.org)$/.test(h)) return 'telegram';
           if (/(^|\.)reddit\.com$|redd\.it$/.test(h)) return 'reddit';
           if (/(^|\.)discord\.(com|gg)$/.test(h)) return 'discord';
           if (/(^|\.)github\.(com|io)$/.test(h)) return 'github';
@@ -167,6 +170,8 @@ const schemas = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
         var PRIORITY = {
           page_view: 1,
           dive_finish: 1,
+          dive_remix_publish: 1,
+          code_join_submit: 1,
           maker_publish_success: 1,
           maker_publish_error: 1,
           smartlink_fire: 1,
@@ -216,10 +221,24 @@ const schemas = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
 
         function enqueue(name, props) {
           if (!name || typeof name !== 'string') return;
+          var payload = props === undefined ? {} : props;
+          if (window.__LINEAGE__ && payload && typeof payload === 'object' && !Array.isArray(payload)) {
+            var lin = window.__LINEAGE__;
+            var merged = {};
+            for (var k in payload) {
+              if (Object.prototype.hasOwnProperty.call(payload, k)) merged[k] = payload[k];
+            }
+            if (merged.dive_id === undefined && lin.diveId) merged.dive_id = lin.diveId;
+            if (merged.parent_id === undefined && lin.parentId) merged.parent_id = lin.parentId;
+            if (merged.root_id === undefined && lin.rootId) merged.root_id = lin.rootId;
+            if (merged.gen === undefined && typeof lin.gen === 'number') merged.gen = lin.gen;
+            if (merged.ch === undefined && lin.ch) merged.ch = lin.ch;
+            payload = merged;
+          }
           q.push({
             event: name,
             path: location.pathname,
-            props: props === undefined ? {} : props,
+            props: payload,
           });
           if (q.length >= 8) {
             flush(false);
@@ -247,8 +266,10 @@ const schemas = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
         if (u) {
           var med = (u.searchParams.get('utm_medium') || '').trim().slice(0, 40);
           var camp = (u.searchParams.get('utm_campaign') || '').trim().slice(0, 60);
+          var ch = (u.searchParams.get('ch') || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 32);
           if (med) pvProps.utm_medium = med;
           if (camp) pvProps.utm_campaign = camp;
+          if (ch) pvProps.ch = ch;
         }
         enqueue('page_view', pvProps);
 
