@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { SCENARIO_TEMPLATES, WORD_PACKS } from '../data/packs.ts';
 import { getVerticalDeck } from '../data/verticalDecks.ts';
 import { trackEvent } from '../lib/analytics.ts';
@@ -26,6 +26,12 @@ import { Icon, type IconName } from './Icons.tsx';
 import { TierSprite } from './PixelSprites.tsx';
 
 const DRAFT_STORAGE_KEY = 'ck_maker_draft_v1';
+
+type MakerConfirmAction =
+  | { kind: 'clear_answers'; promptIdx: number }
+  | { kind: 'switch_template'; templateId: string; templateTitle: string }
+  | { kind: 'load_pack'; promptIdx: number; packId: string; packTitle: string }
+  | { kind: 'delete_round'; promptIdx: number };
 
 const SCENARIO_ICON: Record<string, IconName> = {
   'birthday-gift': 'gift',
@@ -72,9 +78,13 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   const [copyStatus, setCopyStatus] = useState('');
 
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [clearDialogPromptIdx, setClearDialogPromptIdx] = useState<number | null>(null);
+  const [hasDirtyEdits, setHasDirtyEdits] = useState(false);
+  const [dirtyPromptIds, setDirtyPromptIds] = useState<Record<string, boolean>>({});
+  const [confirmAction, setConfirmAction] = useState<MakerConfirmAction | null>(null);
+  const [selectResetSeq, setSelectResetSeq] = useState(0);
   const shareDialogRef = useRef<HTMLDialogElement | null>(null);
-  const clearDialogRef = useRef<HTMLDialogElement | null>(null);
+  const confirmDialogRef = useRef<HTMLDialogElement | null>(null);
+  const confirmedGuardRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const firstEditAtRef = useRef<number | null>(null);
 
@@ -85,13 +95,20 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     }
   }
 
+  function markDirty(promptId?: string) {
+    setHasDirtyEdits(true);
+    if (promptId) {
+      setDirtyPromptIds((prev) => (prev[promptId] ? prev : { ...prev, [promptId]: true }));
+    }
+  }
+
   useEffect(() => {
     setOwnedDives(getOwnedDives());
     if (shareDialogRef.current) {
       attachDialogLightDismissFallback(shareDialogRef.current);
     }
-    if (clearDialogRef.current) {
-      attachDialogLightDismissFallback(clearDialogRef.current);
+    if (confirmDialogRef.current) {
+      attachDialogLightDismissFallback(confirmDialogRef.current);
     }
 
     const url = new URL(window.location.href);
@@ -114,6 +131,8 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
         setBulkDrafts({});
         setShowAllAnswersByPrompt({});
         setEditingNoteTarget(null);
+        setHasDirtyEdits(true);
+        setDirtyPromptIds(Object.fromEntries(deck.dive.prompts.map((item) => [item.id, true])));
         setAutoSaveLabel(`Loaded ${deck.shortLabel}`);
         trackEvent('maker_deck_clone', { deck: deck.id });
         return;
@@ -123,6 +142,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     if (qPack) {
       const pack = WORD_PACKS.find((p) => p.id === qPack);
       if (pack) {
+        const clonedId = `p-${Date.now()}`;
         setConfig({
           title: `${pack.title} · Custom Krillion`,
           subtitle: pack.description,
@@ -132,7 +152,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
           revealBestAfterRound: true,
           prompts: [
             {
-              id: `p-${Date.now()}`,
+              id: clonedId,
               prompt: pack.prompt,
               matchMode: 'smart',
               packId: pack.id,
@@ -141,6 +161,8 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
           ],
         });
         setExpandedPromptIdx(0);
+        setHasDirtyEdits(true);
+        setDirtyPromptIds({ [clonedId]: true });
         return;
       }
     }
@@ -149,8 +171,10 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
       setConfig((prev) => {
         const next = structuredClone(prev);
         next.prompts[0].prompt = qPrompt;
+        setDirtyPromptIds({ [next.prompts[0].id]: true });
         return next;
       });
+      setHasDirtyEdits(true);
       return;
     }
 
@@ -161,6 +185,8 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
           const parsed = normalizeImportedDiveJson(JSON.parse(saved));
           if (parsed) {
             setConfig(parsed);
+            setHasDirtyEdits(true);
+            setDirtyPromptIds(Object.fromEntries(parsed.prompts.map((item) => [item.id, true])));
             setAutoSaveLabel('Restored draft');
           }
         }
@@ -169,6 +195,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   }, [presetId, initialPromptText]);
 
   useEffect(() => {
+    if (!hasDirtyEdits) return;
     const timer = window.setTimeout(() => {
       try {
         localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(config));
@@ -176,7 +203,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
       } catch {}
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [config]);
+  }, [config, hasDirtyEdits]);
 
   async function loadRemoteDiveForEdit(id: string, token: string) {
     try {
@@ -190,13 +217,15 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
           setEditingNoteTarget(null);
           setEditingDiveId(id);
           setEditingToken(token);
+          setHasDirtyEdits(true);
+          setDirtyPromptIds(Object.fromEntries(parsed.prompts.map((item) => [item.id, true])));
           setAutoSaveLabel(`Editing /d/${id}/`);
         }
       }
     } catch {}
   }
 
-  function applyScenarioTemplate(templateId: string) {
+  function performApplyScenarioTemplate(templateId: string) {
     const found = SCENARIO_TEMPLATES.find((t) => t.id === templateId);
     if (!found) return;
     markFirstEdit('template');
@@ -207,8 +236,29 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     setBulkDrafts({});
     setExpandedPromptIdx(0);
     setEditingNoteTarget(null);
+    setPublishError('');
+    setHasDirtyEdits(false);
+    setDirtyPromptIds({});
+    try {
+      localStorage.removeItem(DRAFT_STORAGE_KEY);
+    } catch {}
     setConfig(structuredClone(found.config));
     setAutoSaveLabel(`Loaded ${found.title}`);
+  }
+
+  function applyScenarioTemplate(templateId: string) {
+    const found = SCENARIO_TEMPLATES.find((t) => t.id === templateId);
+    if (!found) return;
+    if (hasDirtyEdits) {
+      confirmedGuardRef.current = false;
+      setConfirmAction({
+        kind: 'switch_template',
+        templateId: found.id,
+        templateTitle: found.title,
+      });
+      return;
+    }
+    performApplyScenarioTemplate(found.id);
   }
 
   function updatePrompt(idx: number, patch: Partial<PromptConfig>) {
@@ -219,9 +269,9 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     });
   }
 
-  function loadPackIntoPrompt(promptIdx: number, packId: string) {
+  function performLoadPackIntoPrompt(promptIdx: number, packId: string) {
     const pack = WORD_PACKS.find((p) => p.id === packId);
-    if (!pack) return;
+    if (!pack || !config.prompts[promptIdx]) return;
     markFirstEdit('pack');
     trackEvent('maker_pack_load', { pack_id: packId, round_idx: promptIdx + 1 });
     const pid = config.prompts[promptIdx].id;
@@ -233,11 +283,33 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     });
     setBulkDrafts((prev) => ({ ...prev, [pid]: serializeAnswersToBulk(answers) }));
     setEditingNoteTarget(null);
+    setPublishError('');
+    setHasDirtyEdits(true);
+    setDirtyPromptIds((prev) => ({ ...prev, [pid]: false }));
+  }
+
+  function loadPackIntoPrompt(promptIdx: number, packId: string) {
+    if (!packId) return;
+    const pack = WORD_PACKS.find((p) => p.id === packId);
+    const target = config.prompts[promptIdx];
+    if (!pack || !target) return;
+    if (target.answers.length > 0 && dirtyPromptIds[target.id]) {
+      confirmedGuardRef.current = false;
+      setConfirmAction({
+        kind: 'load_pack',
+        promptIdx,
+        packId: pack.id,
+        packTitle: pack.title,
+      });
+      return;
+    }
+    performLoadPackIntoPrompt(promptIdx, pack.id);
   }
 
   function addPromptCard() {
     if (config.prompts.length >= 30) return;
     markFirstEdit('round_add');
+    markDirty();
     const fallbackPack = WORD_PACKS[config.prompts.length % WORD_PACKS.length];
     const newId = `p-${Date.now()}-${config.prompts.length + 1}`;
     const nextIdx = config.prompts.length;
@@ -259,14 +331,23 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     trackEvent('maker_round_action', { action: 'add', rounds: nextIdx + 1 });
   }
 
-  function removePromptCard(idx: number) {
+  function performRemovePromptCard(idx: number) {
     if (config.prompts.length <= 1) return;
     markFirstEdit('round_delete');
+    markDirty();
+    const removedId = config.prompts[idx]?.id;
     const nextLen = config.prompts.length - 1;
     setConfig((prev) => ({
       ...prev,
       prompts: prev.prompts.filter((_, i) => i !== idx),
     }));
+    if (removedId) {
+      setDirtyPromptIds((prev) => {
+        const next = { ...prev };
+        delete next[removedId];
+        return next;
+      });
+    }
     setEditingNoteTarget(null);
     if (expandedPromptIdx >= nextLen) {
       setExpandedPromptIdx(Math.max(0, nextLen - 1));
@@ -276,10 +357,22 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     trackEvent('maker_round_action', { action: 'delete', rounds: nextLen });
   }
 
+  function removePromptCard(idx: number) {
+    if (config.prompts.length <= 1) return;
+    const target = config.prompts[idx];
+    if (target && target.answers.length > 0) {
+      confirmedGuardRef.current = false;
+      setConfirmAction({ kind: 'delete_round', promptIdx: idx });
+      return;
+    }
+    performRemovePromptCard(idx);
+  }
+
   function movePromptCard(idx: number, dir: -1 | 1) {
     const target = idx + dir;
     if (target < 0 || target >= config.prompts.length) return;
     markFirstEdit('round_move');
+    markDirty();
     setConfig((prev) => {
       const next = structuredClone(prev);
       const [item] = next.prompts.splice(idx, 1);
@@ -299,6 +392,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     const text = (newAnsText[p.id] || '').trim();
     if (!text) return;
     markFirstEdit('answer_add');
+    markDirty(p.id);
     const tier = newAnsTier[p.id] || 'rare';
     const note = (newAnsNote[p.id] || '').trim().slice(0, 60);
     const nextAnswers: AnswerEntry[] = [
@@ -316,6 +410,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   function cycleAnswerTier(promptIdx: number, ansIdx: number) {
     markFirstEdit('answer_tier');
     const p = config.prompts[promptIdx];
+    markDirty(p.id);
     const cur = p.answers[ansIdx];
     const nextTier = TIER_ORDER[(TIER_ORDER.indexOf(cur.tier) + 1) % TIER_ORDER.length];
     const nextAnswers = p.answers.map((a, i) => (i === ansIdx ? { ...a, tier: nextTier } : a));
@@ -326,6 +421,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   function updateAnswerNote(promptIdx: number, ansIdx: number, note: string) {
     markFirstEdit('answer_note');
     const p = config.prompts[promptIdx];
+    markDirty(p.id);
     const nextAnswers = p.answers.map((a, i) =>
       i === ansIdx ? { ...a, note: note.slice(0, 60) || undefined } : a
     );
@@ -336,6 +432,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     const p = config.prompts[promptIdx];
     if (p.answers.length === 0) return;
     markFirstEdit('answer_remove');
+    markDirty(p.id);
     const nextAnswers = p.answers.filter((_, i) => i !== ansIdx);
     updatePrompt(promptIdx, { answers: nextAnswers });
     setBulkDrafts((prev) =>
@@ -347,16 +444,38 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     trackEvent('maker_answer_action', { action: 'remove' });
   }
 
-  useEffect(() => {
-    if (clearDialogPromptIdx !== null && clearDialogRef.current && !clearDialogRef.current.open) {
-      clearDialogRef.current.showModal();
+  useLayoutEffect(() => {
+    const dlg = confirmDialogRef.current;
+    if (!dlg) return;
+    if (confirmAction !== null) {
+      if (!dlg.open) dlg.showModal();
+    } else if (dlg.open) {
+      dlg.close();
     }
-  }, [clearDialogPromptIdx]);
+  }, [confirmAction]);
+
+  function cancelConfirmDialog() {
+    const active = confirmAction;
+    confirmedGuardRef.current = true;
+    if (active) {
+      if (active.kind !== 'clear_answers') {
+        trackEvent('maker_overwrite_guard', { kind: active.kind, confirmed: false });
+      }
+      if (active.kind === 'load_pack') {
+        setSelectResetSeq((s) => s + 1);
+      }
+    }
+    setConfirmAction(null);
+    if (confirmDialogRef.current?.open) {
+      confirmDialogRef.current.close();
+    }
+  }
 
   function openClearAnswersDialog(promptIdx: number) {
     const p = config.prompts[promptIdx];
     if (!p || p.answers.length === 0) return;
-    setClearDialogPromptIdx(promptIdx);
+    confirmedGuardRef.current = false;
+    setConfirmAction({ kind: 'clear_answers', promptIdx });
   }
 
   function confirmClearRoundAnswers(promptIdx: number) {
@@ -364,6 +483,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     if (!p) return;
     const clearedCount = p.answers.length;
     markFirstEdit('answer_clear_all');
+    markDirty(p.id);
     updatePrompt(promptIdx, { answers: [], packId: undefined });
     setBulkDrafts((prev) => ({ ...prev, [p.id]: '' }));
     setShowAllAnswersByPrompt((prev) => ({ ...prev, [p.id]: false }));
@@ -373,13 +493,16 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     setPublishError('');
     setAutoSaveLabel(`Cleared ${clearedCount} answers in Round ${promptIdx + 1}`);
     trackEvent('maker_answer_action', { action: 'clear_round', count: clearedCount });
-    clearDialogRef.current?.close();
-    setClearDialogPromptIdx(null);
+    confirmedGuardRef.current = true;
+    confirmDialogRef.current?.close();
+    setConfirmAction(null);
   }
 
   function confirmClearAllRoundsAnswers() {
     const totalCleared = config.prompts.reduce((sum, item) => sum + item.answers.length, 0);
     markFirstEdit('answer_clear_all_rounds');
+    setHasDirtyEdits(true);
+    setDirtyPromptIds(Object.fromEntries(config.prompts.map((item) => [item.id, true])));
     const emptyBulk: Record<string, string> = {};
     for (const item of config.prompts) {
       emptyBulk[item.id] = '';
@@ -394,8 +517,9 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     setPublishError('');
     setAutoSaveLabel(`Cleared all ${totalCleared} answers`);
     trackEvent('maker_answer_action', { action: 'clear_all_rounds', count: totalCleared });
-    clearDialogRef.current?.close();
-    setClearDialogPromptIdx(null);
+    confirmedGuardRef.current = true;
+    confirmDialogRef.current?.close();
+    setConfirmAction(null);
   }
 
   function handleExportJson() {
@@ -424,6 +548,8 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
           setExpandedPromptIdx(0);
           setEditingNoteTarget(null);
           setPublishError('');
+          setHasDirtyEdits(true);
+          setDirtyPromptIds(Object.fromEntries(parsed.prompts.map((item) => [item.id, true])));
           setAutoSaveLabel(`Imported ${file.name}`);
           trackEvent('maker_json_import', { ok: true, rounds: parsed.prompts.length });
         } else {
@@ -497,6 +623,8 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
             total_answers: totalAnswers,
             ms_since_first_edit: msSinceFirstEdit,
           });
+          setHasDirtyEdits(false);
+          setDirtyPromptIds({});
           shareDialogRef.current?.showModal();
           setPublishing(false);
           return;
@@ -529,6 +657,8 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
           total_answers: totalAnswers,
           ms_since_first_edit: msSinceFirstEdit,
         });
+        setHasDirtyEdits(false);
+        setDirtyPromptIds({});
         shareDialogRef.current?.showModal();
         setPublishing(false);
         return;
@@ -643,6 +773,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                 value={config.title}
                 onInput={(e) => {
                   markFirstEdit('title');
+                  markDirty();
                   setPublishError('');
                   setConfig({ ...config, title: (e.currentTarget as HTMLInputElement).value });
                 }}
@@ -662,6 +793,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                 value={config.creatorName || ''}
                 onInput={(e) => {
                   markFirstEdit('creator');
+                  markDirty();
                   setConfig({ ...config, creatorName: (e.currentTarget as HTMLInputElement).value });
                 }}
                 placeholder="e.g. Sam, Period 3 Bio, Campus MUN"
@@ -686,6 +818,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                         checked={config.timerSeconds === sec}
                         onChange={() => {
                           markFirstEdit('timer');
+                          markDirty();
                           trackEvent('maker_config_change', { key: 'timer', value: sec });
                           setConfig({ ...config, timerSeconds: sec });
                         }}
@@ -711,6 +844,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                     checked={config.defaultMatchMode !== 'strict'}
                     onChange={(e) => {
                       markFirstEdit('smart_match');
+                      markDirty();
                       const nextMode = (e.currentTarget as HTMLInputElement).checked ? 'smart' : 'strict';
                       trackEvent('maker_config_change', { key: 'smart_match', value: nextMode });
                       setConfig({
@@ -738,6 +872,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                     checked={Boolean(config.gift?.enabled)}
                     onChange={(e) => {
                       markFirstEdit('gift_enabled');
+                      markDirty();
                       const checked = (e.currentTarget as HTMLInputElement).checked;
                       trackEvent('maker_config_change', { key: 'gift_enabled', value: checked });
                       setConfig({
@@ -775,12 +910,14 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                     type="text"
                     maxLength={40}
                     value={config.gift.recipientName || ''}
-                    onInput={(e) =>
+                    onInput={(e) => {
+                      markFirstEdit('gift_recipient');
+                      markDirty();
                       setConfig({
                         ...config,
                         gift: { ...config.gift!, recipientName: (e.currentTarget as HTMLInputElement).value },
-                      })
-                    }
+                      });
+                    }}
                     placeholder="e.g. Jordan"
                     class="ck-pixel-input"
                   />
@@ -795,12 +932,14 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                     type="text"
                     maxLength={200}
                     value={config.gift.introMessage || ''}
-                    onInput={(e) =>
+                    onInput={(e) => {
+                      markFirstEdit('gift_intro');
+                      markDirty();
                       setConfig({
                         ...config,
                         gift: { ...config.gift!, introMessage: (e.currentTarget as HTMLInputElement).value },
-                      })
-                    }
+                      });
+                    }}
                     class="ck-pixel-input"
                   />
                 </div>
@@ -815,12 +954,14 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                   type="text"
                   maxLength={200}
                   value={config.gift.finaleMessage || ''}
-                  onInput={(e) =>
+                  onInput={(e) => {
+                    markFirstEdit('gift_finale');
+                    markDirty();
                     setConfig({
                       ...config,
                       gift: { ...config.gift!, finaleMessage: (e.currentTarget as HTMLInputElement).value },
-                    })
-                  }
+                    });
+                  }}
                   class="ck-pixel-input"
                 />
               </div>
@@ -930,6 +1071,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                       Pre-fill Round {idx + 1} from 15 graded word packs
                     </label>
                     <select
+                      key={`${p.id}-${p.packId || 'none'}-${selectResetSeq}`}
                       id={`${uid}-pack-${p.id}`}
                       name={`pack-${idx}`}
                       value={p.packId || ''}
@@ -988,6 +1130,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                     value={p.prompt}
                     onInput={(e) => {
                       markFirstEdit('prompt_text');
+                      markDirty(p.id);
                       updatePrompt(idx, { prompt: (e.currentTarget as HTMLInputElement).value });
                     }}
                     placeholder="e.g. Name our favorite late-night food spot..."
@@ -1226,6 +1369,8 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                       value={bulkValue}
                       onInput={(e) => {
                         const raw = (e.currentTarget as HTMLTextAreaElement).value;
+                        markFirstEdit('bulk_paste');
+                        markDirty(p.id);
                         setBulkDrafts({ ...bulkDrafts, [p.id]: raw });
                         const parsed = raw.trim() ? parseBulkAnswers(raw) : [];
                         updatePrompt(idx, { answers: parsed });
@@ -1406,70 +1551,109 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
         </div>
       </dialog>
 
-      {/* 2-Step Clear All Answers Confirmation Modal */}
+      {/* Unified 2-Step Confirmation Modal (Clear Answers + Overwrite / Delete Guards) */}
       {(() => {
-        const clearTargetIdx =
-          clearDialogPromptIdx !== null && clearDialogPromptIdx >= 0 && clearDialogPromptIdx < config.prompts.length
-            ? clearDialogPromptIdx
-            : null;
-        const clearTargetPrompt = clearTargetIdx !== null ? config.prompts[clearTargetIdx] : null;
         const totalAnswersCount = config.prompts.reduce((sum, item) => sum + item.answers.length, 0);
+        const promptForClear =
+          confirmAction?.kind === 'clear_answers' &&
+          confirmAction.promptIdx >= 0 &&
+          confirmAction.promptIdx < config.prompts.length
+            ? config.prompts[confirmAction.promptIdx]
+            : null;
+        const promptForPack =
+          confirmAction?.kind === 'load_pack' &&
+          confirmAction.promptIdx >= 0 &&
+          confirmAction.promptIdx < config.prompts.length
+            ? config.prompts[confirmAction.promptIdx]
+            : null;
+        const promptForDelete =
+          confirmAction?.kind === 'delete_round' &&
+          confirmAction.promptIdx >= 0 &&
+          confirmAction.promptIdx < config.prompts.length
+            ? config.prompts[confirmAction.promptIdx]
+            : null;
+
+        let eyebrow = 'CONFIRM ACTION';
+        let titleText = 'Confirm Action?';
+        if (confirmAction?.kind === 'clear_answers') {
+          eyebrow = 'CONFIRM CLEAR';
+          titleText = `Clear Round ${confirmAction.promptIdx + 1} Answers?`;
+        } else if (confirmAction?.kind === 'switch_template') {
+          eyebrow = 'UNSAVED CHANGES';
+          titleText = `Switch to “${confirmAction.templateTitle}”?`;
+        } else if (confirmAction?.kind === 'load_pack') {
+          eyebrow = 'REPLACE ROUND';
+          titleText = `Load “${confirmAction.packTitle}” Into Round ${confirmAction.promptIdx + 1}?`;
+        } else if (confirmAction?.kind === 'delete_round') {
+          eyebrow = 'CONFIRM DELETE';
+          titleText = `Delete Round ${confirmAction.promptIdx + 1}?`;
+        }
 
         return (
           <dialog
-            ref={clearDialogRef}
+            ref={confirmDialogRef}
             closedby="any"
-            aria-labelledby={`${uid}-clear-title`}
+            aria-labelledby={`${uid}-confirm-title`}
             class="ck-site-dialog"
             onClose={() => {
-              if (clearDialogRef.current) clearDialogRef.current.returnValue = '';
-              setClearDialogPromptIdx(null);
+              if (confirmDialogRef.current) confirmDialogRef.current.returnValue = '';
+              if (confirmDialogRef.current?.open) return;
+              if (!confirmedGuardRef.current && confirmAction) {
+                confirmedGuardRef.current = true;
+                if (confirmAction.kind !== 'clear_answers') {
+                  trackEvent('maker_overwrite_guard', { kind: confirmAction.kind, confirmed: false });
+                }
+                if (confirmAction.kind === 'load_pack') {
+                  setSelectResetSeq((s) => s + 1);
+                }
+              }
+              setConfirmAction(null);
             }}
           >
             <div class="ck-site-dialog-panel">
               <header class="ck-site-dialog-header">
                 <div>
-                  <p class="ck-site-dialog-eyebrow">CONFIRM CLEAR</p>
-                  <h2 id={`${uid}-clear-title`}>
-                    {clearTargetIdx !== null ? `Clear Round ${clearTargetIdx + 1} Answers?` : 'Clear Answers?'}
-                  </h2>
+                  <p class="ck-site-dialog-eyebrow">{eyebrow}</p>
+                  <h2 id={`${uid}-confirm-title`}>{titleText}</h2>
                 </div>
-                <form method="dialog">
-                  <button
-                    type="submit"
-                    value="close"
-                    class="ck-site-dialog-close"
-                    aria-label="Cancel clear answers"
-                  >
-                    ×
-                  </button>
-                </form>
+                <button
+                  type="button"
+                  value="close"
+                  class="ck-site-dialog-close"
+                  aria-label="Cancel confirmation dialog"
+                  onClick={cancelConfirmDialog}
+                >
+                  ×
+                </button>
               </header>
 
-              {clearTargetPrompt && clearTargetIdx !== null && (
+              {confirmAction?.kind === 'clear_answers' && promptForClear && (
                 <>
                   <p class="ck-dialog-copy">
-                    Remove all <strong>{clearTargetPrompt.answers.length}</strong> answers from “
-                    {clearTargetPrompt.prompt || 'Untitled prompt'}”? You can type your own answers from scratch or
+                    Remove all <strong>{promptForClear.answers.length}</strong> answers from “
+                    {promptForClear.prompt || 'Untitled prompt'}”? You can type your own answers from scratch or
                     re-load a starter pack anytime.
                   </p>
 
                   <div class="ck-dialog-actions-end">
-                    <form method="dialog">
-                      <button type="submit" value="cancel" class="btn-quiet ck-btn-compact">
-                        CANCEL
-                      </button>
-                    </form>
+                    <button
+                      type="button"
+                      value="cancel"
+                      class="btn-quiet ck-btn-compact"
+                      onClick={cancelConfirmDialog}
+                    >
+                      CANCEL
+                    </button>
                     <button
                       type="button"
                       class="btn-danger-solid ck-btn-compact"
-                      onClick={() => confirmClearRoundAnswers(clearTargetIdx)}
+                      onClick={() => confirmClearRoundAnswers(confirmAction.promptIdx)}
                     >
-                      YES, CLEAR {clearTargetPrompt.answers.length} ANSWERS
+                      YES, CLEAR {promptForClear.answers.length} ANSWERS
                     </button>
                   </div>
 
-                  {config.prompts.length > 1 && totalAnswersCount > clearTargetPrompt.answers.length && (
+                  {config.prompts.length > 1 && totalAnswersCount > promptForClear.answers.length && (
                     <div class="ck-dialog-secondary-clear">
                       <span>Want a completely blank deck?</span>
                       <button type="button" class="ck-danger-text-btn" onClick={confirmClearAllRoundsAnswers}>
@@ -1477,6 +1661,105 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                       </button>
                     </div>
                   )}
+                </>
+              )}
+
+              {confirmAction?.kind === 'switch_template' && (
+                <>
+                  <p class="ck-dialog-copy">
+                    Loading preset <strong>{confirmAction.templateTitle}</strong> will replace your current{' '}
+                    {config.prompts.length} rounds and any unsaved edits in “{config.title || 'this draft'}”.
+                  </p>
+
+                  <div class="ck-dialog-actions-end">
+                    <button
+                      type="button"
+                      value="cancel"
+                      class="btn-quiet ck-btn-compact"
+                      onClick={cancelConfirmDialog}
+                    >
+                      KEEP MY DRAFT
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-danger-solid ck-btn-compact"
+                      onClick={() => {
+                        confirmedGuardRef.current = true;
+                        trackEvent('maker_overwrite_guard', { kind: 'switch_template', confirmed: true });
+                        performApplyScenarioTemplate(confirmAction.templateId);
+                        confirmDialogRef.current?.close();
+                        setConfirmAction(null);
+                      }}
+                    >
+                      YES, REPLACE DRAFT
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {confirmAction?.kind === 'load_pack' && promptForPack && (
+                <>
+                  <p class="ck-dialog-copy">
+                    This will replace the prompt and <strong>{promptForPack.answers.length}</strong> edited answers
+                    currently inside Round {confirmAction.promptIdx + 1}.
+                  </p>
+
+                  <div class="ck-dialog-actions-end">
+                    <button
+                      type="button"
+                      value="cancel"
+                      class="btn-quiet ck-btn-compact"
+                      onClick={cancelConfirmDialog}
+                    >
+                      CANCEL
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-danger-solid ck-btn-compact"
+                      onClick={() => {
+                        confirmedGuardRef.current = true;
+                        trackEvent('maker_overwrite_guard', { kind: 'load_pack', confirmed: true });
+                        performLoadPackIntoPrompt(confirmAction.promptIdx, confirmAction.packId);
+                        confirmDialogRef.current?.close();
+                        setConfirmAction(null);
+                      }}
+                    >
+                      YES, REPLACE ROUND
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {confirmAction?.kind === 'delete_round' && promptForDelete && (
+                <>
+                  <p class="ck-dialog-copy">
+                    Remove Round {confirmAction.promptIdx + 1} (“{promptForDelete.prompt || 'Untitled prompt'}”) and
+                    its <strong>{promptForDelete.answers.length}</strong> answers from this dive?
+                  </p>
+
+                  <div class="ck-dialog-actions-end">
+                    <button
+                      type="button"
+                      value="cancel"
+                      class="btn-quiet ck-btn-compact"
+                      onClick={cancelConfirmDialog}
+                    >
+                      CANCEL
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-danger-solid ck-btn-compact"
+                      onClick={() => {
+                        confirmedGuardRef.current = true;
+                        trackEvent('maker_overwrite_guard', { kind: 'delete_round', confirmed: true });
+                        performRemovePromptCard(confirmAction.promptIdx);
+                        confirmDialogRef.current?.close();
+                        setConfirmAction(null);
+                      }}
+                    >
+                      YES, DELETE ROUND
+                    </button>
+                  </div>
                 </>
               )}
             </div>
