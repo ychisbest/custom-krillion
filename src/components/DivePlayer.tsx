@@ -62,6 +62,25 @@ interface ExitingPromptInfo {
   hint: string;
 }
 
+const LAST_PLAYER_NAME_KEY = 'ck_last_player_name';
+const GENERIC_HOST_NAMES = new Set([
+  'diver',
+  'anonymous',
+  'your favorite person',
+  'squad host',
+  'campus exec board',
+  'lore keeper',
+  'teacher',
+]);
+
+function getCustomHostLabel(name?: string): string {
+  const trimmed = String(name || '').trim().slice(0, 24);
+  if (!trimmed || GENERIC_HOST_NAMES.has(trimmed.toLowerCase())) {
+    return '';
+  }
+  return trimmed;
+}
+
 function makeClientRunId(): string {
   return `run_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -284,6 +303,24 @@ export default function DivePlayer({
       attachDialogLightDismissFallback(remixDialogRef.current);
     }
   }, []);
+
+  useEffect(() => {
+    const isCreator = Boolean(diveCode && editToken);
+    setAutoRemixOnPost(!isCreator);
+    const hostLabel = getCustomHostLabel(dive.creatorName);
+    if (isCreator) {
+      if (hostLabel) {
+        setPlayerName((prev) => prev || hostLabel);
+      }
+      return;
+    }
+    try {
+      const savedName = localStorage.getItem(LAST_PLAYER_NAME_KEY) || '';
+      if (savedName) {
+        setPlayerName((prev) => prev || savedName.slice(0, 20));
+      }
+    } catch {}
+  }, [diveCode, editToken, dive.creatorName]);
 
   async function fetchStats(code: string) {
     try {
@@ -942,6 +979,16 @@ export default function DivePlayer({
           config: remixedConfig,
           parentDiveId: diveCode || undefined,
           shareChannel: 'remix_drawer',
+          seedScore:
+            totalDepth > 0
+              ? {
+                  playerName: sender,
+                  depth: totalDepth,
+                  score: totalScore,
+                  gridText: emojiGrid,
+                  funnyMiss: funnyMiss.slice(0, 32),
+                }
+              : undefined,
         }),
       });
       const data = (await res.json()) as { ok?: boolean; id?: string; editToken?: string; error?: string };
@@ -1024,7 +1071,13 @@ export default function DivePlayer({
 
   async function handlePostScore(e: Event) {
     e.preventDefault();
-    const cleanName = playerName.trim().slice(0, 20) || 'Anonymous Diver';
+    const isCreator = Boolean(diveCode && editToken);
+    const hostFallback = isCreator ? getCustomHostLabel(dive.creatorName) : '';
+    const enteredName = playerName.trim().slice(0, 20);
+    const cleanName =
+      enteredName ||
+      hostFallback ||
+      (leaderboard.length === 0 ? 'Diver #1' : 'Anonymous Diver');
     if (!diveCode) {
       setLeaderboard((prev) =>
         [
@@ -1072,6 +1125,11 @@ export default function DivePlayer({
       };
       if (data.ok) {
         setScoreSubmitted(true);
+        if (enteredName) {
+          try {
+            localStorage.setItem(LAST_PLAYER_NAME_KEY, enteredName);
+          } catch {}
+        }
         if (typeof data.beatPercent === 'number') setBeatPercent(data.beatPercent);
         if (Array.isArray(data.leaderboard)) setLeaderboard(data.leaderboard);
         if (Array.isArray(data.topMissed)) setTopMissed(data.topMissed);
@@ -1376,6 +1434,18 @@ export default function DivePlayer({
                   {dive.defaultMatchMode === 'strict' ? 'strict spelling' : 'smart autocorrect'}
                   {playsCount > 0 ? ` · ${playsCount.toLocaleString()} dives` : ''}
                 </div>
+                {diveCode && (() => {
+                  const hostLabel = getCustomHostLabel(dive.creatorName);
+                  return (
+                    <div class="ds-target-pill">
+                      {leaderboard.length > 0
+                        ? `🏆 #1 TARGET: ${leaderboard[0].playerName} · ${leaderboard[0].depth.toLocaleString()}m`
+                        : editToken
+                          ? '👑 HOST TARGET OPEN — play once to lock #1 before sharing'
+                          : `👑 #1 CROWN IS OPEN — set the first depth on ${hostLabel ? `${hostLabel}’s` : 'this'} board`}
+                    </div>
+                  );
+                })()}
               </>
             )}
 
@@ -1702,9 +1772,15 @@ export default function DivePlayer({
       {/* PHASE 6: FINISHED DIVE LOG */}
       {phase === 'finished' && (() => {
         const matchedCount = rounds.filter((r) => Boolean(r.matchedAnswer)).length;
+        const isCreator = Boolean(diveCode && editToken);
+        const hostLabel = getCustomHostLabel(dive.creatorName);
         const ahead = leaderboard.filter((e) => e.depth > totalDepth);
         const nearestAhead = ahead.length > 0 ? ahead[ahead.length - 1] : null;
-        const cleanSubmitName = (playerName.trim() || 'Anonymous Diver').toLowerCase();
+        const cleanSubmitName = (
+          playerName.trim() ||
+          (isCreator ? hostLabel : '') ||
+          (leaderboard.length === 0 ? 'Diver #1' : 'Anonymous Diver')
+        ).toLowerCase();
         const visibleLbRows = showAllLeaderboard
           ? leaderboard.map((entry, idx) => ({ entry, rank: idx + 1 }))
           : leaderboard
@@ -1844,13 +1920,15 @@ export default function DivePlayer({
                   </div>
                 )}
 
-                {leaderboard.length > 0 && (
-                  <p class="ds-lb-taunt">
-                    {nearestAhead
+                <p class={`ds-lb-taunt ${leaderboard.length === 0 ? 'is-first' : ''}`}>
+                  {leaderboard.length > 0
+                    ? nearestAhead
                       ? `⚡ ${(nearestAhead.depth - totalDepth).toLocaleString()}m behind #${ahead.length} ${nearestAhead.playerName} — dive again or dare them back!`
-                      : `🏆 TOP DEPTH ON THIS BOARD! Share now before anyone catches ${totalDepth.toLocaleString()}m.`}
-                  </p>
-                )}
+                      : `🏆 TOP DEPTH ON THIS BOARD! Share now before anyone catches ${totalDepth.toLocaleString()}m.`
+                    : isCreator
+                      ? `👑 HOST BENCHMARK: Lock your ${totalDepth.toLocaleString()}m as #1 so friends have a target to beat!`
+                      : `👑 #1 CROWN IS WIDE OPEN — claim ${totalDepth.toLocaleString()}m first and dare ${hostLabel ? `${hostLabel}’s` : 'your'} squad to beat it!`}
+                </p>
 
                 {!scoreSubmitted ? (
                   <form class="ds-lb-post-wrap" onSubmit={handlePostScore}>
@@ -1865,11 +1943,23 @@ export default function DivePlayer({
                         maxLength={20}
                         value={playerName}
                         onInput={(e) => setPlayerName((e.currentTarget as HTMLInputElement).value)}
-                        placeholder="your nickname..."
+                        placeholder={
+                          leaderboard.length === 0
+                            ? isCreator
+                              ? 'your host name...'
+                              : 'your name to claim #1...'
+                            : 'your nickname...'
+                        }
                         class="ck-pixel-input"
                       />
-                      <button type="submit" class="btn-quiet" disabled={submittingScore}>
-                        {submittingScore ? 'POSTING...' : 'POST DEPTH'}
+                      <button type="submit" class="btn-cyan ds-lb-claim-btn" disabled={submittingScore}>
+                        {submittingScore
+                          ? 'POSTING...'
+                          : leaderboard.length === 0 && isCreator
+                            ? 'SET #1 TARGET →'
+                            : ahead.length === 0
+                              ? 'CLAIM #1 CROWN →'
+                              : `CLAIM #${ahead.length + 1} →`}
                       </button>
                     </div>
                     {playerMode === 'shared' && remixPromptChoices.length > 0 && (
@@ -1887,6 +1977,39 @@ export default function DivePlayer({
                   <p class="ds-posted-msg" role="status">
                     Depth logged on the board. Share this link or launch a 15s revenge dive!
                   </p>
+                )}
+
+                {leaderboard.length === 0 && !scoreSubmitted && (
+                  <ol class="ds-friends-board ds-friends-board-preview" aria-label="Open leaderboard preview">
+                    <li class="is-ghost-you">
+                      <span class="rank">#1</span>
+                      <span class="name">
+                        <span>
+                          {playerName.trim() || (isCreator && hostLabel ? hostLabel : 'You')}{' '}
+                          <span class="ds-open-crown-tag">OPEN CROWN</span>
+                        </span>
+                        <small>{emojiGrid}</small>
+                        <em class="ds-lb-miss">
+                          {funnyMiss ? `no-echo: “${funnyMiss}”` : 'tap above to lock #1'}
+                        </em>
+                      </span>
+                      <span class="score">
+                        {totalDepth.toLocaleString()}
+                        <small>m</small>
+                      </span>
+                    </li>
+                    <li class="is-par-row">
+                      <span class="rank">PAR</span>
+                      <span class="name">
+                        <span>{totalDepth < 3800 ? 'Ocean Benchmark · Titanic' : 'Ocean Benchmark · Mariana'}</span>
+                        <small>reference landmark</small>
+                      </span>
+                      <span class="score">
+                        {totalDepth < 3800 ? '3,800' : '10,900'}
+                        <small>m</small>
+                      </span>
+                    </li>
+                  </ol>
                 )}
 
                 {visibleLbRows.length > 0 && (

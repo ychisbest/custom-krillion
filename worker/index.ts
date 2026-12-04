@@ -287,6 +287,26 @@ async function invalidateDiveEdgeCaches(diveId: string): Promise<void> {
   } catch {}
 }
 
+interface RawScoreInput {
+  playerName?: unknown;
+  depth?: unknown;
+  score?: unknown;
+  gridText?: unknown;
+  funnyMiss?: unknown;
+}
+
+/** Sanitizes leaderboard submission or seedScore fields identically across dive creation and score posting. */
+function sanitizeScorePayload(raw: RawScoreInput, fallbackName = 'Diver') {
+  const cleanName = String(raw.playerName || fallbackName).trim().slice(0, 20);
+  const safeName = BLOCKED_TERMS_RE.test(cleanName) ? fallbackName : cleanName || fallbackName;
+  const depth = Math.max(0, Math.min(20_000, Math.trunc(Number(raw.depth) || 0)));
+  const score = Math.max(0, Math.min(5_000, Math.trunc(Number(raw.score) || 0)));
+  const gridText = String(raw.gridText || '').slice(0, 80);
+  const rawFunny = String(raw.funnyMiss || '').trim().slice(0, 32);
+  const funnyMiss = BLOCKED_TERMS_RE.test(rawFunny) ? '' : rawFunny;
+  return { safeName, depth, score, gridText, funnyMiss };
+}
+
 function bumpDivePlaysAsync(
   env: Env,
   ctx: ExecutionContext,
@@ -1087,6 +1107,7 @@ export default {
           config?: unknown;
           parentDiveId?: unknown;
           shareChannel?: unknown;
+          seedScore?: RawScoreInput;
         } = {};
         try {
           body = JSON.parse(rawText);
@@ -1157,6 +1178,18 @@ export default {
             shareChannel
           )
           .run();
+
+        if (body.seedScore && typeof body.seedScore === 'object') {
+          const seeded = sanitizeScorePayload(body.seedScore, normalized.creatorName || 'Challenger');
+          if (seeded.depth > 0) {
+            await env.DB.prepare(
+              `INSERT OR IGNORE INTO scores (dive_id, player_name, depth, score, grid_text, funny_miss, client_run_id)
+               VALUES (?, ?, ?, ?, ?, ?, ?)`
+            )
+              .bind(id, seeded.safeName, seeded.depth, seeded.score, seeded.gridText, seeded.funnyMiss, `seed_${id}`)
+              .run();
+          }
+        }
 
         return jsonResp({
           ok: true,
@@ -1348,15 +1381,7 @@ export default {
 
           let beatPercent: number | null = null;
           if (!body.missedOnly) {
-            const cleanName = String(body.playerName || 'Diver')
-              .trim()
-              .slice(0, 20);
-            const safeName = BLOCKED_TERMS_RE.test(cleanName) ? 'Diver' : cleanName || 'Diver';
-            const depth = Math.max(0, Math.min(20_000, Math.trunc(Number(body.depth) || 0)));
-            const score = Math.max(0, Math.min(5_000, Math.trunc(Number(body.score) || 0)));
-            const gridText = String(body.gridText || '').slice(0, 80);
-            const rawFunny = String(body.funnyMiss || '').trim().slice(0, 32);
-            const funnyMiss = BLOCKED_TERMS_RE.test(rawFunny) ? '' : rawFunny;
+            const { safeName, depth, score, gridText, funnyMiss } = sanitizeScorePayload(body, 'Diver');
             const rawRunId = String(body.clientRunId || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 36);
             const clientRunId = rawRunId.length >= 6 ? rawRunId : null;
 

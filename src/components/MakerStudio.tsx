@@ -1660,7 +1660,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
 
           <div class="ck-dialog-actions-end">
             <a href={publishedUrl} class="btn-cyan ck-btn-compact" data-track-click="maker_open_live">
-              OPEN LIVE DIVE →
+              PLAY &amp; SET #1 TARGET →
             </a>
             <a
               href={editingDiveId ? `/reel-studio/?code=${encodeURIComponent(editingDiveId)}` : '/reel-studio/'}
