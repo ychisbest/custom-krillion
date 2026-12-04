@@ -5,7 +5,11 @@ import {
   sanitizeEventProps,
   sanitizeSessionId,
 } from '../src/lib/analyticsCore.ts';
-import { normalizeImportedDiveJson } from '../src/lib/codec.ts';
+import {
+  MAX_DIVE_CONFIG_JSON_CHARS,
+  MAX_DIVE_RAW_BODY_CHARS,
+  normalizeImportedDiveJson,
+} from '../src/lib/codec.ts';
 import { normalizeGuess } from '../src/lib/matcher.ts';
 import { renderDynamicOgPng } from './ogPng.ts';
 
@@ -1100,8 +1104,8 @@ export default {
         }
 
         const rawText = await request.text();
-        if (rawText.length > 36_000) {
-          return jsonResp({ ok: false, error: 'Dive configuration exceeds 32KB limit.' }, 413);
+        if (rawText.length > MAX_DIVE_RAW_BODY_CHARS) {
+          return jsonResp({ ok: false, error: 'Dive configuration exceeds 128KB limit.' }, 413);
         }
         let body: {
           config?: unknown;
@@ -1125,8 +1129,8 @@ export default {
         }
 
         const configJson = JSON.stringify(normalized);
-        if (configJson.length > 32_768) {
-          return jsonResp({ ok: false, error: 'Normalized dive config exceeds 32KB.' }, 413);
+        if (configJson.length > MAX_DIVE_CONFIG_JSON_CHARS) {
+          return jsonResp({ ok: false, error: 'Normalized dive config exceeds 128KB limit.' }, 413);
         }
 
         let id = randomChars(6);
@@ -1261,17 +1265,27 @@ export default {
           }
 
           const rawText = await request.text();
-          if (rawText.length > 36_000) {
-            return jsonResp({ ok: false, error: 'Config exceeds 32KB limit' }, 413);
+          if (rawText.length > MAX_DIVE_RAW_BODY_CHARS) {
+            return jsonResp({ ok: false, error: 'Config exceeds 128KB limit.' }, 413);
           }
 
-          const body = JSON.parse(rawText) as {
+          let body: {
             config?: unknown;
             clearMissed?: { promptIdx?: number; word?: string };
-          };
+          } = {};
+          try {
+            body = JSON.parse(rawText);
+          } catch {
+            return jsonResp({ ok: false, error: 'Invalid JSON body.' }, 400);
+          }
           const normalized = normalizeImportedDiveJson(body.config ?? body);
           if (!normalized) {
             return jsonResp({ ok: false, error: 'Invalid dive configuration' }, 400);
+          }
+
+          const configJson = JSON.stringify(normalized);
+          if (configJson.length > MAX_DIVE_CONFIG_JSON_CHARS) {
+            return jsonResp({ ok: false, error: 'Normalized dive config exceeds 128KB limit.' }, 413);
           }
 
           await env.DB.prepare(
@@ -1281,7 +1295,7 @@ export default {
             .bind(
               normalized.title,
               normalized.creatorName || 'Diver',
-              JSON.stringify(normalized),
+              configJson,
               diveId
             )
             .run();

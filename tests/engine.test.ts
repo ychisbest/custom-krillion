@@ -5,8 +5,12 @@ import { VERTICAL_DECK_LIST, getVerticalDeck } from '../src/data/verticalDecks.t
 import { renderDynamicOgPng } from '../worker/ogPng.ts';
 import {
   decodeDiveFallbackPayload,
+  describeIncompletePrompt,
   encodeDiveFallbackPayload,
+  MAX_DIVE_CONFIG_JSON_CHARS,
+  MAX_DIVE_RAW_BODY_CHARS,
   normalizeImportedDiveJson,
+  partitionPromptsForPublish,
 } from '../src/lib/codec.ts';
 import {
   damerauLevenshtein,
@@ -246,5 +250,63 @@ assert.ok(restoredBlankDraft, 'Draft normalization must preserve blank starter d
 assert.equal(restoredBlankDraft.title, '');
 assert.equal(restoredBlankDraft.prompts.length, 3);
 assert.ok(restoredBlankDraft.prompts.every((p) => p.prompt === '' && p.answers.length === 0));
+
+// 12. Server payload limit bump (128KB) & large multi-round config acceptance
+assert.equal(MAX_DIVE_CONFIG_JSON_CHARS, 131_072);
+assert.ok(MAX_DIVE_RAW_BODY_CHARS >= MAX_DIVE_CONFIG_JSON_CHARS);
+const largeMultiRoundDeck = {
+  title: '22-Round Mega Squad Pack Dive',
+  creatorName: 'Squad Host',
+  timerSeconds: 25,
+  defaultMatchMode: 'smart',
+  revealBestAfterRound: true,
+  prompts: Array.from({ length: 22 }, (_, idx) => {
+    const wp = WORD_PACKS[idx % WORD_PACKS.length];
+    return {
+      id: `r-${idx + 1}`,
+      prompt: wp.prompt,
+      matchMode: 'smart',
+      answers: wp.answers,
+    };
+  }),
+};
+const totalLargeAnswers = largeMultiRoundDeck.prompts.reduce((sum, p) => sum + p.answers.length, 0);
+assert.ok(totalLargeAnswers >= 250, `Expected >=250 answers, got ${totalLargeAnswers}`);
+const normalizedLarge = normalizeImportedDiveJson(largeMultiRoundDeck);
+assert.ok(normalizedLarge);
+const largeJson = JSON.stringify(normalizedLarge);
+assert.ok(
+  largeJson.length > 32_768 && largeJson.length < MAX_DIVE_CONFIG_JSON_CHARS,
+  `Expected large deck JSON (${largeJson.length} chars) to exceed old 32KB cap and fit within 128KB cap`
+);
+
+// 13. Publish prompt partition & incomplete prompt description helpers
+const fullBlankAudit = partitionPromptsForPublish(blankDeck.prompts);
+assert.deepEqual(fullBlankAudit.validPrompts, []);
+assert.deepEqual(fullBlankAudit.invalidIndices, [0, 1, 2]);
+assert.deepEqual(fullBlankAudit.completelyBlankIndices, [0, 1, 2]);
+assert.deepEqual(fullBlankAudit.partialInvalidIndices, []);
+
+const mixedPrompts = [
+  { id: 'v1', prompt: 'Favorite campus spot', matchMode: 'smart' as const, answers: [{ text: 'Library', tier: 'plankton' as const }] },
+  { id: 'b2', prompt: '', matchMode: 'smart' as const, answers: [] },
+  { id: 'no-q', prompt: '   ', matchMode: 'smart' as const, answers: [{ text: 'Pizza', tier: 'rare' as const }] },
+  { id: 'no-a', prompt: 'Best movie', matchMode: 'smart' as const, answers: [] },
+];
+const mixedAudit = partitionPromptsForPublish(mixedPrompts);
+assert.equal(mixedAudit.validPrompts.length, 1);
+assert.equal(mixedAudit.validPrompts[0].id, 'v1');
+assert.deepEqual(mixedAudit.invalidIndices, [1, 2, 3]);
+assert.deepEqual(mixedAudit.completelyBlankIndices, [1]);
+assert.deepEqual(mixedAudit.partialInvalidIndices, [2, 3]);
+
+assert.equal(describeIncompletePrompt(mixedPrompts[1]), 'a prompt question and at least 1 answer');
+assert.equal(describeIncompletePrompt(mixedPrompts[2]), 'a prompt question');
+assert.equal(describeIncompletePrompt(mixedPrompts[3]), 'at least 1 answer');
+assert.equal(describeIncompletePrompt(mixedPrompts[0]), 'valid content');
+
+const validOnlyAudit = partitionPromptsForPublish([mixedPrompts[0]]);
+assert.equal(validOnlyAudit.validPrompts.length, 1);
+assert.deepEqual(validOnlyAudit.invalidIndices, []);
 
 console.log('✅ All CustomKrillion core engine tests passed!');

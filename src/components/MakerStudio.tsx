@@ -9,7 +9,12 @@ import {
   getOwnedDives,
   saveOwnedDive,
 } from '../lib/clipboard.ts';
-import { encodeDiveFallbackPayload, normalizeImportedDiveJson } from '../lib/codec.ts';
+import {
+  describeIncompletePrompt,
+  encodeDiveFallbackPayload,
+  normalizeImportedDiveJson,
+  partitionPromptsForPublish,
+} from '../lib/codec.ts';
 import { parseBulkAnswers, serializeAnswersToBulk } from '../lib/matcher.ts';
 import {
   TIER_META,
@@ -74,7 +79,10 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   const [publishing, setPublishing] = useState(false);
   const [publishedUrl, setPublishedUrl] = useState('');
   const [privateEditUrl, setPrivateEditUrl] = useState('');
+  const [publishStorage, setPublishStorage] = useState<'d1' | 'fallback_hash'>('d1');
+  const [publishFallbackReason, setPublishFallbackReason] = useState('');
   const [publishError, setPublishError] = useState('');
+  const [incompleteRoundIndices, setIncompleteRoundIndices] = useState<number[]>([]);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [copyStatus, setCopyStatus] = useState('');
 
@@ -88,6 +96,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   const confirmedGuardRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
+  const errorBannerRef = useRef<HTMLDivElement | null>(null);
   const firstEditAtRef = useRef<number | null>(null);
 
   function markFirstEdit(field: string) {
@@ -235,6 +244,10 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
           setConfig(parsed);
           setExpandedPromptIdx(0);
           setEditingNoteTarget(null);
+          setIncompleteRoundIndices([]);
+          setPublishError('');
+          setPublishStorage('d1');
+          setPublishFallbackReason('');
           setEditingDiveId(id);
           setEditingToken(token);
           setHasDirtyEdits(true);
@@ -253,7 +266,10 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     setShowAllAnswersByPrompt({});
     setExpandedPromptIdx(0);
     setEditingNoteTarget(null);
+    setIncompleteRoundIndices([]);
     setPublishError('');
+    setPublishStorage('d1');
+    setPublishFallbackReason('');
     setPreviewOpen(false);
     setHasDirtyEdits(false);
     setDirtyPromptIds({});
@@ -313,11 +329,95 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   }
 
   function updatePrompt(idx: number, patch: Partial<PromptConfig>) {
+    setIncompleteRoundIndices([]);
+    setPublishError('');
     setConfig((prev) => {
       const next = structuredClone(prev);
       next.prompts[idx] = { ...next.prompts[idx], ...patch };
       return next;
     });
+  }
+
+  function focusPromptRound(
+    idx: number,
+    targetField: 'prompt' | 'answer' = 'prompt',
+    sourcePrompts: PromptConfig[] = config.prompts
+  ) {
+    const p = sourcePrompts[idx];
+    if (!p) return;
+    setExpandedPromptIdx(idx);
+    setEditingNoteTarget(null);
+    const mode = editorTabByPrompt[p.id] || 'chips';
+    const inputId =
+      targetField === 'answer'
+        ? mode === 'bulk'
+          ? `${uid}-bulk-${p.id}`
+          : `${uid}-newa-${p.id}`
+        : `${uid}-q-${p.id}`;
+
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        const cardEl = document.getElementById(`${uid}-round-${p.id}`);
+        cardEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const fieldEl = document.getElementById(inputId) as HTMLInputElement | HTMLTextAreaElement | null;
+        fieldEl?.focus({ preventScroll: true });
+      });
+    });
+  }
+
+  function commitPendingQuickAnswers(sourceConfig: DiveConfig): DiveConfig {
+    let changed = false;
+    const nextPrompts = sourceConfig.prompts.map((p) => {
+      const pendingText = (newAnsText[p.id] || '').trim();
+      if (!pendingText) return p;
+      changed = true;
+      const tier = newAnsTier[p.id] || 'rare';
+      const note = (newAnsNote[p.id] || '').trim().slice(0, 60);
+      const nextAnswers: AnswerEntry[] = [
+        { text: pendingText, tier, ...(note ? { note } : {}) },
+        ...p.answers.filter((a) => a.text.toLowerCase() !== pendingText.toLowerCase()),
+      ];
+      return { ...p, answers: nextAnswers };
+    });
+
+    if (!changed) return sourceConfig;
+
+    const nextConfig: DiveConfig = { ...sourceConfig, prompts: nextPrompts };
+    markFirstEdit('answer_add');
+    setHasDirtyEdits(true);
+    setConfig(nextConfig);
+    setDirtyPromptIds((prev) => {
+      const next = { ...prev };
+      for (const p of sourceConfig.prompts) {
+        if ((newAnsText[p.id] || '').trim()) next[p.id] = true;
+      }
+      return next;
+    });
+    setNewAnsText((prev) => {
+      const next = { ...prev };
+      for (const p of sourceConfig.prompts) {
+        if ((next[p.id] || '').trim()) next[p.id] = '';
+      }
+      return next;
+    });
+    setNewAnsNote((prev) => {
+      const next = { ...prev };
+      for (const p of sourceConfig.prompts) {
+        if ((newAnsText[p.id] || '').trim()) next[p.id] = '';
+      }
+      return next;
+    });
+    setBulkDrafts((prev) => {
+      const next = { ...prev };
+      for (const p of nextPrompts) {
+        if (next[p.id] !== undefined && (newAnsText[p.id] || '').trim()) {
+          next[p.id] = serializeAnswersToBulk(p.answers);
+        }
+      }
+      return next;
+    });
+    trackEvent('maker_answer_action', { action: 'add_autocommit' });
+    return nextConfig;
   }
 
   function performLoadPackIntoPrompt(promptIdx: number, packId: string) {
@@ -386,6 +486,8 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     if (config.prompts.length <= 1) return;
     markFirstEdit('round_delete');
     markDirty();
+    setIncompleteRoundIndices([]);
+    setPublishError('');
     const removedId = config.prompts[idx]?.id;
     const nextLen = config.prompts.length - 1;
     setConfig((prev) => ({
@@ -565,6 +667,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     setBulkDrafts(emptyBulk);
     setShowAllAnswersByPrompt({});
     setEditingNoteTarget(null);
+    setIncompleteRoundIndices([]);
     setPublishError('');
     setAutoSaveLabel(`Cleared all ${totalCleared} answers`);
     trackEvent('maker_answer_action', { action: 'clear_all_rounds', count: totalCleared });
@@ -598,6 +701,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
           setBulkDrafts({});
           setExpandedPromptIdx(0);
           setEditingNoteTarget(null);
+          setIncompleteRoundIndices([]);
           setPublishError('');
           setHasDirtyEdits(true);
           setDirtyPromptIds(Object.fromEntries(parsed.prompts.map((item) => [item.id, true])));
@@ -615,25 +719,9 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     reader.readAsText(file);
   }
 
-  async function handlePublish(e: Event) {
-    e.preventDefault();
-    setPublishError('');
-
-    if (!config.title.trim()) {
-      setPublishError('Please enter a title for your Custom Krillion dive.');
-      trackEvent('maker_publish_error', { reason: 'missing_title' });
-      return;
-    }
-    const invalidIdx = config.prompts.findIndex((p) => !p.prompt.trim() || p.answers.length === 0);
-    if (invalidIdx !== -1) {
-      setExpandedPromptIdx(invalidIdx);
-      setPublishError(`Round ${invalidIdx + 1} needs a prompt question and at least 1 answer.`);
-      trackEvent('maker_publish_error', { reason: 'empty_round' });
-      return;
-    }
-
-    const totalAnswers = config.prompts.reduce((sum, p) => sum + p.answers.length, 0);
-    const hasNotes = config.prompts.some((p) => p.answers.some((a) => Boolean(a.note)));
+  async function publishDiveConfig(targetConfig: DiveConfig, opts?: { trimmedEmpty?: number }) {
+    const totalAnswers = targetConfig.prompts.reduce((sum, p) => sum + p.answers.length, 0);
+    const hasNotes = targetConfig.prompts.some((p) => p.answers.some((a) => Boolean(a.note)));
     const isUpdate = Boolean(editingDiveId && editingToken);
     const msSinceFirstEdit =
       firstEditAtRef.current !== null
@@ -642,12 +730,13 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
 
     trackEvent('maker_publish_submit', {
       is_update: isUpdate,
-      rounds: config.prompts.length,
+      rounds: targetConfig.prompts.length,
       total_answers: totalAnswers,
-      timer: config.timerSeconds,
-      has_gift: Boolean(config.gift?.enabled),
+      timer: targetConfig.timerSeconds,
+      has_gift: Boolean(targetConfig.gift?.enabled),
       has_notes: hasNotes,
-      match_mode: config.defaultMatchMode || 'smart',
+      match_mode: targetConfig.defaultMatchMode || 'smart',
+      ...(opts?.trimmedEmpty ? { trimmed_empty: opts.trimmedEmpty } : {}),
     });
 
     setPublishing(true);
@@ -661,16 +750,18 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
             'Content-Type': 'application/json',
             'X-Edit-Token': editingToken,
           },
-          body: JSON.stringify({ config }),
+          body: JSON.stringify({ config: targetConfig }),
         });
-        const data = (await res.json()) as { ok?: boolean };
+        const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
         if (data.ok) {
+          setPublishStorage('d1');
+          setPublishFallbackReason('');
           setPublishedUrl(`${origin}/d/${editingDiveId}/`);
           setPrivateEditUrl(`${origin}/d/${editingDiveId}/#edit=${encodeURIComponent(editingToken)}`);
           trackEvent('maker_publish_success', {
             is_update: true,
             storage: 'd1',
-            rounds: config.prompts.length,
+            rounds: targetConfig.prompts.length,
             total_answers: totalAnswers,
             ms_since_first_edit: msSinceFirstEdit,
           });
@@ -679,6 +770,9 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
           shareDialogRef.current?.showModal();
           setPublishing(false);
           return;
+        }
+        if (res.status === 413 || res.status === 429) {
+          throw new Error(data.error || `HTTP ${res.status}`);
         }
       }
 
@@ -695,13 +789,18 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
       const res = await fetch('/api/dives', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ config, parentDiveId, shareChannel }),
+        body: JSON.stringify({ config: targetConfig, parentDiveId, shareChannel }),
       });
-      const data = (await res.json()) as { ok?: boolean; id?: string; editToken?: string; error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        id?: string;
+        editToken?: string;
+        error?: string;
+      };
       if (data.ok && data.id && data.editToken) {
         const record: OwnedDiveRecord = {
           id: data.id,
-          title: config.title,
+          title: targetConfig.title,
           editToken: data.editToken,
           createdAt: new Date().toISOString(),
         };
@@ -709,12 +808,14 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
         setOwnedDives(getOwnedDives());
         setEditingDiveId(data.id);
         setEditingToken(data.editToken);
+        setPublishStorage('d1');
+        setPublishFallbackReason('');
         setPublishedUrl(`${origin}/d/${data.id}/`);
         setPrivateEditUrl(`${origin}/d/${data.id}/#edit=${encodeURIComponent(data.editToken)}`);
         trackEvent('maker_publish_success', {
           is_update: false,
           storage: 'd1',
-          rounds: config.prompts.length,
+          rounds: targetConfig.prompts.length,
           total_answers: totalAnswers,
           ms_since_first_edit: msSinceFirstEdit,
         });
@@ -724,22 +825,119 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
         setPublishing(false);
         return;
       }
-      throw new Error(data.error || 'Fallback');
-    } catch {
-      const encoded = encodeDiveFallbackPayload(config);
+      throw new Error(data.error || `HTTP ${res.status}`);
+    } catch (err) {
+      const fallbackReason = (err instanceof Error ? err.message : 'Server unavailable').slice(0, 100);
+      const encoded = encodeDiveFallbackPayload(targetConfig);
+      setPublishStorage('fallback_hash');
+      setPublishFallbackReason(fallbackReason);
       setPublishedUrl(`${origin}/d/#payload=${encoded}`);
       setPrivateEditUrl('');
       trackEvent('maker_publish_success', {
         is_update: isUpdate,
         storage: 'fallback_hash',
-        rounds: config.prompts.length,
+        rounds: targetConfig.prompts.length,
         total_answers: totalAnswers,
         ms_since_first_edit: msSinceFirstEdit,
+        fallback_reason: fallbackReason.slice(0, 80),
       });
       shareDialogRef.current?.showModal();
     } finally {
       setPublishing(false);
     }
+  }
+
+  async function handlePublish(e: Event) {
+    e.preventDefault();
+    setPublishError('');
+    setIncompleteRoundIndices([]);
+
+    const workingConfig = commitPendingQuickAnswers(config);
+
+    if (!workingConfig.title.trim()) {
+      setPublishError('Please enter a title for your Custom Krillion dive.');
+      trackEvent('maker_publish_error', { reason: 'missing_title' });
+      window.requestAnimationFrame(() => {
+        titleInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        titleInputRef.current?.focus({ preventScroll: true });
+      });
+      return;
+    }
+
+    const audit = partitionPromptsForPublish(workingConfig.prompts);
+    if (audit.invalidIndices.length > 0) {
+      const firstIdx = audit.invalidIndices[0];
+      const firstPrompt = workingConfig.prompts[firstIdx];
+      const invLabels = audit.invalidIndices.map((idx) => `Round ${idx + 1}`).join(', ');
+      const msg =
+        audit.invalidIndices.length === 1
+          ? `Round ${firstIdx + 1} needs ${describeIncompletePrompt(firstPrompt)}.`
+          : `${audit.invalidIndices.length} incomplete rounds (${invLabels}) need a prompt question and at least 1 answer${
+              audit.validPrompts.length > 0
+                ? ` — ${audit.validPrompts.length} other round${audit.validPrompts.length === 1 ? ' is' : 's are'} ready to publish.`
+                : '.'
+            }`;
+
+      setIncompleteRoundIndices(audit.invalidIndices);
+      setPublishError(msg);
+      trackEvent('maker_publish_error', {
+        reason: 'empty_round',
+        invalid_count: audit.invalidIndices.length,
+        valid_count: audit.validPrompts.length,
+        all_blank_invalid: audit.partialInvalidIndices.length === 0,
+      });
+
+      if (audit.validPrompts.length === 0) {
+        focusPromptRound(firstIdx, firstPrompt.prompt.trim() ? 'answer' : 'prompt', workingConfig.prompts);
+      } else {
+        setExpandedPromptIdx(firstIdx);
+        setEditingNoteTarget(null);
+        window.requestAnimationFrame(() => {
+          errorBannerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        });
+      }
+      return;
+    }
+
+    await publishDiveConfig(workingConfig);
+  }
+
+  async function handleTrimEmptyAndPublish() {
+    if (publishing) return;
+    setPublishError('');
+    setIncompleteRoundIndices([]);
+    const workingConfig = commitPendingQuickAnswers(config);
+
+    if (!workingConfig.title.trim()) {
+      setPublishError('Please enter a title for your Custom Krillion dive.');
+      trackEvent('maker_publish_error', { reason: 'missing_title' });
+      window.requestAnimationFrame(() => {
+        titleInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        titleInputRef.current?.focus({ preventScroll: true });
+      });
+      return;
+    }
+
+    const audit = partitionPromptsForPublish(workingConfig.prompts);
+    if (audit.validPrompts.length === 0) {
+      const firstPrompt = workingConfig.prompts[0];
+      setIncompleteRoundIndices(audit.invalidIndices);
+      setPublishError(`Round 1 needs ${describeIncompletePrompt(firstPrompt)}.`);
+      focusPromptRound(0, firstPrompt.prompt.trim() ? 'answer' : 'prompt', workingConfig.prompts);
+      return;
+    }
+
+    const removedCount = audit.invalidIndices.length;
+    const trimmedConfig: DiveConfig = { ...workingConfig, prompts: audit.validPrompts };
+    setConfig(trimmedConfig);
+    setExpandedPromptIdx(0);
+    setEditingNoteTarget(null);
+    setHasDirtyEdits(true);
+    setDirtyPromptIds(Object.fromEntries(trimmedConfig.prompts.map((item) => [item.id, true])));
+    if (removedCount > 0) {
+      setAutoSaveLabel(`Removed ${removedCount} incomplete round${removedCount === 1 ? '' : 's'}`);
+    }
+    await publishDiveConfig(trimmedConfig, removedCount > 0 ? { trimmedEmpty: removedCount } : undefined);
   }
 
   async function copyField(key: string, text: string) {
@@ -836,7 +1034,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
       )}
 
       {/* 2. Main Maker Form */}
-      <form class="ck-maker-form" onSubmit={handlePublish} aria-label="Custom Krillion Game Maker">
+      <form class="ck-maker-form" onSubmit={handlePublish} noValidate aria-label="Custom Krillion Game Maker">
         <div class="ck-pixel-panel">
           <div class="ck-form-row-2">
             <div class="ck-field">
@@ -854,6 +1052,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                 onInput={(e) => {
                   markFirstEdit('title');
                   markDirty();
+                  setIncompleteRoundIndices([]);
                   setPublishError('');
                   setConfig({ ...config, title: (e.currentTarget as HTMLInputElement).value });
                 }}
@@ -1054,6 +1253,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
         <div class="ck-prompts-stack">
           {config.prompts.map((p, idx) => {
             const isExpanded = expandedPromptIdx === idx;
+            const isIncomplete = incompleteRoundIndices.includes(idx);
             const viewMode = editorTabByPrompt[p.id] || 'chips';
             const showAll = Boolean(showAllAnswersByPrompt[p.id]);
             const visibleAnswers = showAll ? p.answers : p.answers.slice(0, 14);
@@ -1064,7 +1264,8 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
               return (
                 <section
                   key={p.id}
-                  class="ck-prompt-card collapsed"
+                  id={`${uid}-round-${p.id}`}
+                  class={`ck-prompt-card collapsed${isIncomplete ? ' is-incomplete' : ''}`}
                   data-round-state="collapsed"
                   aria-label={`Round ${idx + 1} (collapsed)`}
                 >
@@ -1082,6 +1283,9 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                       <span class="ck-round-badge">ROUND {idx + 1}</span>
                       <span class="ck-round-summary-title">{p.prompt || 'Untitled prompt'}</span>
                       <span class="ck-round-summary-meta">
+                        {isIncomplete && (
+                          <span class="ck-pill ck-round-incomplete-pill">INCOMPLETE</span>
+                        )}
                         <span class="ck-round-dots" aria-hidden="true">
                           {TIER_ORDER.map((tier) => (
                             <span
@@ -1153,7 +1357,8 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
             return (
               <section
                 key={p.id}
-                class="ck-prompt-card is-expanded"
+                id={`${uid}-round-${p.id}`}
+                class={`ck-prompt-card is-expanded${isIncomplete ? ' is-incomplete' : ''}`}
                 data-round-state="expanded"
                 aria-label={`Round ${idx + 1} (editing)`}
               >
@@ -1498,15 +1703,24 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
               class="btn-quiet"
               onClick={() => {
                 if (!previewOpen) {
-                  const invalidIdx = config.prompts.findIndex((p) => !p.prompt.trim() || p.answers.length === 0);
-                  if (invalidIdx !== -1) {
-                    setExpandedPromptIdx(invalidIdx);
+                  const workingConfig = commitPendingQuickAnswers(config);
+                  const audit = partitionPromptsForPublish(workingConfig.prompts);
+                  if (audit.invalidIndices.length > 0) {
+                    const firstIdx = audit.invalidIndices[0];
+                    const firstPrompt = workingConfig.prompts[firstIdx];
+                    setIncompleteRoundIndices(audit.invalidIndices);
                     setPublishError(
-                      `Round ${invalidIdx + 1} needs a prompt question and at least 1 answer before testing.`
+                      `Round ${firstIdx + 1} needs ${describeIncompletePrompt(firstPrompt)} before testing.`
+                    );
+                    focusPromptRound(
+                      firstIdx,
+                      firstPrompt.prompt.trim() ? 'answer' : 'prompt',
+                      workingConfig.prompts
                     );
                     return;
                   }
                 }
+                setIncompleteRoundIndices([]);
                 setPublishError('');
                 setPreviewOpen((v) => {
                   const next = !v;
@@ -1542,11 +1756,48 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
           </button>
         </div>
 
-        {publishError && (
-          <p class="ck-error-msg" role="alert">
-            {publishError}
-          </p>
-        )}
+        {publishError && (() => {
+          const errAudit = incompleteRoundIndices.length > 0 ? partitionPromptsForPublish(config.prompts) : null;
+          const invalidCount = errAudit?.invalidIndices.length ?? 0;
+          const validCount = errAudit?.validPrompts.length ?? 0;
+          const firstInvalidIdx = errAudit && invalidCount > 0 ? errAudit.invalidIndices[0] : -1;
+          const hasPartial = (errAudit?.partialInvalidIndices.length ?? 0) > 0;
+          const dropLabel = hasPartial
+            ? `REMOVE ${invalidCount} INCOMPLETE & PUBLISH (${validCount} READY)`
+            : `DROP ${invalidCount} EMPTY ${invalidCount === 1 ? 'ROUND' : 'ROUNDS'} & PUBLISH (${validCount} READY)`;
+          return (
+            <div ref={errorBannerRef} class="ck-error-msg ck-error-banner" role="alert">
+              <p class="ck-error-banner-text">{publishError}</p>
+              {firstInvalidIdx !== -1 && (
+                <div class="ck-error-actions">
+                  {validCount > 0 && (
+                    <button
+                      type="button"
+                      class="btn-cyan ck-btn-compact"
+                      disabled={publishing}
+                      onClick={handleTrimEmptyAndPublish}
+                    >
+                      {dropLabel}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    class="btn-quiet ck-btn-compact"
+                    onClick={() => {
+                      const targetPrompt = config.prompts[firstInvalidIdx];
+                      focusPromptRound(
+                        firstInvalidIdx,
+                        targetPrompt?.prompt.trim() ? 'answer' : 'prompt'
+                      );
+                    }}
+                  >
+                    JUMP TO ROUND {firstInvalidIdx + 1}
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </form>
 
       {/* Optional Live Test Drawer */}
@@ -1575,8 +1826,14 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
         <div class="ck-site-dialog-panel">
           <header class="ck-site-dialog-header">
             <div>
-              <p class="ck-site-dialog-eyebrow">SHORT LINK READY</p>
-              <h2 id={`${uid}-share-title`}>Dive Is Live</h2>
+              <p class="ck-site-dialog-eyebrow">
+                {publishStorage === 'fallback_hash'
+                  ? 'PORTABLE HASH LINK (OFFLINE FALLBACK)'
+                  : 'SHORT LINK READY'}
+              </p>
+              <h2 id={`${uid}-share-title`}>
+                {publishStorage === 'fallback_hash' ? 'Playable Link Ready' : 'Dive Is Live'}
+              </h2>
             </div>
             <form method="dialog">
               <button type="submit" value="close" class="ck-site-dialog-close" aria-label="Close share dialog">
@@ -1585,13 +1842,21 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
             </form>
           </header>
 
-          <p class="ck-dialog-copy">
-            Send this player link in iMessage, WhatsApp, Discord, or Instagram Bio — zero downloads required.
-          </p>
+          {publishStorage === 'fallback_hash' ? (
+            <div class="ck-fallback-notice" role="status">
+              <strong>Saved as an offline hash link — short code &amp; live leaderboard disabled.</strong>{' '}
+              Cloud save could not store this deck{publishFallbackReason ? ` (${publishFallbackReason})` : ''}. Players
+              can still play from this long URL, or you can trim a few answers and publish again for a short link.
+            </div>
+          ) : (
+            <p class="ck-dialog-copy">
+              Send this player link in iMessage, WhatsApp, Discord, or Instagram Bio — zero downloads required.
+            </p>
+          )}
 
           <div class="ck-share-field-box">
             <label for={`${uid}-pub-url`} class="ck-field-label">
-              PUBLIC PLAYER LINK
+              {publishStorage === 'fallback_hash' ? 'PORTABLE PLAYER LINK (LONG URL)' : 'PUBLIC PLAYER LINK'}
             </label>
             <div class="ck-score-input-row">
               <input id={`${uid}-pub-url`} type="text" readOnly value={publishedUrl} class="ck-pixel-input" />
@@ -1606,7 +1871,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
             </div>
           </div>
 
-          {editingDiveId && (
+          {publishStorage === 'd1' && editingDiveId && (
             <div class="ck-share-field-box">
               <label for={`${uid}-pub-code`} class="ck-field-label">
                 SHORT CODE (FOR TIKTOK / IG / SNAPCHAT: CUSTOMKRILLION.COM/C)
@@ -1660,10 +1925,14 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
 
           <div class="ck-dialog-actions-end">
             <a href={publishedUrl} class="btn-cyan ck-btn-compact" data-track-click="maker_open_live">
-              PLAY &amp; SET #1 TARGET →
+              {publishStorage === 'fallback_hash' ? 'OPEN PLAYABLE LINK →' : 'PLAY & SET #1 TARGET →'}
             </a>
             <a
-              href={editingDiveId ? `/reel-studio/?code=${encodeURIComponent(editingDiveId)}` : '/reel-studio/'}
+              href={
+                publishStorage === 'd1' && editingDiveId
+                  ? `/reel-studio/?code=${encodeURIComponent(editingDiveId)}`
+                  : '/reel-studio/'
+              }
               class="btn-descend ck-btn-compact"
               data-track-click="maker_open_reel"
               onClick={() => trackEvent('maker_open_reel', { template: activeTemplateId })}

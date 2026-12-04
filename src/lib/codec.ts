@@ -1,6 +1,55 @@
 import { parseBulkAnswers, parseTierToken } from './matcher.ts';
 import type { AnswerEntry, DiveConfig, PromptConfig, RarityTier } from './types.ts';
 
+export const MAX_DIVE_RAW_BODY_CHARS = 140_000;
+export const MAX_DIVE_CONFIG_JSON_CHARS = 131_072;
+
+export interface PublishPromptAudit {
+  validPrompts: PromptConfig[];
+  invalidIndices: number[];
+  completelyBlankIndices: number[];
+  partialInvalidIndices: number[];
+}
+
+export function partitionPromptsForPublish(prompts: PromptConfig[]): PublishPromptAudit {
+  const validPrompts: PromptConfig[] = [];
+  const invalidIndices: number[] = [];
+  const completelyBlankIndices: number[] = [];
+  const partialInvalidIndices: number[] = [];
+
+  for (let i = 0; i < prompts.length; i++) {
+    const p = prompts[i];
+    const hasQuestion = Boolean(p.prompt.trim());
+    const hasAnswers = p.answers.length > 0;
+    if (hasQuestion && hasAnswers) {
+      validPrompts.push(p);
+    } else {
+      invalidIndices.push(i);
+      if (!hasQuestion && !hasAnswers) {
+        completelyBlankIndices.push(i);
+      } else {
+        partialInvalidIndices.push(i);
+      }
+    }
+  }
+
+  return {
+    validPrompts,
+    invalidIndices,
+    completelyBlankIndices,
+    partialInvalidIndices,
+  };
+}
+
+export function describeIncompletePrompt(p: PromptConfig): string {
+  const hasQuestion = Boolean(p.prompt.trim());
+  const hasAnswers = p.answers.length > 0;
+  if (!hasQuestion && !hasAnswers) return 'a prompt question and at least 1 answer';
+  if (!hasQuestion) return 'a prompt question';
+  if (!hasAnswers) return 'at least 1 answer';
+  return 'valid content';
+}
+
 function toBase64Url(bytes: Uint8Array): string {
   let bin = '';
   for (let i = 0; i < bytes.length; i++) {
