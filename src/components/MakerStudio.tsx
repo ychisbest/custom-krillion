@@ -981,45 +981,54 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
 
             if (!isExpanded) {
               return (
-                <section key={p.id} class="ck-prompt-card collapsed" aria-label={`Round ${idx + 1}`}>
+                <section
+                  key={p.id}
+                  class="ck-prompt-card collapsed"
+                  data-round-state="collapsed"
+                  aria-label={`Round ${idx + 1} (collapsed)`}
+                >
                   <div class="ck-round-summary-row">
                     <button
                       type="button"
                       class="ck-round-summary-btn"
+                      aria-expanded={false}
                       onClick={() => {
                         setExpandedPromptIdx(idx);
                         setEditingNoteTarget(null);
                       }}
                     >
+                      <Icon name="chevronRight" size={14} class="ck-round-chevron" />
                       <span class="ck-round-badge">ROUND {idx + 1}</span>
                       <span class="ck-round-summary-title">{p.prompt || 'Untitled prompt'}</span>
-                      <span class="ck-round-dots" aria-hidden="true">
-                        {TIER_ORDER.map((tier) => (
-                          <span
-                            key={tier}
-                            class="ck-px-dot"
-                            style={{
-                              background: p.answers.some((a) => a.tier === tier)
-                                ? TIER_META[tier].color
-                                : 'rgba(125,147,184,0.2)',
-                            }}
-                          />
-                        ))}
+                      <span class="ck-round-summary-meta">
+                        <span class="ck-round-dots" aria-hidden="true">
+                          {TIER_ORDER.map((tier) => (
+                            <span
+                              key={tier}
+                              class="ck-px-dot"
+                              style={{
+                                background: p.answers.some((a) => a.tier === tier)
+                                  ? TIER_META[tier].color
+                                  : 'rgba(125,147,184,0.2)',
+                              }}
+                            />
+                          ))}
+                        </span>
+                        <span class="ck-pill">{p.answers.length} answers</span>
                       </span>
-                      <span class="ck-pill">{p.answers.length} answers</span>
                     </button>
 
                     <div class="ck-prompt-card-tools">
                       <button
                         type="button"
-                        class="ck-icon-btn"
+                        class="ck-round-edit-btn"
                         aria-label={`Expand Round ${idx + 1}`}
                         onClick={() => {
                           setExpandedPromptIdx(idx);
                           setEditingNoteTarget(null);
                         }}
                       >
-                        <Icon name="chevronDown" size={14} />
+                        EDIT
                       </button>
                       <button
                         type="button"
@@ -1061,11 +1070,22 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                 : null;
 
             return (
-              <section key={p.id} class="ck-prompt-card" aria-label={`Round ${idx + 1}`}>
+              <section
+                key={p.id}
+                class="ck-prompt-card is-expanded"
+                data-round-state="expanded"
+                aria-label={`Round ${idx + 1} (editing)`}
+              >
                 <div class="ck-prompt-card-top">
-                  <span class="ck-round-badge">
-                    ROUND {idx + 1} · {p.answers.length} ANSWERS
-                  </span>
+                  <div class="ck-round-active-head">
+                    <Icon name="chevronDown" size={15} class="ck-round-chevron is-open" />
+                    <span class="ck-round-badge is-active">ROUND {idx + 1}</span>
+                    <span class="ck-round-editing-tag">
+                      <span class="ck-editing-pip" aria-hidden="true" />
+                      EDITING
+                    </span>
+                    <span class="ck-round-count-meta">{p.answers.length} ANSWERS</span>
+                  </div>
                   <div class="ck-prompt-card-tools">
                     <label for={`${uid}-pack-${p.id}`} class="visually-hidden">
                       Pre-fill Round {idx + 1} from 15 graded word packs
@@ -1117,268 +1137,270 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                   </div>
                 </div>
 
-                <div class="ck-field">
-                  <label for={`${uid}-q-${p.id}`} class="ck-field-label">
-                    PROMPT QUESTION
-                  </label>
-                  <input
-                    id={`${uid}-q-${p.id}`}
-                    name={`prompt-${idx}`}
-                    type="text"
-                    required
-                    maxLength={140}
-                    value={p.prompt}
-                    onInput={(e) => {
-                      markFirstEdit('prompt_text');
-                      markDirty(p.id);
-                      updatePrompt(idx, { prompt: (e.currentTarget as HTMLInputElement).value });
-                    }}
-                    placeholder="e.g. Name our favorite late-night food spot..."
-                    class="ck-pixel-input"
-                  />
-                </div>
-
-                <div class="ck-mode-bar">
-                  <div class="ck-mini-tabs" role="group" aria-label="Answer editing view">
-                    <button
-                      type="button"
-                      class={`ck-mini-tab ${viewMode === 'chips' ? 'active' : ''}`}
-                      onClick={() => {
-                        setEditorTabByPrompt({ ...editorTabByPrompt, [p.id]: 'chips' });
-                        trackEvent('maker_round_action', { action: 'mode_chips', rounds: config.prompts.length });
-                      }}
-                    >
-                      INTERACTIVE TIERS
-                    </button>
-                    <button
-                      type="button"
-                      class={`ck-mini-tab ${viewMode === 'bulk' ? 'active' : ''}`}
-                      onClick={() => {
-                        setBulkDrafts({ ...bulkDrafts, [p.id]: serializeAnswersToBulk(p.answers) });
-                        setEditorTabByPrompt({ ...editorTabByPrompt, [p.id]: 'bulk' });
-                        trackEvent('maker_round_action', { action: 'mode_bulk', rounds: config.prompts.length });
-                      }}
-                    >
-                      BULK PASTE LINES
-                    </button>
-                  </div>
-                  <div class="ck-mode-bar-actions">
-                    <button
-                      type="button"
-                      class="ck-clear-ans-btn"
-                      disabled={p.answers.length === 0}
-                      aria-label={`Clear all ${p.answers.length} answers in Round ${idx + 1}`}
-                      onClick={() => openClearAnswersDialog(idx)}
-                    >
-                      CLEAR ALL ({p.answers.length})
-                    </button>
-                  </div>
-                </div>
-
-                {viewMode === 'chips' && (
-                  <p class="ck-tap-tip">Tap any rarity badge to cycle Plankton → 1 in a Krillion</p>
-                )}
-
-                {viewMode === 'chips' ? (
-                  <div class="ck-chips-editor">
-                    <div class="ck-add-ans-bar">
-                      <label for={`${uid}-newa-${p.id}`} class="visually-hidden">
-                        New answer word
-                      </label>
-                      <input
-                        id={`${uid}-newa-${p.id}`}
-                        name={`newAns-${idx}`}
-                        type="text"
-                        maxLength={60}
-                        value={newAnsText[p.id] || ''}
-                        onInput={(e) =>
-                          setNewAnsText({ ...newAnsText, [p.id]: (e.currentTarget as HTMLInputElement).value })
-                        }
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && !e.isComposing) {
-                            e.preventDefault();
-                            addSingleAnswer(idx);
-                          }
-                        }}
-                        placeholder="Add answer (e.g. Kyoto Ramen)..."
-                        class="ck-pixel-input"
-                      />
-                      <label for={`${uid}-newt-${p.id}`} class="visually-hidden">
-                        Rarity tier for new answer
-                      </label>
-                      <select
-                        id={`${uid}-newt-${p.id}`}
-                        name={`newTier-${idx}`}
-                        value={newAnsTier[p.id] || 'rare'}
-                        onChange={(e) =>
-                          setNewAnsTier({
-                            ...newAnsTier,
-                            [p.id]: (e.currentTarget as HTMLSelectElement).value as RarityTier,
-                          })
-                        }
-                        class="ck-pack-select"
-                      >
-                        {TIER_ORDER.map((t) => (
-                          <option key={t} value={t}>
-                            {TIER_META[t].shortLabel} (+{TIER_META[t].points})
-                          </option>
-                        ))}
-                      </select>
-                      <label for={`${uid}-newn-${p.id}`} class="visually-hidden">
-                        Optional secret Answer Note (up to 60 characters)
-                      </label>
-                      <input
-                        id={`${uid}-newn-${p.id}`}
-                        name={`newNote-${idx}`}
-                        type="text"
-                        maxLength={60}
-                        value={newAnsNote[p.id] || ''}
-                        onInput={(e) =>
-                          setNewAnsNote({ ...newAnsNote, [p.id]: (e.currentTarget as HTMLInputElement).value })
-                        }
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && !e.isComposing) {
-                            e.preventDefault();
-                            addSingleAnswer(idx);
-                          }
-                        }}
-                        placeholder="Optional note (≤60 chars)"
-                        class="ck-pixel-input"
-                      />
-                      <button type="button" class="btn-quiet ck-btn-compact" onClick={() => addSingleAnswer(idx)}>
-                        + ADD
-                      </button>
-                    </div>
-
-                    {p.answers.length === 0 ? (
-                      <div class="ck-empty-answers-box" role="status">
-                        <strong>0 answers in Round {idx + 1}.</strong> Type a custom word above, switch to{' '}
-                        <strong>BULK PASTE LINES</strong>, or pick a starter pack from the menu.
-                      </div>
-                    ) : (
-                      <div class="ck-ans-pill-grid">
-                        {visibleAnswers.map((ans, aIdx) => {
-                          const isEditingNote =
-                            editingNoteTarget?.promptId === p.id && editingNoteTarget.ansIdx === aIdx;
-                          return (
-                            <div
-                              key={`${ans.text}-${aIdx}`}
-                              class="ck-ans-pill"
-                              style={{ borderColor: TIER_META[ans.tier].border }}
-                            >
-                              <button
-                                type="button"
-                                class="ck-tier-cycle-btn"
-                                style={{ color: TIER_META[ans.tier].color }}
-                                title={`${TIER_META[ans.tier].shortLabel} (+${TIER_META[ans.tier].points}) — click to cycle tier`}
-                                onClick={() => cycleAnswerTier(idx, aIdx)}
-                              >
-                                <TierSprite tier={ans.tier} size={15} />
-                                <span>{TIER_META[ans.tier].shortLabel}</span>
-                              </button>
-                              <span class="ck-ans-word">{ans.text}</span>
-                              <button
-                                type="button"
-                                class={`ck-note-pill-btn ${ans.note ? 'has-note' : ''}`}
-                                title={ans.note ? `Edit reveal note: ${ans.note}` : 'Add reveal note'}
-                                aria-expanded={isEditingNote}
-                                onClick={() =>
-                                  setEditingNoteTarget(isEditingNote ? null : { promptId: p.id, ansIdx: aIdx })
-                                }
-                              >
-                                {ans.note ? 'NOTE' : '+ NOTE'}
-                              </button>
-                              <button
-                                type="button"
-                                class="ck-ans-del"
-                                aria-label={`Remove ${ans.text}`}
-                                onClick={() => removeAnswer(idx, aIdx)}
-                              >
-                                <Icon name="close" size={12} />
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    {activeNoteEntry && editingNoteTarget && (
-                      <div class="ck-ans-note-drawer">
-                        <label
-                          for={`${uid}-note-${p.id}-${editingNoteTarget.ansIdx}`}
-                          class="ck-field-label"
-                        >
-                          REVEAL NOTE FOR “{activeNoteEntry.text}” (≤60 CHARS)
-                        </label>
-                        <input
-                          id={`${uid}-note-${p.id}-${editingNoteTarget.ansIdx}`}
-                          name={`note-${idx}-${editingNoteTarget.ansIdx}`}
-                          type="text"
-                          maxLength={60}
-                          value={activeNoteEntry.note || ''}
-                          onInput={(e) =>
-                            updateAnswerNote(
-                              idx,
-                              editingNoteTarget.ansIdx,
-                              (e.currentTarget as HTMLInputElement).value
-                            )
-                          }
-                          placeholder="Inside joke, date spot, or trivia fact..."
-                          class="ck-pixel-input"
-                        />
-                        <button
-                          type="button"
-                          class="btn-quiet ck-btn-compact"
-                          onClick={() => {
-                            if (activeNoteEntry.note) trackEvent('maker_answer_action', { action: 'save_note' });
-                            setEditingNoteTarget(null);
-                          }}
-                        >
-                          DONE
-                        </button>
-                      </div>
-                    )}
-
-                    {p.answers.length > 14 && (
-                      <div class="ck-more-answers-row">
-                        <button
-                          type="button"
-                          class="ck-text-btn"
-                          onClick={() =>
-                            setShowAllAnswersByPrompt((prev) => ({ ...prev, [p.id]: !showAll }))
-                          }
-                        >
-                          {showAll ? 'COLLAPSE LIST' : `SHOW ALL ${p.answers.length} ANSWERS`}
-                        </button>
-                        <span class="ck-more-answers-hint">
-                          Switch to <strong>BULK PASTE LINES</strong> to edit aliases.
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div class="ck-bulk-editor">
-                    <label for={`${uid}-bulk-${p.id}`} class="ck-field-label">
-                      ONE ANSWER PER LINE: <code>Word, tier</code> or{' '}
-                      <code>Word | tier | Answer Note | alias1;alias2</code>
+                <div class="ck-prompt-card-body">
+                  <div class="ck-field">
+                    <label for={`${uid}-q-${p.id}`} class="ck-field-label">
+                      PROMPT QUESTION
                     </label>
-                    <textarea
-                      id={`${uid}-bulk-${p.id}`}
-                      name={`bulk-${idx}`}
-                      rows={8}
-                      value={bulkValue}
+                    <input
+                      id={`${uid}-q-${p.id}`}
+                      name={`prompt-${idx}`}
+                      type="text"
+                      required
+                      maxLength={140}
+                      value={p.prompt}
                       onInput={(e) => {
-                        const raw = (e.currentTarget as HTMLTextAreaElement).value;
-                        markFirstEdit('bulk_paste');
+                        markFirstEdit('prompt_text');
                         markDirty(p.id);
-                        setBulkDrafts({ ...bulkDrafts, [p.id]: raw });
-                        const parsed = raw.trim() ? parseBulkAnswers(raw) : [];
-                        updatePrompt(idx, { answers: parsed });
+                        updatePrompt(idx, { prompt: (e.currentTarget as HTMLInputElement).value });
                       }}
-                      class="ck-bulk-textarea"
+                      placeholder="e.g. Name our favorite late-night food spot..."
+                      class="ck-pixel-input"
                     />
                   </div>
-                )}
+
+                  <div class="ck-mode-bar">
+                    <div class="ck-mini-tabs" role="group" aria-label="Answer editing view">
+                      <button
+                        type="button"
+                        class={`ck-mini-tab ${viewMode === 'chips' ? 'active' : ''}`}
+                        onClick={() => {
+                          setEditorTabByPrompt({ ...editorTabByPrompt, [p.id]: 'chips' });
+                          trackEvent('maker_round_action', { action: 'mode_chips', rounds: config.prompts.length });
+                        }}
+                      >
+                        INTERACTIVE TIERS
+                      </button>
+                      <button
+                        type="button"
+                        class={`ck-mini-tab ${viewMode === 'bulk' ? 'active' : ''}`}
+                        onClick={() => {
+                          setBulkDrafts({ ...bulkDrafts, [p.id]: serializeAnswersToBulk(p.answers) });
+                          setEditorTabByPrompt({ ...editorTabByPrompt, [p.id]: 'bulk' });
+                          trackEvent('maker_round_action', { action: 'mode_bulk', rounds: config.prompts.length });
+                        }}
+                      >
+                        BULK PASTE LINES
+                      </button>
+                    </div>
+                    <div class="ck-mode-bar-actions">
+                      <button
+                        type="button"
+                        class="ck-clear-ans-btn"
+                        disabled={p.answers.length === 0}
+                        aria-label={`Clear all ${p.answers.length} answers in Round ${idx + 1}`}
+                        onClick={() => openClearAnswersDialog(idx)}
+                      >
+                        CLEAR ALL ({p.answers.length})
+                      </button>
+                    </div>
+                  </div>
+
+                  {viewMode === 'chips' && (
+                    <p class="ck-tap-tip">Tap any rarity badge to cycle Plankton → 1 in a Krillion</p>
+                  )}
+
+                  {viewMode === 'chips' ? (
+                    <div class="ck-chips-editor">
+                      <div class="ck-add-ans-bar">
+                        <label for={`${uid}-newa-${p.id}`} class="visually-hidden">
+                          New answer word
+                        </label>
+                        <input
+                          id={`${uid}-newa-${p.id}`}
+                          name={`newAns-${idx}`}
+                          type="text"
+                          maxLength={60}
+                          value={newAnsText[p.id] || ''}
+                          onInput={(e) =>
+                            setNewAnsText({ ...newAnsText, [p.id]: (e.currentTarget as HTMLInputElement).value })
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && !e.isComposing) {
+                              e.preventDefault();
+                              addSingleAnswer(idx);
+                            }
+                          }}
+                          placeholder="Add answer (e.g. Kyoto Ramen)..."
+                          class="ck-pixel-input"
+                        />
+                        <label for={`${uid}-newt-${p.id}`} class="visually-hidden">
+                          Rarity tier for new answer
+                        </label>
+                        <select
+                          id={`${uid}-newt-${p.id}`}
+                          name={`newTier-${idx}`}
+                          value={newAnsTier[p.id] || 'rare'}
+                          onChange={(e) =>
+                            setNewAnsTier({
+                              ...newAnsTier,
+                              [p.id]: (e.currentTarget as HTMLSelectElement).value as RarityTier,
+                            })
+                          }
+                          class="ck-pack-select"
+                        >
+                          {TIER_ORDER.map((t) => (
+                            <option key={t} value={t}>
+                              {TIER_META[t].shortLabel} (+{TIER_META[t].points})
+                            </option>
+                          ))}
+                        </select>
+                        <label for={`${uid}-newn-${p.id}`} class="visually-hidden">
+                          Optional secret Answer Note (up to 60 characters)
+                        </label>
+                        <input
+                          id={`${uid}-newn-${p.id}`}
+                          name={`newNote-${idx}`}
+                          type="text"
+                          maxLength={60}
+                          value={newAnsNote[p.id] || ''}
+                          onInput={(e) =>
+                            setNewAnsNote({ ...newAnsNote, [p.id]: (e.currentTarget as HTMLInputElement).value })
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && !e.isComposing) {
+                              e.preventDefault();
+                              addSingleAnswer(idx);
+                            }
+                          }}
+                          placeholder="Optional note (≤60 chars)"
+                          class="ck-pixel-input"
+                        />
+                        <button type="button" class="btn-quiet ck-btn-compact" onClick={() => addSingleAnswer(idx)}>
+                          + ADD
+                        </button>
+                      </div>
+
+                      {p.answers.length === 0 ? (
+                        <div class="ck-empty-answers-box" role="status">
+                          <strong>0 answers in Round {idx + 1}.</strong> Type a custom word above, switch to{' '}
+                          <strong>BULK PASTE LINES</strong>, or pick a starter pack from the menu.
+                        </div>
+                      ) : (
+                        <div class="ck-ans-pill-grid">
+                          {visibleAnswers.map((ans, aIdx) => {
+                            const isEditingNote =
+                              editingNoteTarget?.promptId === p.id && editingNoteTarget.ansIdx === aIdx;
+                            return (
+                              <div
+                                key={`${ans.text}-${aIdx}`}
+                                class="ck-ans-pill"
+                                style={{ borderColor: TIER_META[ans.tier].border }}
+                              >
+                                <button
+                                  type="button"
+                                  class="ck-tier-cycle-btn"
+                                  style={{ color: TIER_META[ans.tier].color }}
+                                  title={`${TIER_META[ans.tier].shortLabel} (+${TIER_META[ans.tier].points}) — click to cycle tier`}
+                                  onClick={() => cycleAnswerTier(idx, aIdx)}
+                                >
+                                  <TierSprite tier={ans.tier} size={15} />
+                                  <span>{TIER_META[ans.tier].shortLabel}</span>
+                                </button>
+                                <span class="ck-ans-word">{ans.text}</span>
+                                <button
+                                  type="button"
+                                  class={`ck-note-pill-btn ${ans.note ? 'has-note' : ''}`}
+                                  title={ans.note ? `Edit reveal note: ${ans.note}` : 'Add reveal note'}
+                                  aria-expanded={isEditingNote}
+                                  onClick={() =>
+                                    setEditingNoteTarget(isEditingNote ? null : { promptId: p.id, ansIdx: aIdx })
+                                  }
+                                >
+                                  {ans.note ? 'NOTE' : '+ NOTE'}
+                                </button>
+                                <button
+                                  type="button"
+                                  class="ck-ans-del"
+                                  aria-label={`Remove ${ans.text}`}
+                                  onClick={() => removeAnswer(idx, aIdx)}
+                                >
+                                  <Icon name="close" size={12} />
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {activeNoteEntry && editingNoteTarget && (
+                        <div class="ck-ans-note-drawer">
+                          <label
+                            for={`${uid}-note-${p.id}-${editingNoteTarget.ansIdx}`}
+                            class="ck-field-label"
+                          >
+                            REVEAL NOTE FOR “{activeNoteEntry.text}” (≤60 CHARS)
+                          </label>
+                          <input
+                            id={`${uid}-note-${p.id}-${editingNoteTarget.ansIdx}`}
+                            name={`note-${idx}-${editingNoteTarget.ansIdx}`}
+                            type="text"
+                            maxLength={60}
+                            value={activeNoteEntry.note || ''}
+                            onInput={(e) =>
+                              updateAnswerNote(
+                                idx,
+                                editingNoteTarget.ansIdx,
+                                (e.currentTarget as HTMLInputElement).value
+                              )
+                            }
+                            placeholder="Inside joke, date spot, or trivia fact..."
+                            class="ck-pixel-input"
+                          />
+                          <button
+                            type="button"
+                            class="btn-quiet ck-btn-compact"
+                            onClick={() => {
+                              if (activeNoteEntry.note) trackEvent('maker_answer_action', { action: 'save_note' });
+                              setEditingNoteTarget(null);
+                            }}
+                          >
+                            DONE
+                          </button>
+                        </div>
+                      )}
+
+                      {p.answers.length > 14 && (
+                        <div class="ck-more-answers-row">
+                          <button
+                            type="button"
+                            class="ck-text-btn"
+                            onClick={() =>
+                              setShowAllAnswersByPrompt((prev) => ({ ...prev, [p.id]: !showAll }))
+                            }
+                          >
+                            {showAll ? 'COLLAPSE LIST' : `SHOW ALL ${p.answers.length} ANSWERS`}
+                          </button>
+                          <span class="ck-more-answers-hint">
+                            Switch to <strong>BULK PASTE LINES</strong> to edit aliases.
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div class="ck-bulk-editor">
+                      <label for={`${uid}-bulk-${p.id}`} class="ck-field-label">
+                        ONE ANSWER PER LINE: <code>Word, tier</code> or{' '}
+                        <code>Word | tier | Answer Note | alias1;alias2</code>
+                      </label>
+                      <textarea
+                        id={`${uid}-bulk-${p.id}`}
+                        name={`bulk-${idx}`}
+                        rows={8}
+                        value={bulkValue}
+                        onInput={(e) => {
+                          const raw = (e.currentTarget as HTMLTextAreaElement).value;
+                          markFirstEdit('bulk_paste');
+                          markDirty(p.id);
+                          setBulkDrafts({ ...bulkDrafts, [p.id]: raw });
+                          const parsed = raw.trim() ? parseBulkAnswers(raw) : [];
+                          updatePrompt(idx, { answers: parsed });
+                        }}
+                        class="ck-bulk-textarea"
+                      />
+                    </div>
+                  )}
+                </div>
               </section>
             );
           })}
