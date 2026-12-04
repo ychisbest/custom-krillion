@@ -2,9 +2,12 @@ import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { REEL_PRESETS } from '../data/packs.ts';
 import { trackEvent } from '../lib/analytics.ts';
 import { abyssalAudio } from '../lib/audio.ts';
+import { runDescentTheater, runPlungeTheater } from '../lib/plungeTheater.ts';
+import { getPrefs, subscribePrefs, type ClientPrefs } from '../lib/prefs.ts';
 import {
   TIER_META,
   TIER_ORDER,
+  computeMetersForTier,
   getDepthMilestone,
   type RarityTier,
   type ReelAttempt,
@@ -12,115 +15,485 @@ import {
   type ReelScript,
 } from '../lib/types.ts';
 import { Icon } from './Icons.tsx';
+import OceanDiveCanvas, {
+  createInitialPlungeMotion,
+  type DiveStagePhase,
+  type FlashEvent,
+  type LivePlungeMotion,
+  type StageBurst,
+  type SwarmEvent,
+} from './OceanDiveCanvas.tsx';
 import { TierSprite } from './PixelSprites.tsx';
+
+interface ExitingPromptInfo {
+  roundNum: number;
+  totalRounds: number;
+  prompt: string;
+}
+
+interface LandedHitInfo {
+  tier: RarityTier;
+  label: string;
+  points: number;
+  meters: number;
+  note?: string;
+}
 
 export default function ReelStudio() {
   const uid = useId();
   const [script, setScript] = useState<ReelScript>(() => structuredClone(REEL_PRESETS[0].script));
+  const [prefs, setPrefs] = useState<ClientPrefs>(() => getPrefs());
 
   const [mode, setMode] = useState<'idle' | 'countdown' | 'performing' | 'cta_end'>('idle');
-  const [countdownNum, setCountdownNum] = useState(3);
+  const [stagePhase, setStagePhase] = useState<DiveStagePhase>('playing');
+  const [countdownNum, setCountdownNum] = useState<3 | 2 | 1>(3);
+  const [descentCountdown, setDescentCountdown] = useState<3 | 2 | 1 | null>(null);
   const [sceneIdx, setSceneIdx] = useState(0);
+  const [cardInKey, setCardInKey] = useState(0);
+  const [exitingPrompt, setExitingPrompt] = useState<ExitingPromptInfo | null>(null);
+
   const [typedDisplay, setTypedDisplay] = useState('');
-  const [bannerState, setBannerState] = useState<{
-    kind: 'none' | 'no_echo' | 'hit';
-    tier?: RarityTier;
-    label?: string;
-    note?: string;
-  }>({ kind: 'none' });
-  const [simDepth, setSimDepth] = useState(0);
-  const [simScore, setSimScore] = useState(0);
+  const [noEchoWord, setNoEchoWord] = useState('');
+  const [roundTimer, setRoundTimer] = useState(25);
+  const [diveBtnPressed, setDiveBtnPressed] = useState(false);
+
+  const [displayDepth, setDisplayDepth] = useState(0);
+  const [displayScore, setDisplayScore] = useState(0);
+  const [depthCrankKey, setDepthCrankKey] = useState(0);
+  const [scoreSlamKey, setScoreSlamKey] = useState(0);
+
+  const [landedHit, setLandedHit] = useState<LandedHitInfo | null>(null);
+  const [completedHits, setCompletedHits] = useState<RarityTier[]>([]);
+  const [hasKrillionPull, setHasKrillionPull] = useState(false);
+  const [plungeGoldActive, setPlungeGoldActive] = useState(false);
+  const [mascotGilding, setMascotGilding] = useState(false);
+  const [mascotAnim, setMascotAnim] = useState<'' | 'celebrate' | 'faint' | 'sad' | 'roll'>('');
+
+  const [burst, setBurst] = useState<StageBurst>({ seq: 0, kind: 'type' });
+  const [flashEvent, setFlashEvent] = useState<FlashEvent>({ seq: 0, color: 'transparent' });
+  const [swarmEvent, setSwarmEvent] = useState<SwarmEvent>({ seq: 0 });
+  const [zapSeq, setZapSeq] = useState(0);
+
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const abortRef = useRef(false);
+  const dockInnerRef = useRef<HTMLDivElement | null>(null);
+  const timeoutsRef = useRef<number[]>([]);
+  const timerIntervalRef = useRef<number | null>(null);
+  const mainRafRef = useRef<number | null>(null);
+  const auxRafRef = useRef<number | null>(null);
+  const plungeMotionRef = useRef<LivePlungeMotion>(createInitialPlungeMotion());
+  const runIdRef = useRef(0);
+  const activeWaitersRef = useRef<Array<() => void>>([]);
+
+  useEffect(() => {
+    setPrefs(getPrefs());
+    return subscribePrefs(setPrefs);
+  }, []);
 
   useEffect(() => {
     return () => {
-      abortRef.current = true;
+      runIdRef.current += 1;
+      clearStageTimers();
     };
   }, []);
 
-  function sleep(ms: number): Promise<void> {
-    return new Promise((resolve) => window.setTimeout(resolve, ms));
+  function scheduleTimeout(fn: () => void, ms: number): number {
+    const id = window.setTimeout(fn, ms);
+    timeoutsRef.current.push(id);
+    return id;
+  }
+
+  function clearRoundTimerInterval() {
+    if (timerIntervalRef.current !== null) {
+      window.clearInterval(timerIntervalRef.current);
+      timerIntervalRef.current = null;
+    }
+  }
+
+  function clearStageTimers() {
+    for (const id of timeoutsRef.current) {
+      window.clearTimeout(id);
+    }
+    timeoutsRef.current = [];
+    clearRoundTimerInterval();
+    if (mainRafRef.current !== null) {
+      window.cancelAnimationFrame(mainRafRef.current);
+      mainRafRef.current = null;
+    }
+    if (auxRafRef.current !== null) {
+      window.cancelAnimationFrame(auxRafRef.current);
+      auxRafRef.current = null;
+    }
+    const waiters = activeWaitersRef.current.splice(0);
+    for (const resolve of waiters) {
+      resolve();
+    }
+  }
+
+  function sleepCancellable(ms: number, runId: number): Promise<boolean> {
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = (ok: boolean) => {
+        if (settled) return;
+        settled = true;
+        resolve(ok);
+      };
+      activeWaitersRef.current.push(() => done(false));
+      scheduleTimeout(() => {
+        done(runIdRef.current === runId);
+      }, ms);
+    });
+  }
+
+  function fireBurst(kind: StageBurst['kind'], color?: string) {
+    setBurst((b) => ({ seq: b.seq + 1, kind, color }));
+  }
+
+  function triggerFlash(color: string, durationMs = 420) {
+    setFlashEvent((f) => ({ seq: f.seq + 1, color, durationMs }));
+  }
+
+  function triggerStageShake() {
+    const el = stageRef.current;
+    if (!el) return;
+    el.classList.remove('is-shaking');
+    void el.offsetWidth;
+    el.classList.add('is-shaking');
+    scheduleTimeout(() => {
+      el.classList.remove('is-shaking');
+    }, 420);
+  }
+
+  function triggerDockJolt() {
+    const el = dockInnerRef.current;
+    if (!el) return;
+    el.classList.remove('is-jolting');
+    void el.offsetWidth;
+    el.classList.add('is-jolting');
+    scheduleTimeout(() => {
+      el.classList.remove('is-jolting');
+    }, 280);
+  }
+
+  function resetVisualStageToIdle() {
+    clearStageTimers();
+    plungeMotionRef.current = createInitialPlungeMotion();
+    setMode('idle');
+    setStagePhase('playing');
+    setDescentCountdown(null);
+    setSceneIdx(0);
+    setTypedDisplay('');
+    setNoEchoWord('');
+    setRoundTimer(25);
+    setDiveBtnPressed(false);
+    setExitingPrompt(null);
+    setLandedHit(null);
+    setCompletedHits([]);
+    setDisplayDepth(0);
+    setDisplayScore(0);
+    setDepthCrankKey(0);
+    setScoreSlamKey(0);
+    setHasKrillionPull(false);
+    setPlungeGoldActive(false);
+    setMascotGilding(false);
+    setMascotAnim('');
   }
 
   async function startAutoPerformance() {
-    abortRef.current = false;
-    setSimDepth(0);
-    setSimScore(0);
+    const myRunId = ++runIdRef.current;
+    clearStageTimers();
+    plungeMotionRef.current = createInitialPlungeMotion();
+
+    stageRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+    setDisplayDepth(0);
+    setDisplayScore(0);
+    setDepthCrankKey(0);
+    setScoreSlamKey(0);
     setTypedDisplay('');
-    setBannerState({ kind: 'none' });
+    setNoEchoWord('');
+    setRoundTimer(25);
+    setDiveBtnPressed(false);
+    setExitingPrompt(null);
+    setLandedHit(null);
+    setCompletedHits([]);
+    setHasKrillionPull(false);
+    setPlungeGoldActive(false);
+    setMascotGilding(false);
+    setMascotAnim('');
     setSceneIdx(0);
-    setMode('countdown');
+    setDescentCountdown(null);
+
+    const totalHitBeats = Math.max(
+      1,
+      script.scenes.reduce((sum, sc) => sum + sc.attempts.filter((a) => a.outcome === 'hit').length, 0)
+    );
+    const skipMotion =
+      prefs.lowPowerMode || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
     trackEvent('reel_play', {
       scenes: script.scenes.length,
       speed: script.typingSpeed,
       safezone: script.showSafeZone,
     });
 
-    for (const c of [3, 2, 1]) {
-      if (abortRef.current) return;
+    // Phase A: 3-2-1 prep countdown over ocean surface
+    setMode('countdown');
+    setStagePhase('intro');
+    plungeMotionRef.current.cameraDepth = -42;
+
+    for (const c of [3, 2, 1] as const) {
+      if (runIdRef.current !== myRunId) return;
       setCountdownNum(c);
       abyssalAudio.playTick();
-      await sleep(750);
+      const ok = await sleepCancellable(650, myRunId);
+      if (!ok) return;
     }
 
-    if (abortRef.current) return;
+    if (runIdRef.current !== myRunId) return;
     setMode('performing');
-    const charDelay = script.typingSpeed === 'fast' ? 52 : script.typingSpeed === 'dramatic' ? 115 : 78;
+    abyssalAudio.playBegin();
 
+    // Phase B: Surface-to-reef underwater dive transition
+    if (!skipMotion) {
+      setStagePhase('descending');
+      await new Promise<void>((resolve) => {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          resolve();
+        };
+        activeWaitersRef.current.push(finish);
+        runDescentTheater({
+          plungeMotionRef,
+          scheduleTimeout,
+          setMainRaf: (id) => {
+            mainRafRef.current = id;
+          },
+          durationMs: 1150,
+          onCountdown: (n) => {
+            if (runIdRef.current === myRunId) setDescentCountdown(n);
+          },
+          onZap: () => {
+            if (runIdRef.current === myRunId) setZapSeq((z) => z + 1);
+          },
+          onComplete: finish,
+        });
+      });
+      if (runIdRef.current !== myRunId) return;
+    } else {
+      plungeMotionRef.current.cameraDepth = null;
+    }
+
+    const charDelay = script.typingSpeed === 'fast' ? 52 : script.typingSpeed === 'dramatic' ? 115 : 78;
     let runningDepth = 0;
     let runningScore = 0;
 
+    // Phase C: Sequenced scenes and answer beats
     for (let s = 0; s < script.scenes.length; s++) {
-      if (abortRef.current) return;
-      setSceneIdx(s);
-      setTypedDisplay('');
-      setBannerState({ kind: 'none' });
-      abyssalAudio.playSonarPing();
-      await sleep(550);
-
+      if (runIdRef.current !== myRunId) return;
       const scene = script.scenes[s];
+      setSceneIdx(s);
+      setRoundTimer(25);
+      setTypedDisplay('');
+      setNoEchoWord('');
+      setLandedHit(null);
+      setCardInKey((k) => k + 1);
+      setStagePhase('playing');
+      abyssalAudio.playSonarPing();
+
+      clearRoundTimerInterval();
+      timerIntervalRef.current = window.setInterval(() => {
+        if (runIdRef.current !== myRunId) {
+          clearRoundTimerInterval();
+          return;
+        }
+        setRoundTimer((prev) => (prev > 1 ? prev - 1 : 1));
+      }, 1000);
+
+      if (!(await sleepCancellable(380, myRunId))) return;
+
       for (const att of scene.attempts) {
-        if (abortRef.current) return;
-        setBannerState({ kind: 'none' });
+        if (runIdRef.current !== myRunId) return;
+        setNoEchoWord('');
         setTypedDisplay('');
-        await sleep(260);
+        if (!(await sleepCancellable(200, myRunId))) return;
 
         for (let i = 1; i <= att.typedText.length; i++) {
-          if (abortRef.current) return;
+          if (runIdRef.current !== myRunId) return;
           setTypedDisplay(att.typedText.slice(0, i));
           abyssalAudio.playKeyTap();
-          await sleep(charDelay);
+          fireBurst('type');
+          if (!(await sleepCancellable(charDelay, myRunId))) return;
         }
 
-        await sleep(260);
-        if (abortRef.current) return;
+        if (!(await sleepCancellable(240, myRunId))) return;
+        setDiveBtnPressed(true);
+        scheduleTimeout(() => {
+          if (runIdRef.current === myRunId) setDiveBtnPressed(false);
+        }, 160);
 
         if (att.outcome === 'no_echo') {
           abyssalAudio.playNoEcho();
-          setBannerState({ kind: 'no_echo', label: att.typedText });
-          await sleep(980);
+          fireBurst('reject');
+          triggerDockJolt();
+          setNoEchoWord(att.typedText.trim() || 'answer');
+          if (!(await sleepCancellable(940, myRunId))) return;
+          setNoEchoWord('');
+          setTypedDisplay('');
         } else {
+          clearRoundTimerInterval();
           const tier = att.tier || 'krillion';
-          abyssalAudio.playHit(tier);
-          const gain = tier === 'krillion' ? 3840 : tier === 'deep_cut' ? 1950 : 880;
+          const displayLabel = (att.typedText.trim() || att.resolvedLabel || 'KRILLION').toUpperCase();
+          const meters = computeMetersForTier(tier, totalHitBeats);
           const pts = TIER_META[tier].points;
-          runningDepth += gain;
-          runningScore += pts;
-          setSimDepth(runningDepth);
-          setSimScore(runningScore);
-          setBannerState({
-            kind: 'hit',
-            tier,
-            label: att.resolvedLabel || att.typedText.toUpperCase(),
-            note: att.note,
+          const targetDepth = runningDepth + meters;
+
+          abyssalAudio.playSubmit();
+          fireBurst('submit');
+
+          setExitingPrompt({
+            roundNum: s + 1,
+            totalRounds: script.scenes.length,
+            prompt: scene.prompt,
           });
-          await sleep(2100);
+          scheduleTimeout(() => {
+            if (runIdRef.current === myRunId) setExitingPrompt(null);
+          }, 240);
+
+          setStagePhase('plunging');
+
+          if (skipMotion) {
+            plungeMotionRef.current = createInitialPlungeMotion();
+            plungeMotionRef.current.youDepth = targetDepth;
+            plungeMotionRef.current.cameraDepth = targetDepth;
+            abyssalAudio.playHit(tier);
+            fireBurst(tier === 'krillion' ? 'gold' : 'land', TIER_META[tier].color);
+            setMascotAnim(
+              tier === 'krillion'
+                ? 'celebrate'
+                : tier === 'too_clever'
+                  ? 'faint'
+                  : tier === 'plankton'
+                    ? 'sad'
+                    : ''
+            );
+            setDisplayDepth(targetDepth);
+            setDisplayScore(runningScore + pts);
+            setLandedHit({
+              tier,
+              label: displayLabel,
+              points: pts,
+              meters,
+              note: att.note,
+            });
+            setCompletedHits((prev) => [...prev, tier]);
+            if (tier === 'krillion') setHasKrillionPull(true);
+            setStagePhase('landed');
+          } else {
+            await new Promise<void>((resolve) => {
+              let settled = false;
+              const finish = () => {
+                if (settled) return;
+                settled = true;
+                resolve();
+              };
+              activeWaitersRef.current.push(finish);
+
+              runPlungeTheater({
+                tier,
+                labelText: displayLabel,
+                startDepth: runningDepth,
+                targetDepth,
+                startScore: runningScore,
+                points: pts,
+                totalRoundsForScale: totalHitBeats,
+                plungeMotionRef,
+                scheduleTimeout,
+                setMainRaf: (id) => {
+                  mainRafRef.current = id;
+                },
+                setAuxRaf: (id) => {
+                  auxRafRef.current = id;
+                },
+                onDepth: (m) => {
+                  if (runIdRef.current === myRunId) setDisplayDepth(m);
+                },
+                onScore: (sc) => {
+                  if (runIdRef.current === myRunId) setDisplayScore(sc);
+                },
+                onDepthCrank: () => {
+                  if (runIdRef.current === myRunId) setDepthCrankKey((k) => k + 1);
+                },
+                onScoreSlam: () => {
+                  if (runIdRef.current === myRunId) setScoreSlamKey((k) => k + 1);
+                },
+                onBurst: (k, c) => {
+                  if (runIdRef.current === myRunId) fireBurst(k, c);
+                },
+                onFlash: (c, dur) => {
+                  if (runIdRef.current === myRunId) triggerFlash(c, dur);
+                },
+                onShake: () => {
+                  if (runIdRef.current === myRunId) triggerStageShake();
+                },
+                onSwarm: (cnt) => {
+                  if (runIdRef.current === myRunId) setSwarmEvent((sw) => ({ seq: sw.seq + 1, count: cnt }));
+                },
+                onMascotAnim: (a) => {
+                  if (runIdRef.current === myRunId) setMascotAnim(a);
+                },
+                onMascotGilding: (g) => {
+                  if (runIdRef.current === myRunId) setMascotGilding(g);
+                },
+                onGoldActive: (g) => {
+                  if (runIdRef.current === myRunId) setPlungeGoldActive(g);
+                },
+                onLanded: () => {
+                  if (runIdRef.current !== myRunId) {
+                    finish();
+                    return;
+                  }
+                  setLandedHit({
+                    tier,
+                    label: displayLabel,
+                    points: pts,
+                    meters,
+                    note: att.note,
+                  });
+                  setCompletedHits((prev) => [...prev, tier]);
+                  if (tier === 'krillion') setHasKrillionPull(true);
+                  setStagePhase('landed');
+                  finish();
+                },
+              });
+            });
+            if (runIdRef.current !== myRunId) return;
+          }
+
+          const landedHoldMs = tier === 'krillion' ? 2450 : 2000;
+          if (!(await sleepCancellable(landedHoldMs, myRunId))) return;
+
+          runningDepth = targetDepth;
+          runningScore += pts;
+          plungeMotionRef.current = createInitialPlungeMotion();
+          plungeMotionRef.current.youDepth = runningDepth;
+          plungeMotionRef.current.cameraDepth = null;
+          setLandedHit(null);
+          setMascotAnim('');
+          setPlungeGoldActive(false);
+          setMascotGilding(false);
         }
       }
     }
 
-    if (abortRef.current) return;
+    if (runIdRef.current !== myRunId) return;
+    clearRoundTimerInterval();
+    abyssalAudio.playSurface();
+    plungeMotionRef.current.cameraDepth = null;
+    plungeMotionRef.current.youDepth = null;
+    setLandedHit(null);
+    setStagePhase('finished');
     setMode('cta_end');
     trackEvent('reel_complete', {
       scenes: script.scenes.length,
@@ -132,10 +505,8 @@ export default function ReelStudio() {
     if (userInitiated && mode !== 'idle') {
       trackEvent('reel_stop', { scene_idx: sceneIdx + 1 });
     }
-    abortRef.current = true;
-    setMode('idle');
-    setBannerState({ kind: 'none' });
-    setTypedDisplay('');
+    runIdRef.current += 1;
+    resetVisualStageToIdle();
   }
 
   function updateScene(idx: number, patch: Partial<ReelScene>) {
@@ -181,7 +552,7 @@ export default function ReelStudio() {
               typedText: 'Thursday 7 PM!',
               outcome: 'hit',
               tier: 'krillion',
-              resolvedLabel: 'THURSDAY 7 PM',
+              resolvedLabel: 'THURSDAY 7 PM!',
               note: 'Free snacks & zero experience required',
             },
           ],
@@ -191,8 +562,18 @@ export default function ReelStudio() {
   }
 
   const activeScene = script.scenes[sceneIdx] || script.scenes[0];
-  const milestone = getDepthMilestone(simDepth);
+  const milestone = getDepthMilestone(displayDepth);
   const isCleanRecording = mode === 'performing' || mode === 'cta_end' || mode === 'countdown';
+  const cameraDepth =
+    stagePhase === 'intro' || stagePhase === 'finished'
+      ? -14
+      : stagePhase === 'descending'
+        ? 90
+        : stagePhase === 'playing'
+          ? displayDepth + 90
+          : displayDepth;
+  const urgency =
+    stagePhase === 'playing' ? Math.max(0, Math.min(1, 1 - roundTimer / 25)) : 0;
 
   return (
     <div class="ck-reel-layout">
@@ -332,9 +713,13 @@ export default function ReelStudio() {
                     type="text"
                     maxLength={48}
                     value={att.typedText}
-                    onInput={(e) =>
-                      updateAttempt(sIdx, aIdx, { typedText: (e.currentTarget as HTMLInputElement).value })
-                    }
+                    onInput={(e) => {
+                      const nextVal = (e.currentTarget as HTMLInputElement).value;
+                      updateAttempt(sIdx, aIdx, {
+                        typedText: nextVal,
+                        ...(att.outcome === 'hit' ? { resolvedLabel: nextVal.toUpperCase() } : {}),
+                      });
+                    }}
                     placeholder="What gets typed on screen..."
                     class="ck-pixel-input"
                   />
@@ -453,101 +838,221 @@ export default function ReelStudio() {
         </div>
       </div>
 
-      {/* Right Column: Pure 9:16 Pixel-Ocean Recording Stage */}
+      {/* Right Column: Live 9:16 Pixel-Ocean Recording Stage */}
       <div class="ck-reel-stage-wrap">
         <div
           ref={stageRef}
-          class="ck-reel-stage-pixel"
-          data-deep={simDepth > 1500 ? 'true' : 'false'}
+          class="ck-reel-stage-pixel ds-root ds-root-reel"
+          data-phase={stagePhase}
           aria-label="9:16 Vertical Promo Reel Stage"
         >
-          <div class="ds-crt" aria-hidden="true" />
-          <div class="ck-reel-ruler" aria-hidden="true" />
+          <OceanDiveCanvas
+            phase={stagePhase}
+            cameraDepth={cameraDepth}
+            currentDepth={displayDepth}
+            urgency={urgency}
+            lowPower={prefs.lowPowerMode}
+            mascotGold={hasKrillionPull || plungeGoldActive}
+            mascotAnim={mascotAnim}
+            mascotGilding={mascotGilding}
+            burst={burst}
+            plungeMotionRef={plungeMotionRef}
+            flashEvent={flashEvent}
+            swarmEvent={swarmEvent}
+            zapSeq={zapSeq}
+            compact
+            localScanlines
+          />
 
+          {/* Prep Screen-Record Countdown Over Surface */}
           {mode === 'countdown' && (
-            <div class="ck-reel-countdown">
+            <div class="ck-reel-countdown" role="status" aria-live="polite">
               <span>{countdownNum}</span>
               <p>START PHONE SCREEN-RECORD NOW…</p>
             </div>
           )}
 
-          {/* Top Notched HUD Pods */}
-          <div class="ck-reel-hud">
-            <div class="ds-pod ds-px">
-              <div class="label">DEPTH</div>
-              <div class="ds-depth-num">{simDepth.toLocaleString()}m</div>
-            </div>
-            <div class="ck-reel-hud-mid">
-              <span class="ck-reel-tag">{script.title}</span>
-              <span class="ck-reel-zone" style={{ color: milestone.accent }}>
-                {milestone.zone.replace('THE ', '')}
-              </span>
-            </div>
-            <div class="ds-pod ds-px ds-score-pod">
-              <div class="label">SCORE</div>
-              <div class="ds-score-num">{simScore}</div>
-            </div>
-          </div>
-
-          {/* Mascot Buddy */}
-          <div class={`ck-reel-mascot ${bannerState.tier === 'krillion' ? 'gold' : ''}`} aria-hidden="true">
-            <TierSprite tier="krillion" gold={bannerState.tier === 'krillion'} size={44} glow />
-          </div>
-
-          {mode !== 'cta_end' ? (
-            <div class="ck-reel-body">
-              <div class="ds-card ds-px ck-reel-card">
-                <div class="rnd">
-                  PROMPT {sceneIdx + 1} OF {script.scenes.length}
+          {/* Top Notched HUD Pods (Visible During Active Dive Stages) */}
+          {mode !== 'countdown' && stagePhase !== 'finished' && (
+            <div class="ds-hud">
+              <div class="ds-pod ds-px">
+                <div class="label">DEPTH</div>
+                <div class="ds-depth-num">
+                  <span
+                    key={depthCrankKey}
+                    class={`ds-depth-val ${depthCrankKey > 0 ? 'is-cranking' : ''}`}
+                  >
+                    {displayDepth.toLocaleString()}m
+                  </span>
                 </div>
-                <div class="prompt">{activeScene?.prompt}</div>
-                <div class="hint">▼ rarer answers sink deeper ▼</div>
               </div>
 
-              {bannerState.kind === 'no_echo' && (
-                <div class="ck-reel-noecho">NO ECHO — TRY DEEPER</div>
-              )}
-
-              {bannerState.kind === 'hit' && bannerState.tier && (
-                <div
-                  class="ck-reel-hit-banner"
-                  style={{ '--tc': TIER_META[bannerState.tier].color }}
-                >
-                  <TierSprite tier={bannerState.tier} size={52} glow />
-                  <div class="tname">{TIER_META[bannerState.tier].label}</div>
-                  <div class="tans">“{bannerState.label}”</div>
-                  <div class="tpts">
-                    <b>+{TIER_META[bannerState.tier].points} PTS</b>
-                  </div>
-                  {bannerState.note && <div class="ds-note-card ds-px ck-reel-note">{bannerState.note}</div>}
+              <div class="ds-hud-mid">
+                <div class="ds-dots" aria-hidden="true">
+                  {script.scenes.map((sc, i) => (
+                    <i
+                      key={sc.id || i}
+                      class={
+                        i < sceneIdx || (i === sceneIdx && stagePhase === 'landed')
+                          ? 'done'
+                          : i === sceneIdx
+                            ? 'cur'
+                            : ''
+                      }
+                    />
+                  ))}
                 </div>
-              )}
-            </div>
-          ) : (
-            <div class="ck-reel-finale-card ds-px">
-              <div class="tname" style={{ color: '#ffd166' }}>
-                ONE IN A KRILLION
+                <span class="ck-reel-tag">{script.title}</span>
+                <span class="ck-reel-zone" style={{ color: milestone.accent }}>
+                  {milestone.zone.replace('THE ', '')}
+                </span>
               </div>
-              <h3>{script.ctaHeadline}</h3>
-              <p>{script.ctaSubline}</p>
-              <span class="ck-reel-handle">{script.ctaHandle}</span>
+
+              <div class="ds-pod ds-px ds-score-pod">
+                <div class="label">SCORE</div>
+                <div class="ds-score-num">
+                  <span
+                    key={scoreSlamKey}
+                    class={`ds-score-val ${scoreSlamKey > 0 ? 'is-slamming' : ''}`}
+                  >
+                    {displayScore}
+                  </span>
+                </div>
+              </div>
             </div>
           )}
 
-          {/* Bottom Pixel Input Dock Mockup */}
-          {mode !== 'cta_end' && (
-            <div class="ck-reel-dock">
-              <div class="ck-reel-sonar">
-                <div class="ds-sonar-scope">
-                  <div class="ds-sweep" />
-                  <div class="ds-time-digits">25</div>
+          {/* Surface-to-Reef Plunge Transition */}
+          {stagePhase === 'descending' && activeScene && (
+            <>
+              <div class="ds-card ds-px ds-card-in">
+                <div class="rnd">
+                  PROMPT 1 OF {script.scenes.length}
+                </div>
+                <div class="prompt">{activeScene.prompt}</div>
+                <div class="hint">▼ rarer answers sink deeper ▼</div>
+              </div>
+              <div class="ds-preview-pill" role="status" aria-live="polite">
+                descending · dive in{' '}
+                <b key={descentCountdown ?? 0} class="ds-countdown-num">
+                  {descentCountdown ?? 1}
+                </b>
+              </div>
+            </>
+          )}
+
+          {/* Active Prompt Card + Bottom Auto-Typing Sonar Dock */}
+          {mode !== 'countdown' && stagePhase === 'playing' && activeScene && (
+            <>
+              <div key={`${cardInKey}-${activeScene.id}`} class="ds-card ds-px ds-card-in">
+                <div class="rnd">
+                  PROMPT {sceneIdx + 1} OF {script.scenes.length}
+                </div>
+                <div class="prompt">{activeScene.prompt}</div>
+                <div class="hint">▼ rarer answers sink deeper ▼</div>
+              </div>
+
+              <div class={`ds-dock ${roundTimer <= 5 ? 'hot' : ''}`}>
+                {noEchoWord && (
+                  <div class="ds-reject" role="status" aria-live="polite">
+                    “{noEchoWord}”: no echo. try deeper
+                  </div>
+                )}
+
+                <div ref={dockInnerRef} class="ds-dock-inner">
+                  <div class="ds-sonar-wrap" aria-hidden="true">
+                    <div class="ds-sonar-scope">
+                      <div class="ds-sweep" />
+                      <div class={`ds-time-digits ${roundTimer <= 5 ? 'hot' : ''}`}>{roundTimer}</div>
+                    </div>
+                  </div>
+
+                  <div class="ds-input-col">
+                    <div class="ck-reel-input-box">
+                      <span>{typedDisplay || (mode === 'idle' ? activeScene.attempts[0]?.typedText : '')}</span>
+                      <span class="ck-caret" aria-hidden="true" />
+                    </div>
+                    <div class="ds-fuse" aria-hidden="true">
+                      <div class="ds-fuse-fill" style={{ transform: `scaleX(${roundTimer / 25})` }} />
+                    </div>
+                  </div>
+
+                  <span class={`ds-dive-btn ck-reel-dive-btn ${diveBtnPressed ? 'is-pressing' : ''}`}>
+                    DIVE
+                  </span>
                 </div>
               </div>
-              <div class={`ck-reel-input-box ${bannerState.kind === 'no_echo' ? 'ds-reject-shake' : ''}`}>
-                <span>{typedDisplay || (mode === 'idle' ? activeScene?.attempts[0]?.typedText : '')}</span>
-                <span class="ck-caret" aria-hidden="true" />
+            </>
+          )}
+
+          {/* Exiting Prompt Card Dissolve During Plunge Launch */}
+          {stagePhase === 'plunging' && exitingPrompt && (
+            <div class="ds-card ds-px ds-card-gone" aria-hidden="true">
+              <div class="rnd">
+                PROMPT {exitingPrompt.roundNum} OF {exitingPrompt.totalRounds}
               </div>
-              <span class="ck-reel-dive-pill">DIVE</span>
+              <div class="prompt">{exitingPrompt.prompt}</div>
+              <div class="hint">▼ rarer answers sink deeper ▼</div>
+            </div>
+          )}
+
+          {/* Floating Open-Ocean Landed Reveal */}
+          {stagePhase === 'landed' && landedHit && (
+            <div
+              class="ds-landed"
+              style={{
+                '--tc': TIER_META[landedHit.tier].color,
+              }}
+            >
+              <div class="ds-landed-core">
+                <div class="ds-landed-icon">
+                  <TierSprite
+                    tier={landedHit.tier}
+                    gold={landedHit.tier === 'krillion'}
+                    size={62}
+                    glow
+                  />
+                </div>
+                <div class="tname">{TIER_META[landedHit.tier].label}</div>
+                <div class="tans">“{landedHit.label}”</div>
+                <div class="tpts">
+                  <b>+{landedHit.points} PTS</b> · sink {landedHit.meters.toLocaleString()}m
+                </div>
+                <div class="tsub">{TIER_META[landedHit.tier].tagline}</div>
+                {landedHit.note && (
+                  <div class="ds-note-card">
+                    <span class="ds-note-label">CREATOR NOTE</span>
+                    <p>{landedHit.note}</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Finale Promo CTA Card Over Ocean Surface */}
+          {mode === 'cta_end' && (
+            <div class="ck-reel-finale-wrap">
+              <div class="ck-reel-finale-card ds-px">
+                {completedHits.length > 0 && (
+                  <div class="ds-done-tiles ck-reel-finale-tiles" aria-label="Reel rarity strip">
+                    {completedHits.map((t, i) => (
+                      <span key={i} class="ds-done-tile" title={TIER_META[t].label}>
+                        {TIER_META[t].emoji}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <div class="ck-reel-finale-stats">
+                  {displayDepth.toLocaleString()}m · <strong>{displayScore} PTS</strong> ·{' '}
+                  {milestone.zone.replace('THE ', '')}
+                </div>
+                <div class="tname" style={{ color: milestone.accent }}>
+                  {hasKrillionPull ? 'ONE IN A KRILLION' : milestone.zone}
+                </div>
+                <h3>{script.ctaHeadline}</h3>
+                <p>{script.ctaSubline}</p>
+                <span class="ck-reel-handle">{script.ctaHandle}</span>
+              </div>
             </div>
           )}
 
@@ -562,6 +1067,29 @@ export default function ReelStudio() {
             </div>
           )}
         </div>
+
+        {/* Recording Controls Directly Below Stage */}
+        <div class="ck-reel-stage-actions">
+          {mode === 'idle' ? (
+            <button type="button" class="btn-descend ck-btn-compact" onClick={startAutoPerformance}>
+              3-2-1 AUTO-PLAY (RECORD)
+            </button>
+          ) : mode === 'cta_end' ? (
+            <>
+              <button type="button" class="btn-descend ck-btn-compact" onClick={startAutoPerformance}>
+                REPLAY 3-2-1
+              </button>
+              <button type="button" class="btn-quiet ck-btn-compact" onClick={() => stopPerformance(true)}>
+                EDIT SCRIPT
+              </button>
+            </>
+          ) : (
+            <button type="button" class="btn-cyan ck-btn-compact" onClick={() => stopPerformance(true)}>
+              STOP &amp; RESET
+            </button>
+          )}
+        </div>
+
         <p class="ck-reel-tip">
           Tip: Tap <strong>3-2-1 Auto-Play</strong>, swipe down iOS/Android Screen Recording, and trim the first second.
         </p>

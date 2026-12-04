@@ -22,13 +22,13 @@ import {
   type RarityTier,
   type RoundResult,
 } from '../lib/types.ts';
+import { runDescentTheater, runPlungeTheater } from '../lib/plungeTheater.ts';
 import { Icon } from './Icons.tsx';
 import OceanDiveCanvas, {
   createInitialPlungeMotion,
   type DiveStagePhase,
   type FlashEvent,
   type LivePlungeMotion,
-  type PlungeTierLine,
   type StageBurst,
   type SwarmEvent,
 } from './OceanDiveCanvas.tsx';
@@ -424,34 +424,22 @@ export default function DivePlayer({
     }
 
     // Smooth krillion.io 1.5s surface-to-underwater plunge countdown (3 -> 2 -> 1)
-    setCountdownNum(3);
     setPhase('descending');
-    plungeMotionRef.current.cameraDepth = -42;
-
-    scheduleTimeout(() => setCountdownNum(2), 480);
-    scheduleTimeout(() => {
-      setCountdownNum(1);
-      setZapSeq((z) => z + 1);
-    }, 920);
-
-    const t0 = performance.now();
-    const descDur = 1500;
-    const stepDescent = (now: number) => {
-      const p = Math.min(1, (now - t0) / descDur);
-      const eased = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
-      plungeMotionRef.current.cameraDepth = -42 + (90 - -42) * eased;
-      if (p < 1) {
-        mainRafRef.current = window.requestAnimationFrame(stepDescent);
-      } else {
-        mainRafRef.current = null;
-        plungeMotionRef.current.cameraDepth = null;
-        setCountdownNum(null);
+    runDescentTheater({
+      plungeMotionRef,
+      scheduleTimeout,
+      setMainRaf: (id) => {
+        mainRafRef.current = id;
+      },
+      durationMs: 1500,
+      onCountdown: setCountdownNum,
+      onZap: () => setZapSeq((z) => z + 1),
+      onComplete: () => {
         setCardInKey((k) => k + 1);
         abyssalAudio.playSonarPing();
         setPhase('playing');
-      }
-    };
-    mainRafRef.current = window.requestAnimationFrame(stepDescent);
+      },
+    });
   }
 
   function handleRoundComplete(
@@ -544,253 +532,40 @@ export default function DivePlayer({
     });
     scheduleTimeout(() => setExitingPrompt(null), 240);
 
-    // 2. Build ALL 6 world-space tier lines (no spoiler on Frame 0!)
-    const now0 = performance.now();
-    const chipStartDepth = startDepth + Math.min(20, Math.max(8, meters * 0.04));
-    const lookAheadMax = Math.min(115, Math.max(54, meters * 0.24));
-    const tierLines: PlungeTierLine[] = TIER_ORDER.map((t, idx) => ({
-      tier: t,
-      depthMeters: startDepth + computeMetersForTier(t, dive.prompts.length),
-      label: TIER_META[t].label,
-      points: TIER_META[t].points,
-      color: TIER_META[t].color,
-      passed: false,
-      landedHidden: false,
-      revealAtMs: now0 + idx * 85,
-    }));
-
-    const tier = matched.tier;
-    const targetTierIdx = TIER_ORDER.indexOf(tier);
-    const tierDurMap: Record<RarityTier, number> = {
-      plankton: 2000,
-      too_clever: 2100,
-      schooler: 2200,
-      rare: 2600,
-      deep_cut: 3000,
-      krillion: 3400,
-    };
-    const duration = tierDurMap[tier];
-
-    const motion = createInitialPlungeMotion();
-    motion.active = true;
-    motion.chipVisible = true;
-    motion.chipText = matched.text.toUpperCase();
-    motion.chipDepth = chipStartDepth;
-    motion.cameraDepth = chipStartDepth + lookAheadMax;
-    motion.youDepth = chipStartDepth;
-    motion.tier = tier;
-    motion.visualTier = null; // Starts neutral cyan until first tier line is crossed!
-    motion.tierLines = tierLines;
-    motion.startedAtMs = now0;
-    plungeMotionRef.current = motion;
-
-    setPlungeGoldActive(false);
-    setMascotGilding(false);
-    setMascotAnim('');
+    // 2. Plunge camera, world-space tier lines & per-tier theater events
     setPhase('plunging');
-    abyssalAudio.playSink();
-
-    // Per-tier mid-plunge theater events
-    let goldIgnited = false;
-    const igniteGoldFrenzy = () => {
-      if (goldIgnited || !plungeMotionRef.current.active) return;
-      goldIgnited = true;
-      plungeMotionRef.current.goldFrenzy = true;
-      setPlungeGoldActive(true);
-      setMascotGilding(true);
-      triggerFlash('rgba(255, 209, 102, 0.44)', 460);
-      abyssalAudio.playGoldIgnite();
-    };
-
-    if (tier === 'too_clever') {
-      scheduleTimeout(() => {
-        triggerFlash('rgba(255, 159, 67, 0.36)', 210);
-        triggerStageShake();
-        setSwarmEvent((s) => ({ seq: s.seq + 1, count: 12 }));
-      }, 260);
-      scheduleTimeout(() => {
-        triggerFlash('rgba(255, 159, 67, 0.3)', 210);
-      }, 620);
-      scheduleTimeout(() => {
-        triggerFlash('rgba(255, 159, 67, 0.28)', 210);
-        triggerStageShake();
-      }, 980);
-    }
-
-    let rareMidFlashed = false;
-    const holdBackKrillMeters = tier === 'krillion' ? Math.min(240, Math.round(meters * 0.14)) : 0;
-    let lastHudDepth = startDepth;
-    let lastHudScore = startScore;
-
-    const stepPlunge = (now: number) => {
-      const p = Math.min(1, (now - now0) / duration);
-      const eased =
-        tier === 'plankton'
-          ? -(Math.cos(Math.PI * p) - 1) / 2
-          : p < 0.5
-            ? 4 * p * p * p
-            : 1 - Math.pow(-2 * p + 2, 3) / 2;
-
-      const chipDepth = chipStartDepth + (targetDepth - chipStartDepth) * eased;
-      const lookAhead = lookAheadMax * (1 - p * p);
-
-      let xOff = 0;
-      let rot = 0;
-      if (tier === 'plankton') {
-        xOff = 30 * Math.sin(7 * p) * (1 - 0.25 * p);
-        rot = 0.55 * xOff;
-      } else if (tier === 'too_clever') {
-        xOff = 7 * Math.sin(42 * p) + (Math.random() - 0.5) * 4;
-        rot = 0.9 * xOff;
-      } else if (tier === 'schooler') {
-        xOff = 14 * Math.sin(16 * p) * (1 - p);
-        rot = 0.45 * xOff;
-      } else if (tier === 'rare') {
-        xOff = 16 * Math.sin(18 * p) * (1 - p);
-        rot = 0.48 * xOff;
-        if (!rareMidFlashed && p >= 0.28) {
-          rareMidFlashed = true;
-          triggerFlash('rgba(255, 82, 82, 0.34)', 360);
-        }
-      } else if (tier === 'deep_cut') {
-        xOff = 18 * Math.sin(18 * p) * (1 - p);
-        rot = 0.45 * xOff;
-        motion.spotlightAlpha = Math.min(1, Math.max(0, (p - 0.1) / 0.26));
-        motion.spotlightRadius = 68;
-      } else if (tier === 'krillion') {
-        xOff = 24 * Math.sin(24 * p) * (1 - p);
-        rot = 0.5 * xOff;
-        if (!goldIgnited && p >= 0.72) {
-          igniteGoldFrenzy();
-        }
-      }
-
-      motion.progress = eased;
-      motion.chipDepth = chipDepth;
-      motion.chipXOff = xOff;
-      motion.chipRot = rot;
-      motion.cameraDepth = chipDepth + lookAhead;
-      motion.youDepth = chipDepth;
-
-      // Cross world-space tier lines at true depths!
-      for (let idx = 0; idx <= targetTierIdx; idx++) {
-        const line = tierLines[idx];
-        if (!line.passed && chipDepth >= line.depthMeters - 4) {
-          line.passed = true;
-          motion.visualTier = line.tier;
-          abyssalAudio.playTierLine(idx);
-          fireBurst('tierline', line.color);
-          if (tier === 'krillion' && line.tier === 'deep_cut') {
-            igniteGoldFrenzy();
-          }
-        }
-      }
-
-      const shownDepthCap = targetDepth - holdBackKrillMeters;
-      const nextHudDepth = Math.min(shownDepthCap, Math.round(chipDepth));
-      if (Math.abs(nextHudDepth - lastHudDepth) >= 3) {
-        lastHudDepth = nextHudDepth;
-        setDisplayDepth(nextHudDepth);
-      }
-      const nextHudScore = Math.round(startScore + pts * eased);
-      if (Math.abs(nextHudScore - lastHudScore) >= 2 || nextHudScore === startScore + pts) {
-        lastHudScore = nextHudScore;
-        setDisplayScore(nextHudScore);
-      }
-
-      if (p < 1) {
-        mainRafRef.current = window.requestAnimationFrame(stepPlunge);
-      } else {
-        mainRafRef.current = null;
-        if (tierLines[targetTierIdx]) {
-          tierLines[targetTierIdx].passed = true;
-        }
-        motion.chipDepth = targetDepth;
-        motion.cameraDepth = targetDepth;
-        motion.youDepth = targetDepth;
-        motion.chipVisible = false;
-        motion.active = false;
-
-        // Smoothly fade tier lines out right after reveal lands
-        scheduleTimeout(() => {
-          for (const l of motion.tierLines) {
-            l.landedHidden = true;
-          }
-        }, 120);
-
-        abyssalAudio.playHit(tier);
-        fireBurst(tier === 'krillion' ? 'gold' : tier === 'rare' ? 'ink' : 'land', TIER_META[tier].color);
-
-        if (tier === 'plankton') {
-          setMascotAnim('sad');
-          setDisplayDepth(targetDepth);
-        } else if (tier === 'too_clever') {
-          setMascotAnim('faint');
-          triggerStageShake();
-          setDisplayDepth(targetDepth);
-        } else if (tier === 'rare') {
-          setMascotAnim('');
-          triggerStageShake();
-          triggerFlash('rgba(255, 82, 82, 0.44)', 450);
-          setDisplayDepth(targetDepth);
-        } else if (tier === 'deep_cut') {
-          setMascotAnim('');
-          setDisplayDepth(targetDepth);
-          // Expand spotlight radius then gently dissolve darkness into open abyss
-          const spotStart = performance.now();
-          const stepSpot = (tNow: number) => {
-            const elapsedSpot = tNow - spotStart;
-            if (elapsedSpot < 360) {
-              const sp = elapsedSpot / 360;
-              motion.spotlightRadius = 68 + 148 * sp;
-              motion.spotlightAlpha = 1;
-              auxRafRef.current = window.requestAnimationFrame(stepSpot);
-            } else if (elapsedSpot < 1380) {
-              motion.spotlightRadius = 216;
-              motion.spotlightAlpha = 1;
-              auxRafRef.current = window.requestAnimationFrame(stepSpot);
-            } else if (elapsedSpot < 2050) {
-              const fp = (elapsedSpot - 1380) / 670;
-              motion.spotlightRadius = 216;
-              motion.spotlightAlpha = Math.max(0, 1 - fp);
-              auxRafRef.current = window.requestAnimationFrame(stepSpot);
-            } else {
-              motion.spotlightAlpha = 0;
-              auxRafRef.current = null;
-            }
-          };
-          auxRafRef.current = window.requestAnimationFrame(stepSpot);
-        } else if (tier === 'krillion') {
-          triggerStageShake();
-          triggerFlash('rgba(255, 209, 102, 0.56)', 580);
-          setMascotAnim('celebrate');
-          setMascotGilding(true);
-          setScoreSlamKey((k) => k + 1);
-
-          // 8-step mechanical odometer crank for the final abyssal push
-          const crankFrom = lastHudDepth;
-          const crankSteps = 8;
-          for (let stepIdx = 1; stepIdx <= crankSteps; stepIdx++) {
-            scheduleTimeout(() => {
-              const val = Math.round(crankFrom + ((targetDepth - crankFrom) * stepIdx) / crankSteps);
-              setDisplayDepth(val);
-              setDepthCrankKey((k) => k + 1);
-              abyssalAudio.playCrankTick();
-            }, stepIdx * 88);
-          }
-          scheduleTimeout(() => setMascotGilding(false), 1800);
-        } else {
-          setMascotAnim('');
-          setDisplayDepth(targetDepth);
-        }
-
-        setDisplayScore(startScore + pts);
+    runPlungeTheater({
+      tier: matched.tier,
+      labelText: matched.text,
+      startDepth,
+      targetDepth,
+      startScore,
+      points: pts,
+      totalRoundsForScale: dive.prompts.length,
+      plungeMotionRef,
+      scheduleTimeout,
+      setMainRaf: (id) => {
+        mainRafRef.current = id;
+      },
+      setAuxRaf: (id) => {
+        auxRafRef.current = id;
+      },
+      onDepth: setDisplayDepth,
+      onScore: setDisplayScore,
+      onDepthCrank: () => setDepthCrankKey((k) => k + 1),
+      onScoreSlam: () => setScoreSlamKey((k) => k + 1),
+      onBurst: fireBurst,
+      onFlash: triggerFlash,
+      onShake: triggerStageShake,
+      onSwarm: (count) => setSwarmEvent((s) => ({ seq: s.seq + 1, count })),
+      onMascotAnim: setMascotAnim,
+      onMascotGilding: setMascotGilding,
+      onGoldActive: setPlungeGoldActive,
+      onLanded: () => {
         setRounds((prev) => [...prev, result]);
         setPhase('landed');
-      }
-    };
-
-    mainRafRef.current = window.requestAnimationFrame(stepPlunge);
+      },
+    });
   }
 
   function nextRound() {
