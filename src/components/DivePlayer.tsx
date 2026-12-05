@@ -199,6 +199,7 @@ export default function DivePlayer({
   const diveStartMsRef = useRef<number>(0);
   const roundStartMsRef = useRef<number>(0);
   const playCountRef = useRef<number>(0);
+  const statsSeqRef = useRef(0);
   const playerMode = compact ? 'preview' : diveCode ? 'shared' : 'demo';
 
   function scheduleTimeout(fn: () => void, ms: number): number {
@@ -325,16 +326,20 @@ export default function DivePlayer({
     } catch {}
   }, [diveCode, editToken, dive.creatorName]);
 
-  async function fetchStats(code: string) {
+  async function fetchStats(code: string, opts?: { fresh?: boolean }) {
+    const seq = ++statsSeqRef.current;
     try {
-      const res = await fetch(`/api/dives/${encodeURIComponent(code)}/stats`);
+      const qs = opts?.fresh ? '?fresh=1' : '';
+      const res = await fetch(`/api/dives/${encodeURIComponent(code)}/stats${qs}`, {
+        cache: 'no-store',
+      });
       if (!res.ok) return;
       const data = (await res.json()) as {
         ok?: boolean;
         leaderboard?: LeaderboardEntry[];
         topMissed?: MissedWordStat[];
       };
-      if (data.ok) {
+      if (data.ok && seq === statsSeqRef.current) {
         setLeaderboard(data.leaderboard || []);
         setTopMissed(data.topMissed || []);
       }
@@ -693,7 +698,8 @@ export default function DivePlayer({
         duration_ms: durationMs,
       });
       if (diveCode) {
-        submitMissedWordsSilently(diveCode);
+        void fetchStats(diveCode, { fresh: true });
+        void submitMissedWordsSilently(diveCode);
       }
     } else {
       setRoundIdx(nextIdx);
@@ -711,13 +717,24 @@ export default function DivePlayer({
       }
     }
     if (missedPayload.length === 0) return;
+    const baseSeq = statsSeqRef.current;
     try {
-      await fetch(`/api/dives/${encodeURIComponent(code)}/scores`, {
+      const res = await fetch(`/api/dives/${encodeURIComponent(code)}/scores`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ missedOnly: true, missedWords: missedPayload.slice(0, 30) }),
       });
-      fetchStats(code);
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        ok?: boolean;
+        leaderboard?: LeaderboardEntry[];
+        topMissed?: MissedWordStat[];
+      };
+      if (data.ok && statsSeqRef.current === baseSeq) {
+        statsSeqRef.current += 1;
+        if (Array.isArray(data.leaderboard)) setLeaderboard(data.leaderboard);
+        if (Array.isArray(data.topMissed)) setTopMissed(data.topMissed);
+      }
     } catch {}
   }
 
@@ -1123,6 +1140,7 @@ export default function DivePlayer({
     }
 
     setSubmittingScore(true);
+    statsSeqRef.current += 1;
     try {
       const missedPayload = rounds.flatMap((r) =>
         r.missedGuesses.map((w) => ({ promptIdx: r.promptIdx, word: w }))
@@ -1153,6 +1171,7 @@ export default function DivePlayer({
             localStorage.setItem(LAST_PLAYER_NAME_KEY, enteredName);
           } catch {}
         }
+        statsSeqRef.current += 1;
         if (typeof data.beatPercent === 'number') setBeatPercent(data.beatPercent);
         if (Array.isArray(data.leaderboard)) setLeaderboard(data.leaderboard);
         if (Array.isArray(data.topMissed)) setTopMissed(data.topMissed);
@@ -1408,7 +1427,7 @@ export default function DivePlayer({
           class="ds-manage-chip"
           onClick={() => {
             trackEvent('creator_manage_open', { missed_count: topMissed.length });
-            fetchStats(diveCode);
+            fetchStats(diveCode, { fresh: true });
             creatorDialogRef.current?.showModal();
           }}
         >
@@ -1904,7 +1923,7 @@ export default function DivePlayer({
                     class="btn-quiet ck-btn-compact"
                     onClick={() => {
                       trackEvent('creator_manage_open', { missed_count: topMissed.length });
-                      fetchStats(diveCode);
+                      fetchStats(diveCode, { fresh: true });
                       creatorDialogRef.current?.showModal();
                     }}
                   >

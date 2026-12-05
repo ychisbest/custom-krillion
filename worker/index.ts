@@ -1317,29 +1317,49 @@ export default {
         }
 
         if (subAction === 'stats' && request.method === 'GET') {
+          const bypassCache = url.searchParams.get('fresh') === '1';
           const cache = getEdgeCache();
           const statsKey = statsCacheRequest(diveId);
-          if (cache) {
+          if (!bypassCache && cache) {
             try {
               const hit = await cache.match(statsKey);
               if (hit) {
-                return hit;
+                return new Response(hit.body, {
+                  status: 200,
+                  headers: {
+                    'Content-Type': 'application/json; charset=utf-8',
+                    'Cache-Control': 'no-store',
+                  },
+                });
               }
             } catch {}
           }
 
           const stats = await getStatsPayload(env.DB, diveId);
-          const res = jsonResp(
-            { ok: true, ...stats },
-            200,
-            { 'Cache-Control': 'public, max-age=15' }
-          );
+          const payloadJson = JSON.stringify({ ok: true, ...stats });
           if (cache) {
             try {
-              ctx.waitUntil(cache.put(statsKey, res.clone()));
+              ctx.waitUntil(
+                cache.put(
+                  statsKey,
+                  new Response(payloadJson, {
+                    status: 200,
+                    headers: {
+                      'Content-Type': 'application/json; charset=utf-8',
+                      'Cache-Control': 'public, max-age=15',
+                    },
+                  })
+                )
+              );
             } catch {}
           }
-          return res;
+          return new Response(payloadJson, {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Cache-Control': 'no-store',
+            },
+          });
         }
 
         if (subAction === 'scores' && request.method === 'POST') {
