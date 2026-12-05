@@ -939,7 +939,7 @@ export default {
       return Response.redirect(`${url.origin}/reel-studio/`, 301);
     }
 
-    // 0b. Anti-Link-Blocking Short Code Entry (/c/:code & /c/) — STRICT NOINDEX, NOFOLLOW
+    // 0b. Anti-Link-Blocking Short Code Entry (/c/:code & /c/) — STRICT NOINDEX, FOLLOW
     const codeRedirectMatch = pathname.match(/^\/c\/([A-Za-z0-9_-]{4,16})\/?$/);
     if (codeRedirectMatch && (request.method === 'GET' || request.method === 'HEAD')) {
       const code = codeRedirectMatch[1].toLowerCase();
@@ -947,7 +947,7 @@ export default {
         status: 302,
         headers: {
           Location: `${url.origin}/d/${encodeURIComponent(code)}/?ch=code`,
-          'X-Robots-Tag': 'noindex, nofollow',
+          'X-Robots-Tag': 'noindex, follow',
           'Cache-Control': 'no-store',
         },
       });
@@ -959,7 +959,7 @@ export default {
         status: 200,
         headers: {
           'Content-Type': 'text/html; charset=utf-8',
-          'X-Robots-Tag': 'noindex, nofollow',
+          'X-Robots-Tag': 'noindex, follow',
           'Cache-Control': 'no-store',
         },
       });
@@ -1459,7 +1459,7 @@ export default {
       return jsonResp({ ok: false, error: 'Endpoint not found' }, 404);
     }
 
-    // 3. Dynamic UGC Shortlink Route (/d/:code or /d/) — STRICT NOINDEX, NOFOLLOW!
+    // 3. Dynamic UGC Shortlink Route (/d/:code or /d/) — STRICT NOINDEX, FOLLOW!
     const shortMatch = pathname.match(/^\/d\/([A-Za-z0-9_-]{4,16})\/?$/);
     if (pathname === '/d' || pathname === '/d/' || shortMatch) {
       let html = await fetchHtmlAsset(env, url, '/d/');
@@ -1536,7 +1536,7 @@ export default {
         status: 200,
         headers: {
           'Content-Type': 'text/html; charset=utf-8',
-          'X-Robots-Tag': 'noindex, nofollow',
+          'X-Robots-Tag': 'noindex, follow',
           'Cache-Control': 'no-store',
         },
       });

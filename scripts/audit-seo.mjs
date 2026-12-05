@@ -98,8 +98,8 @@ for (const ugcRel of [path.join('d', 'index.html'), path.join('c', 'index.html')
     continue;
   }
   const html = fs.readFileSync(full, 'utf8');
-  if (!/noindex,\s*nofollow/i.test(html)) {
-    fail(`dist/${ugcRel} must enforce noindex, nofollow`);
+  if (!/noindex,\s*follow/i.test(html)) {
+    fail(`dist/${ugcRel} must enforce noindex, follow`);
   }
   if (/rec-shelf|data-smartlink/i.test(html)) {
     fail(`dist/${ugcRel} must contain zero ad containers/smartlinks`);

@@ -1,6 +1,5 @@
 User-agent: *
 Allow: /
-Disallow: /d/
 Disallow: /api/
 
 Sitemap: https://customkrillion.com/sitemap-index.xml

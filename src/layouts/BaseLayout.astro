@@ -45,7 +45,7 @@ const schemas = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
     <meta name="description" content={description} />
     <meta
       name="robots"
-      content={noindex ? 'noindex, nofollow' : 'index, follow, max-image-preview:large'}
+      content={noindex ? 'noindex, follow' : 'index, follow, max-image-preview:large'}
     />
     <link rel="canonical" href={canonicalUrl} />
 
