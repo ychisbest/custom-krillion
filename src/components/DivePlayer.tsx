@@ -591,7 +591,7 @@ export default function DivePlayer({
     if (instant) {
       resetPlungeMotion();
       plungeMotionRef.current.youDepth = targetDepth;
-      plungeMotionRef.current.cameraDepth = targetDepth;
+      plungeMotionRef.current.cameraDepth = Math.max(145, targetDepth);
       if (!matched) {
         abyssalAudio.playNoEcho();
         setMascotAnim('sad');
@@ -1367,7 +1367,7 @@ export default function DivePlayer({
         ? 90
         : phase === 'playing'
           ? totalDepth + 90
-          : totalDepth;
+          : Math.max(145, totalDepth);
 
   const viralMakeOwnLabel =
     playerMode === 'shared'

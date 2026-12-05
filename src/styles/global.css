@@ -49,7 +49,7 @@
   --tier-deepcut: #9d7bff;
   --tier-krillion: #ffd166;
   --tier-miss: #3d4f6e;
-  --tier-miss-lit: #6c83ad;
+  --tier-miss-lit: #a3b8d9;
 
   --hud-inset: 14px;
   --font-display: "VT323", "VT323 Fallback", ui-monospace, "Cascadia Mono", monospace;
@@ -2084,7 +2084,7 @@ dialog.ck-site-dialog::backdrop {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 76px 24px 118px;
+  padding: 108px 24px 124px;
   pointer-events: none;
 }
 
@@ -2094,16 +2094,28 @@ dialog.ck-site-dialog::backdrop {
 
 .ds-landed-core {
   pointer-events: auto;
-  width: min(520px, 100%);
-  padding: 18px 20px;
+  width: min(500px, 100%);
+  padding: 20px 20px 18px;
   text-align: center;
-  background: radial-gradient(
-    ellipse at center,
-    rgba(5, 10, 20, 0.72) 0%,
-    rgba(5, 10, 20, 0.36) 60%,
-    rgba(5, 10, 20, 0) 88%
-  );
+  background: rgba(5, 13, 27, 0.92);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 2px solid color-mix(in srgb, var(--tc, var(--color-lumen-cyan)) 62%, #244068);
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 255, 255, 0.04),
+    0 6px 0 rgba(2, 5, 11, 0.8),
+    0 14px 36px rgba(2, 5, 11, 0.56);
   animation: dsBannerIn 480ms cubic-bezier(0.2, 1.55, 0.4, 1) both;
+}
+
+.ds-landed.miss .ds-landed-core {
+  border-color: rgba(163, 184, 217, 0.55);
+}
+
+.ds-landed.miss .tname {
+  text-shadow:
+    0 0 14px rgba(163, 184, 217, 0.35),
+    0 3px 0 rgba(2, 5, 11, 0.92);
 }
 
 .ds-landed-icon {
@@ -5219,11 +5231,11 @@ html[data-low-power="1"] .ds-crt-zap {
   }
 
   .ds-landed {
-    padding: 74px 28px 104px;
+    padding: 156px 16px 120px;
   }
 
   .ds-landed-core {
-    padding: 14px 12px;
+    padding: 16px 16px 14px;
   }
 
   .ds-landed .tname {

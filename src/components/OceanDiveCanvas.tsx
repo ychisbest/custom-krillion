@@ -187,11 +187,11 @@ function getTargetMascotPos(
     case 'landed':
       if (mascotGold && mascotAnim === 'celebrate') {
         return isMobile
-          ? { x: Math.max(38, w * 0.14), y: Math.max(106, h * 0.18), rot: -10 }
+          ? { x: w * 0.82, y: h - 134, rot: -10 }
           : { x: Math.min(w - 64, w * 0.76), y: Math.max(118, h * 0.30), rot: -10 };
       }
       return isMobile
-        ? { x: Math.max(36, w * 0.12), y: Math.max(108, h * 0.16), rot: -8 }
+        ? { x: Math.max(44, w * 0.15), y: h - 134, rot: -8 }
         : { x: w * 0.16, y: h * 0.32, rot: -8 };
     case 'finished':
       return isMobile
@@ -626,7 +626,10 @@ export default function OceanDiveCanvas({
         seaCtx.fillRect(0, 0, w, Math.max(0, surfaceY + 6));
 
         const sunX = Math.round(w * 0.84);
-        const sunY = Math.round(Math.max(24, surfaceY - 320));
+        const sunY =
+          s.phase === 'intro'
+            ? Math.round(Math.max(36, surfaceY - 290))
+            : Math.round(surfaceY - 345);
         if (sunY + 56 > 0 && sunY - 56 < surfaceY) {
           seaCtx.fillStyle = 'rgba(255, 224, 130, 0.25)';
           seaCtx.fillRect(sunX - 42, sunY - 42, 84, 84);
