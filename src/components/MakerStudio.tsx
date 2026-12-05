@@ -91,6 +91,8 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   const [dirtyPromptIds, setDirtyPromptIds] = useState<Record<string, boolean>>({});
   const [confirmAction, setConfirmAction] = useState<MakerConfirmAction | null>(null);
   const [selectResetSeq, setSelectResetSeq] = useState(0);
+  const [canNativeShare, setCanNativeShare] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const shareDialogRef = useRef<HTMLDialogElement | null>(null);
   const confirmDialogRef = useRef<HTMLDialogElement | null>(null);
   const confirmedGuardRef = useRef(false);
@@ -114,6 +116,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   }
 
   useEffect(() => {
+    setCanNativeShare(typeof navigator !== 'undefined' && typeof navigator.share === 'function');
     setOwnedDives(getOwnedDives());
     if (shareDialogRef.current) {
       attachDialogLightDismissFallback(shareDialogRef.current);
@@ -286,6 +289,16 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     markFirstEdit('template');
     trackEvent('maker_template_select', { template_id: templateId });
     resetWorkspaceDraft(found.id, structuredClone(found.config), `Loaded ${found.title}`);
+    const firstPromptId = found.config.prompts[0]?.id;
+    if (firstPromptId) {
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          document
+            .getElementById(`${uid}-round-${firstPromptId}`)
+            ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+      });
+    }
   }
 
   function performStartBlank() {
@@ -719,6 +732,19 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     reader.readAsText(file);
   }
 
+  async function openMakerShareModal(nextUrl: string) {
+    const autoCopied = await copyTextSafe(nextUrl);
+    if (autoCopied) {
+      setCopiedKey('pub');
+      setCopyStatus(formatVoiceOverSafeStatus('Link auto-copied — paste in your group chat!'));
+      trackEvent('maker_share_copy', { kind: 'auto_pub', ok: true });
+    } else {
+      setCopiedKey(null);
+      setCopyStatus('');
+    }
+    shareDialogRef.current?.showModal();
+  }
+
   async function publishDiveConfig(targetConfig: DiveConfig, opts?: { trimmedEmpty?: number }) {
     const totalAnswers = targetConfig.prompts.reduce((sum, p) => sum + p.answers.length, 0);
     const hasNotes = targetConfig.prompts.some((p) => p.answers.some((a) => Boolean(a.note)));
@@ -754,9 +780,10 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
         });
         const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
         if (data.ok) {
+          const nextPublishedUrl = `${origin}/d/${editingDiveId}/`;
           setPublishStorage('d1');
           setPublishFallbackReason('');
-          setPublishedUrl(`${origin}/d/${editingDiveId}/`);
+          setPublishedUrl(nextPublishedUrl);
           setPrivateEditUrl(`${origin}/d/${editingDiveId}/#edit=${encodeURIComponent(editingToken)}`);
           trackEvent('maker_publish_success', {
             is_update: true,
@@ -767,7 +794,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
           });
           setHasDirtyEdits(false);
           setDirtyPromptIds({});
-          shareDialogRef.current?.showModal();
+          await openMakerShareModal(nextPublishedUrl);
           setPublishing(false);
           return;
         }
@@ -808,9 +835,10 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
         setOwnedDives(getOwnedDives());
         setEditingDiveId(data.id);
         setEditingToken(data.editToken);
+        const nextPublishedUrl = `${origin}/d/${data.id}/`;
         setPublishStorage('d1');
         setPublishFallbackReason('');
-        setPublishedUrl(`${origin}/d/${data.id}/`);
+        setPublishedUrl(nextPublishedUrl);
         setPrivateEditUrl(`${origin}/d/${data.id}/#edit=${encodeURIComponent(data.editToken)}`);
         trackEvent('maker_publish_success', {
           is_update: false,
@@ -821,7 +849,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
         });
         setHasDirtyEdits(false);
         setDirtyPromptIds({});
-        shareDialogRef.current?.showModal();
+        await openMakerShareModal(nextPublishedUrl);
         setPublishing(false);
         return;
       }
@@ -829,9 +857,10 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     } catch (err) {
       const fallbackReason = (err instanceof Error ? err.message : 'Server unavailable').slice(0, 100);
       const encoded = encodeDiveFallbackPayload(targetConfig);
+      const nextPublishedUrl = `${origin}/d/#payload=${encoded}`;
       setPublishStorage('fallback_hash');
       setPublishFallbackReason(fallbackReason);
-      setPublishedUrl(`${origin}/d/#payload=${encoded}`);
+      setPublishedUrl(nextPublishedUrl);
       setPrivateEditUrl('');
       trackEvent('maker_publish_success', {
         is_update: isUpdate,
@@ -841,7 +870,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
         ms_since_first_edit: msSinceFirstEdit,
         fallback_reason: fallbackReason.slice(0, 80),
       });
-      shareDialogRef.current?.showModal();
+      await openMakerShareModal(nextPublishedUrl);
     } finally {
       setPublishing(false);
     }
@@ -951,6 +980,26 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     }, 2000);
   }
 
+  async function shareMakerNative() {
+    if (!publishedUrl) return;
+    if (canNativeShare && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: config.title || 'Custom Krillion Dive',
+          text: 'Play my Custom Krillion dive — can you beat the top depth?',
+          url: publishedUrl,
+        });
+        trackEvent('maker_share_copy', { kind: 'native_share', ok: true });
+        setCopiedKey('pub');
+        setCopyStatus(formatVoiceOverSafeStatus('Shared to chat ✓'));
+        return;
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError') return;
+      }
+    }
+    await copyField('pub', publishedUrl);
+  }
+
   return (
     <div class="ck-maker">
       {/* 1. Start Blank + 4 Scenario Templates */}
@@ -1036,217 +1085,232 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
       {/* 2. Main Maker Form */}
       <form class="ck-maker-form" onSubmit={handlePublish} noValidate aria-label="Custom Krillion Game Maker">
         <div class="ck-pixel-panel">
-          <div class="ck-form-row-2">
-            <div class="ck-field">
-              <label for={`${uid}-title`} class="ck-field-label">
-                DIVE TITLE <span aria-hidden="true">*</span>
-              </label>
-              <input
-                ref={titleInputRef}
-                id={`${uid}-title`}
-                name="title"
-                type="text"
-                required
-                maxLength={80}
-                value={config.title}
-                onInput={(e) => {
-                  markFirstEdit('title');
-                  markDirty();
-                  setIncompleteRoundIndices([]);
-                  setPublishError('');
-                  setConfig({ ...config, title: (e.currentTarget as HTMLInputElement).value });
-                }}
-                placeholder="e.g. Friday Night Squad Trivia, Model UN Rush..."
-                class="ck-pixel-input"
-              />
-            </div>
-
-            <div class="ck-field">
-              <label for={`${uid}-creator`} class="ck-field-label">
-                HOST / CREATOR NAME (OPTIONAL)
-              </label>
-              <input
-                id={`${uid}-creator`}
-                name="creatorName"
-                type="text"
-                maxLength={32}
-                value={config.creatorName || ''}
-                onInput={(e) => {
-                  markFirstEdit('creator');
-                  markDirty();
-                  setConfig({ ...config, creatorName: (e.currentTarget as HTMLInputElement).value });
-                }}
-                placeholder="e.g. Sam, Period 3 Bio, Campus MUN"
-                class="ck-pixel-input"
-              />
-            </div>
+          <div class="ck-field">
+            <label for={`${uid}-title`} class="ck-field-label">
+              DIVE TITLE <span aria-hidden="true">*</span>
+            </label>
+            <input
+              ref={titleInputRef}
+              id={`${uid}-title`}
+              name="title"
+              type="text"
+              required
+              maxLength={80}
+              value={config.title}
+              onInput={(e) => {
+                markFirstEdit('title');
+                markDirty();
+                setIncompleteRoundIndices([]);
+                setPublishError('');
+                setConfig({ ...config, title: (e.currentTarget as HTMLInputElement).value });
+              }}
+              placeholder="e.g. Friday Night Squad Trivia, Model UN Rush..."
+              class="ck-pixel-input"
+            />
           </div>
 
-          <div class="ck-form-row-2">
-            <fieldset class="ck-fieldset">
-              <legend class="ck-field-label">ROUND TIMER</legend>
-              <div class="ck-radio-pills">
-                {([15, 25, 40, 60, 0] as TimerSeconds[]).map((sec) => {
-                  const rid = `${uid}-timer-${sec}`;
-                  return (
-                    <span key={sec} class="ck-radio-pill">
-                      <input
-                        type="radio"
-                        id={rid}
-                        name="timerSeconds"
-                        value={String(sec)}
-                        checked={config.timerSeconds === sec}
-                        onChange={() => {
-                          markFirstEdit('timer');
-                          markDirty();
-                          trackEvent('maker_config_change', { key: 'timer', value: sec });
-                          setConfig({ ...config, timerSeconds: sec });
-                        }}
-                      />
-                      <label for={rid}>{sec === 0 ? 'UNTIMED' : `${sec}S`}</label>
-                    </span>
-                  );
-                })}
-              </div>
-            </fieldset>
+          <details
+            class="ck-remix-more ck-maker-settings-more"
+            open={settingsOpen}
+            onToggle={(e) => setSettingsOpen((e.currentTarget as HTMLDetailsElement).open)}
+          >
+            <summary class="ck-remix-more-summary">
+              <span>
+                SETTINGS · {config.timerSeconds === 0 ? 'UNTIMED' : `${config.timerSeconds}S`} ·{' '}
+                {config.defaultMatchMode === 'strict' ? 'STRICT' : 'SMART'}
+                {config.gift?.enabled ? ' · GIFT ON' : ''}
+              </span>
+              <span>{settingsOpen ? 'HIDE ▲' : 'CUSTOMIZE ▾'}</span>
+            </summary>
 
-            <div class="ck-toggles-col">
-              <label class="ck-pref-row ck-pref-compact" for={`${uid}-smart`}>
-                <span class="ck-pref-copy">
-                  <span class="ck-pref-label">4-Stage Smart Autocorrect</span>
-                  <span class="ck-pref-desc">Forgives 1–2 letter typos like “bartisas → Barista”</span>
-                </span>
-                <span class="ck-rocker">
-                  <input
-                    type="checkbox"
-                    id={`${uid}-smart`}
-                    name="smartMatch"
-                    checked={config.defaultMatchMode !== 'strict'}
-                    onChange={(e) => {
-                      markFirstEdit('smart_match');
-                      markDirty();
-                      const nextMode = (e.currentTarget as HTMLInputElement).checked ? 'smart' : 'strict';
-                      trackEvent('maker_config_change', { key: 'smart_match', value: nextMode });
-                      setConfig({
-                        ...config,
-                        defaultMatchMode: nextMode,
-                      });
-                    }}
-                  />
-                  <span class="ck-rocker-track">
-                    <span class="ck-rocker-thumb">{config.defaultMatchMode !== 'strict' ? 'ON' : 'OFF'}</span>
-                  </span>
-                </span>
-              </label>
-
-              <label class="ck-pref-row ck-pref-compact" for={`${uid}-gift`}>
-                <span class="ck-pref-copy">
-                  <span class="ck-pref-label">Gift Envelope &amp; Finale Card</span>
-                  <span class="ck-pref-desc">Add an opening note and celebration card</span>
-                </span>
-                <span class="ck-rocker">
-                  <input
-                    type="checkbox"
-                    id={`${uid}-gift`}
-                    name="giftEnabled"
-                    checked={Boolean(config.gift?.enabled)}
-                    onChange={(e) => {
-                      markFirstEdit('gift_enabled');
-                      markDirty();
-                      const checked = (e.currentTarget as HTMLInputElement).checked;
-                      trackEvent('maker_config_change', { key: 'gift_enabled', value: checked });
-                      setConfig({
-                        ...config,
-                        gift: {
-                          ...(config.gift || {
-                            recipientName: '',
-                            senderName: config.creatorName || '',
-                            introMessage: 'Happy Birthday! Dive into our favorite memories:',
-                            finaleMessage: 'You are One in a Krillion!',
-                          }),
-                          enabled: checked,
-                        },
-                      });
-                    }}
-                  />
-                  <span class="ck-rocker-track">
-                    <span class="ck-rocker-thumb">{config.gift?.enabled ? 'ON' : 'OFF'}</span>
-                  </span>
-                </span>
-              </label>
-            </div>
-          </div>
-
-          {config.gift?.enabled && (
-            <div class="ck-gift-editor-panel">
-              <div class="ck-form-row-2">
-                <div class="ck-field">
-                  <label for={`${uid}-gift-to`} class="ck-field-label">
-                    RECIPIENT NAME
-                  </label>
-                  <input
-                    id={`${uid}-gift-to`}
-                    name="giftRecipient"
-                    type="text"
-                    maxLength={40}
-                    value={config.gift.recipientName || ''}
-                    onInput={(e) => {
-                      markFirstEdit('gift_recipient');
-                      markDirty();
-                      setConfig({
-                        ...config,
-                        gift: { ...config.gift!, recipientName: (e.currentTarget as HTMLInputElement).value },
-                      });
-                    }}
-                    placeholder="e.g. Jordan"
-                    class="ck-pixel-input"
-                  />
-                </div>
-                <div class="ck-field">
-                  <label for={`${uid}-gift-intro`} class="ck-field-label">
-                    OPENING GIFT ENVELOPE MESSAGE
-                  </label>
-                  <input
-                    id={`${uid}-gift-intro`}
-                    name="giftIntro"
-                    type="text"
-                    maxLength={200}
-                    value={config.gift.introMessage || ''}
-                    onInput={(e) => {
-                      markFirstEdit('gift_intro');
-                      markDirty();
-                      setConfig({
-                        ...config,
-                        gift: { ...config.gift!, introMessage: (e.currentTarget as HTMLInputElement).value },
-                      });
-                    }}
-                    class="ck-pixel-input"
-                  />
-                </div>
-              </div>
+            <div class="ck-remix-more-body">
               <div class="ck-field">
-                <label for={`${uid}-gift-finale`} class="ck-field-label">
-                  FINALE CELEBRATION MESSAGE
+                <label for={`${uid}-creator`} class="ck-field-label">
+                  HOST / CREATOR NAME (OPTIONAL)
                 </label>
                 <input
-                  id={`${uid}-gift-finale`}
-                  name="giftFinale"
+                  id={`${uid}-creator`}
+                  name="creatorName"
                   type="text"
-                  maxLength={200}
-                  value={config.gift.finaleMessage || ''}
+                  maxLength={32}
+                  value={config.creatorName || ''}
                   onInput={(e) => {
-                    markFirstEdit('gift_finale');
+                    markFirstEdit('creator');
                     markDirty();
-                    setConfig({
-                      ...config,
-                      gift: { ...config.gift!, finaleMessage: (e.currentTarget as HTMLInputElement).value },
-                    });
+                    setConfig({ ...config, creatorName: (e.currentTarget as HTMLInputElement).value });
                   }}
+                  placeholder="e.g. Sam, Period 3 Bio, Campus MUN"
                   class="ck-pixel-input"
                 />
               </div>
+
+              <div class="ck-form-row-2">
+                <fieldset class="ck-fieldset">
+                  <legend class="ck-field-label">ROUND TIMER</legend>
+                  <div class="ck-radio-pills">
+                    {([15, 25, 40, 60, 0] as TimerSeconds[]).map((sec) => {
+                      const rid = `${uid}-timer-${sec}`;
+                      return (
+                        <span key={sec} class="ck-radio-pill">
+                          <input
+                            type="radio"
+                            id={rid}
+                            name="timerSeconds"
+                            value={String(sec)}
+                            checked={config.timerSeconds === sec}
+                            onChange={() => {
+                              markFirstEdit('timer');
+                              markDirty();
+                              trackEvent('maker_config_change', { key: 'timer', value: sec });
+                              setConfig({ ...config, timerSeconds: sec });
+                            }}
+                          />
+                          <label for={rid}>{sec === 0 ? 'UNTIMED' : `${sec}S`}</label>
+                        </span>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+
+                <div class="ck-toggles-col">
+                  <label class="ck-pref-row ck-pref-compact" for={`${uid}-smart`}>
+                    <span class="ck-pref-copy">
+                      <span class="ck-pref-label">4-Stage Smart Autocorrect</span>
+                      <span class="ck-pref-desc">Forgives 1–2 letter typos like “bartisas → Barista”</span>
+                    </span>
+                    <span class="ck-rocker">
+                      <input
+                        type="checkbox"
+                        id={`${uid}-smart`}
+                        name="smartMatch"
+                        checked={config.defaultMatchMode !== 'strict'}
+                        onChange={(e) => {
+                          markFirstEdit('smart_match');
+                          markDirty();
+                          const nextMode = (e.currentTarget as HTMLInputElement).checked ? 'smart' : 'strict';
+                          trackEvent('maker_config_change', { key: 'smart_match', value: nextMode });
+                          setConfig({
+                            ...config,
+                            defaultMatchMode: nextMode,
+                          });
+                        }}
+                      />
+                      <span class="ck-rocker-track">
+                        <span class="ck-rocker-thumb">{config.defaultMatchMode !== 'strict' ? 'ON' : 'OFF'}</span>
+                      </span>
+                    </span>
+                  </label>
+
+                  <label class="ck-pref-row ck-pref-compact" for={`${uid}-gift`}>
+                    <span class="ck-pref-copy">
+                      <span class="ck-pref-label">Gift Envelope &amp; Finale Card</span>
+                      <span class="ck-pref-desc">Add an opening note and celebration card</span>
+                    </span>
+                    <span class="ck-rocker">
+                      <input
+                        type="checkbox"
+                        id={`${uid}-gift`}
+                        name="giftEnabled"
+                        checked={Boolean(config.gift?.enabled)}
+                        onChange={(e) => {
+                          markFirstEdit('gift_enabled');
+                          markDirty();
+                          const checked = (e.currentTarget as HTMLInputElement).checked;
+                          trackEvent('maker_config_change', { key: 'gift_enabled', value: checked });
+                          setConfig({
+                            ...config,
+                            gift: {
+                              ...(config.gift || {
+                                recipientName: '',
+                                senderName: config.creatorName || '',
+                                introMessage: 'Happy Birthday! Dive into our favorite memories:',
+                                finaleMessage: 'You are One in a Krillion!',
+                              }),
+                              enabled: checked,
+                            },
+                          });
+                        }}
+                      />
+                      <span class="ck-rocker-track">
+                        <span class="ck-rocker-thumb">{config.gift?.enabled ? 'ON' : 'OFF'}</span>
+                      </span>
+                    </span>
+                  </label>
+                </div>
+              </div>
+
+              {config.gift?.enabled && (
+                <div class="ck-gift-editor-panel">
+                  <div class="ck-form-row-2">
+                    <div class="ck-field">
+                      <label for={`${uid}-gift-to`} class="ck-field-label">
+                        RECIPIENT NAME
+                      </label>
+                      <input
+                        id={`${uid}-gift-to`}
+                        name="giftRecipient"
+                        type="text"
+                        maxLength={40}
+                        value={config.gift.recipientName || ''}
+                        onInput={(e) => {
+                          markFirstEdit('gift_recipient');
+                          markDirty();
+                          setConfig({
+                            ...config,
+                            gift: { ...config.gift!, recipientName: (e.currentTarget as HTMLInputElement).value },
+                          });
+                        }}
+                        placeholder="e.g. Jordan"
+                        class="ck-pixel-input"
+                      />
+                    </div>
+                    <div class="ck-field">
+                      <label for={`${uid}-gift-intro`} class="ck-field-label">
+                        OPENING GIFT ENVELOPE MESSAGE
+                      </label>
+                      <input
+                        id={`${uid}-gift-intro`}
+                        name="giftIntro"
+                        type="text"
+                        maxLength={200}
+                        value={config.gift.introMessage || ''}
+                        onInput={(e) => {
+                          markFirstEdit('gift_intro');
+                          markDirty();
+                          setConfig({
+                            ...config,
+                            gift: { ...config.gift!, introMessage: (e.currentTarget as HTMLInputElement).value },
+                          });
+                        }}
+                        class="ck-pixel-input"
+                      />
+                    </div>
+                  </div>
+                  <div class="ck-field">
+                    <label for={`${uid}-gift-finale`} class="ck-field-label">
+                      FINALE CELEBRATION MESSAGE
+                    </label>
+                    <input
+                      id={`${uid}-gift-finale`}
+                      name="giftFinale"
+                      type="text"
+                      maxLength={200}
+                      value={config.gift.finaleMessage || ''}
+                      onInput={(e) => {
+                        markFirstEdit('gift_finale');
+                        markDirty();
+                        setConfig({
+                          ...config,
+                          gift: { ...config.gift!, finaleMessage: (e.currentTarget as HTMLInputElement).value },
+                        });
+                      }}
+                      class="ck-pixel-input"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
-          )}
+          </details>
         </div>
 
         {/* 3. Progressive Prompt Cards (Round 1 expanded by default; rest compact) */}
@@ -1852,6 +1916,12 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
             <p class="ck-dialog-copy">
               Send this player link in iMessage, WhatsApp, Discord, or Instagram Bio — zero downloads required.
             </p>
+          )}
+
+          {canNativeShare && publishedUrl && (
+            <button type="button" class="btn-descend ck-remix-launch-btn" onClick={shareMakerNative}>
+              SHARE TO GROUP CHAT →
+            </button>
           )}
 
           <div class="ck-share-field-box">

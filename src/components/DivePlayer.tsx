@@ -171,10 +171,13 @@ export default function DivePlayer({
   const [remixError, setRemixError] = useState('');
   const [remixResult, setRemixResult] = useState<{
     id: string;
+    title: string;
     playerUrl: string;
     editUrl: string;
     fallback: boolean;
+    autoCopied: boolean;
   } | null>(null);
+  const [canNativeShare, setCanNativeShare] = useState(false);
   const [remixCopiedKey, setRemixCopiedKey] = useState<'code' | 'link' | 'edit' | null>(null);
   const [remixCopyStatus, setRemixCopyStatus] = useState('');
 
@@ -256,6 +259,10 @@ export default function DivePlayer({
   useEffect(() => {
     setPrefs(getPrefs());
     return subscribePrefs(setPrefs);
+  }, []);
+
+  useEffect(() => {
+    setCanNativeShare(typeof navigator !== 'undefined' && typeof navigator.share === 'function');
   }, []);
 
   useEffect(() => {
@@ -709,6 +716,22 @@ export default function DivePlayer({
     }
   }
 
+  const nextRoundRef = useRef(nextRound);
+  nextRoundRef.current = nextRound;
+
+  // Automatically surface into finished scoreboard after final round reveal so players do not stall.
+  useEffect(() => {
+    if (phase !== 'landed' || roundIdx + 1 < dive.prompts.length) return;
+    const hasFinalNote = Boolean(rounds[rounds.length - 1]?.matchedAnswer?.note);
+    const delayMs = hasFinalNote ? 3400 : 2200;
+    const id = window.setTimeout(() => {
+      if (phaseRef.current === 'landed') {
+        nextRoundRef.current();
+      }
+    }, delayMs);
+    return () => window.clearTimeout(id);
+  }, [phase, roundIdx, dive.prompts.length]);
+
   async function submitMissedWordsSilently(code: string) {
     const missedPayload: Array<{ promptIdx: number; word: string }> = [];
     for (const r of rounds) {
@@ -1028,40 +1051,75 @@ export default function DivePlayer({
         });
         const playerUrl = `${origin}/d/${data.id}/?ch=remix`;
         const editUrl = `${origin}/d/${data.id}/#edit=${encodeURIComponent(data.editToken)}`;
-        setRemixResult({ id: data.id, playerUrl, editUrl, fallback: false });
-        trackEvent('dive_remix_publish', {
-          ok: true,
-          parent_id: diveCode || '',
-          root_id: lineage?.rootId || diveCode || '',
-          gen: (lineage?.gen ?? 0) + 1,
-          trap_added: Boolean(cleanTrap),
-          used_chip: remixUsedChip,
-          customized: remixAdvancedOpen,
-          rounds: remixedPrompts.length,
+        await finalizeRemixResult({
+          id: data.id,
+          title: remixedConfig.title,
+          playerUrl,
+          editUrl,
+          fallback: false,
+          roundsCount: remixedPrompts.length,
+          hasTrap: Boolean(cleanTrap),
         });
         return;
       }
       throw new Error(data.error || 'fallback');
     } catch {
       const encoded = encodeDiveFallbackPayload(remixedConfig);
-      setRemixResult({
+      const fallbackUrl = `${origin}/d/#payload=${encoded}`;
+      await finalizeRemixResult({
         id: 'OFFLINE',
-        playerUrl: `${origin}/d/#payload=${encoded}`,
+        title: remixedConfig.title,
+        playerUrl: fallbackUrl,
         editUrl: '',
         fallback: true,
-      });
-      trackEvent('dive_remix_publish', {
-        ok: true,
-        parent_id: diveCode || '',
-        trap_added: Boolean(cleanTrap),
-        used_chip: remixUsedChip,
-        customized: remixAdvancedOpen,
-        rounds: remixedPrompts.length,
-        fallback: true,
+        roundsCount: remixedPrompts.length,
+        hasTrap: Boolean(cleanTrap),
       });
     } finally {
       setRemixSubmitting(false);
     }
+  }
+
+  async function finalizeRemixResult(params: {
+    id: string;
+    title: string;
+    playerUrl: string;
+    editUrl: string;
+    fallback: boolean;
+    roundsCount: number;
+    hasTrap: boolean;
+  }) {
+    const autoCopied = await copyTextSafe(params.playerUrl);
+    if (autoCopied) {
+      setRemixCopiedKey('link');
+      setRemixCopyStatus(formatVoiceOverSafeStatus('Link auto-copied — paste in your group chat!'));
+      trackEvent('dive_remix_share_copy', { kind: 'auto_link', ok: true });
+    } else {
+      setRemixCopiedKey(null);
+      setRemixCopyStatus('');
+    }
+    setRemixResult({
+      id: params.id,
+      title: params.title,
+      playerUrl: params.playerUrl,
+      editUrl: params.editUrl,
+      fallback: params.fallback,
+      autoCopied,
+    });
+    trackEvent('dive_remix_publish', {
+      ok: true,
+      parent_id: diveCode || '',
+      ...(params.fallback
+        ? { fallback: true }
+        : {
+            root_id: lineage?.rootId || diveCode || '',
+            gen: (lineage?.gen ?? 0) + 1,
+          }),
+      trap_added: params.hasTrap,
+      used_chip: remixUsedChip,
+      customized: remixAdvancedOpen,
+      rounds: params.roundsCount,
+    });
   }
 
   async function copyRemixField(key: 'code' | 'link' | 'edit', text: string) {
@@ -1073,6 +1131,26 @@ export default function DivePlayer({
       setRemixCopiedKey(null);
       setRemixCopyStatus('');
     }, 2200);
+  }
+
+  async function shareRemixNative() {
+    if (!remixResult) return;
+    if (canNativeShare && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: remixResult.title,
+          text: `I hit ${totalDepth.toLocaleString()}m and planted a trap for you on Custom Krillion — beat my score:`,
+          url: remixResult.playerUrl,
+        });
+        trackEvent('dive_remix_share_copy', { kind: 'native_share', ok: true });
+        setRemixCopiedKey('link');
+        setRemixCopyStatus(formatVoiceOverSafeStatus('Shared to chat ✓'));
+        return;
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError') return;
+      }
+    }
+    await copyRemixField('link', remixResult.playerUrl);
   }
 
   async function handleNominateMissedWord(stat: MissedWordStat) {
@@ -1806,9 +1884,12 @@ export default function DivePlayer({
           <div class="ds-next-wrap">
             <button type="button" class="ds-next-btn" onClick={nextRound} autofocus>
               {roundIdx + 1 >= dive.prompts.length
-                ? 'SURFACE DIVE LOG ▲'
+                ? 'SEE LEADERBOARD & RESULTS ▲'
                 : `NEXT PROMPT (${roundIdx + 2}/${dive.prompts.length}) ▼`}
             </button>
+            {roundIdx + 1 >= dive.prompts.length && (
+              <span class="ds-autosurface-hint">Surfacing automatically… tap to skip</span>
+            )}
           </div>
         </>
       )}
@@ -2402,82 +2483,109 @@ export default function DivePlayer({
             );
           })() : (
             <div class="ck-remix-done">
-              <p class="ck-dialog-copy">
-                Drop the link or 6-character code back in the group chat — dare them to beat your{' '}
-                <strong>{totalDepth.toLocaleString()}m</strong>.
-              </p>
+              <div class={`ck-remix-status-banner ${remixResult.autoCopied || remixCopiedKey === 'link' ? 'is-copied' : ''}`}>
+                {remixResult.autoCopied || remixCopiedKey === 'link'
+                  ? '✓ LINK COPIED — READY TO PASTE IN GROUP CHAT'
+                  : `SEND BACK TO YOUR GROUP CHAT · BEAT ${totalDepth.toLocaleString()}m`}
+              </div>
 
-              {!remixResult.fallback && (
-                <div class="ck-share-field-box">
-                  <label for={`${uid}-rm-code`} class="ck-field-label">
-                    6-CHAR SHORT CODE (CUSTOMKRILLION.COM/C)
-                  </label>
-                  <div class="ck-score-input-row">
-                    <input
-                      id={`${uid}-rm-code`}
-                      type="text"
-                      readOnly
-                      value={remixResult.id.toUpperCase()}
-                      class="ck-pixel-input ck-code-readonly"
-                    />
+              <div class="ck-remix-share-cta-stack">
+                {canNativeShare ? (
+                  <>
+                    <button type="button" class="btn-descend ck-remix-launch-btn" onClick={shareRemixNative}>
+                      SHARE TO GROUP CHAT →
+                    </button>
                     <button
                       type="button"
                       class="btn-cyan ck-btn-compact"
-                      data-copied={remixCopiedKey === 'code' ? '' : undefined}
-                      onClick={() => copyRemixField('code', remixResult.id.toUpperCase())}
+                      data-copied={remixCopiedKey === 'link' ? '' : undefined}
+                      onClick={() => copyRemixField('link', remixResult.playerUrl)}
                     >
-                      {remixCopiedKey === 'code' ? 'COPIED ✓' : 'COPY CODE'}
+                      {remixCopiedKey === 'link' ? 'LINK COPIED ✓' : 'COPY CHALLENGE LINK'}
                     </button>
-                  </div>
-                </div>
-              )}
-
-              <div class="ck-share-field-box">
-                <label for={`${uid}-rm-url`} class="ck-field-label">
-                  CHALLENGE LINK
-                </label>
-                <div class="ck-score-input-row">
-                  <input
-                    id={`${uid}-rm-url`}
-                    type="text"
-                    readOnly
-                    value={remixResult.playerUrl}
-                    class="ck-pixel-input"
-                  />
+                  </>
+                ) : (
                   <button
                     type="button"
-                    class="btn-descend ck-btn-compact"
+                    class="btn-descend ck-remix-launch-btn"
                     data-copied={remixCopiedKey === 'link' ? '' : undefined}
                     onClick={() => copyRemixField('link', remixResult.playerUrl)}
                   >
-                    {remixCopiedKey === 'link' ? 'COPIED ✓' : 'COPY LINK'}
+                    {remixCopiedKey === 'link' ? 'LINK COPIED ✓ — PASTE IN CHAT' : 'COPY CHALLENGE LINK →'}
                   </button>
-                </div>
+                )}
               </div>
 
-              {remixResult.editUrl && (
-                <div class="ck-share-field-box ck-secret-box">
-                  <label for={`${uid}-rm-edit`} class="ck-field-label">
-                    PRIVATE #EDIT RECOVERY LINK (WEBVIEW SAFE)
-                  </label>
-                  <div class="ck-score-input-row">
-                    <input
-                      id={`${uid}-rm-edit`}
-                      type="text"
-                      readOnly
-                      value={remixResult.editUrl}
-                      class="ck-pixel-input"
-                    />
-                    <button
-                      type="button"
-                      class="btn-quiet ck-btn-compact"
-                      data-copied={remixCopiedKey === 'edit' ? '' : undefined}
-                      onClick={() => copyRemixField('edit', remixResult.editUrl)}
-                    >
-                      {remixCopiedKey === 'edit' ? 'SAVED ✓' : 'COPY #EDIT'}
-                    </button>
+              <input
+                id={`${uid}-rm-url`}
+                type="text"
+                readOnly
+                value={remixResult.playerUrl}
+                class="ck-pixel-input ck-remix-url-preview"
+                aria-label="Revenge challenge link"
+                onFocus={(e) => (e.currentTarget as HTMLInputElement).select()}
+              />
+
+              {(!remixResult.fallback || Boolean(remixResult.editUrl)) && (
+                <details class="ck-remix-more">
+                  <summary class="ck-remix-more-summary">
+                    <span>
+                      {!remixResult.fallback ? '6-CHAR SHORT CODE & #EDIT RECOVERY' : 'PRIVATE #EDIT RECOVERY'}
+                    </span>
+                    <span aria-hidden="true">▾</span>
+                  </summary>
+                  <div class="ck-remix-more-body">
+                    {!remixResult.fallback && (
+                      <div class="ck-share-field-box">
+                        <label for={`${uid}-rm-code`} class="ck-field-label">
+                          6-CHAR SHORT CODE (CUSTOMKRILLION.COM/C)
+                        </label>
+                        <div class="ck-score-input-row">
+                          <input
+                            id={`${uid}-rm-code`}
+                            type="text"
+                            readOnly
+                            value={remixResult.id.toUpperCase()}
+                            class="ck-pixel-input ck-code-readonly"
+                          />
+                          <button
+                            type="button"
+                            class="btn-cyan ck-btn-compact"
+                            data-copied={remixCopiedKey === 'code' ? '' : undefined}
+                            onClick={() => copyRemixField('code', remixResult.id.toUpperCase())}
+                          >
+                            {remixCopiedKey === 'code' ? 'COPIED ✓' : 'COPY CODE'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {remixResult.editUrl && (
+                      <div class="ck-share-field-box ck-secret-box">
+                        <label for={`${uid}-rm-edit`} class="ck-field-label">
+                          PRIVATE #EDIT RECOVERY LINK (WEBVIEW SAFE)
+                        </label>
+                        <div class="ck-score-input-row">
+                          <input
+                            id={`${uid}-rm-edit`}
+                            type="text"
+                            readOnly
+                            value={remixResult.editUrl}
+                            class="ck-pixel-input"
+                          />
+                          <button
+                            type="button"
+                            class="btn-quiet ck-btn-compact"
+                            data-copied={remixCopiedKey === 'edit' ? '' : undefined}
+                            onClick={() => copyRemixField('edit', remixResult.editUrl)}
+                          >
+                            {remixCopiedKey === 'edit' ? 'SAVED ✓' : 'COPY #EDIT'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
-                </div>
+                </details>
               )}
 
               <span class="ck-copy-tip-inline" role="status">

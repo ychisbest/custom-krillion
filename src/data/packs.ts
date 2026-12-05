@@ -1056,7 +1056,7 @@ function packToPrompt(packId: string, customPrompt?: string): PromptConfig {
 }
 
 export const DEMO_DIVE: DiveConfig = {
-  title: 'The Abyssal Taster · 5-Round Demo Dive',
+  title: 'The Abyssal Taster · 3-Round Demo Dive',
   subtitle: 'Try Smart Autocorrect (type "bartisas" on Round 1!) & hunt for One in a Krillion answers',
   creatorName: 'CustomKrillion Crew',
   timerSeconds: 25,
@@ -1066,8 +1066,6 @@ export const DEMO_DIVE: DiveConfig = {
     packToPrompt('coffee-shop-jobs'),
     packToPrompt('ocean-creatures'),
     packToPrompt('pizza-toppings'),
-    packToPrompt('disney-pixar'),
-    packToPrompt('world-countries'),
   ],
 };
 
