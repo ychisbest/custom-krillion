@@ -5296,6 +5296,37 @@ html[data-low-power="1"] .ds-crt-zap {
     white-space: nowrap;
   }
 
+  .ds-done-crown-card {
+    padding: 10px 11px;
+  }
+
+  .ds-crown-kicker {
+    font-size: 16px;
+  }
+
+  .ds-done-crown-card .ds-lb-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+    align-items: stretch;
+  }
+
+  .ds-done-crown-card .ds-lb-form .ds-lb-claim-btn {
+    width: auto;
+    padding: 0 11px;
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .ds-done-crown-card .ds-lb-form .ck-pixel-input {
+    min-height: 44px;
+    font-size: 17px;
+  }
+
+  .ds-done-crown-card .ds-lb-remix-check {
+    font-size: 15px;
+  }
+
   .ds-catch-note {
     padding-left: 12px;
   }
@@ -6237,5 +6268,166 @@ html[data-low-power="1"] .ds-crt-zap {
   font-size: 22px;
   letter-spacing: 0.14em;
   color: var(--tier-krillion);
+}
+
+/* ==========================================================================
+   Above-the-Fold Crown Capture & 1-Tap Revenge Remix
+   ========================================================================== */
+
+.ds-done-crown-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  background: rgba(10, 21, 35, 0.94);
+  border: 2px solid var(--color-line);
+  box-shadow: 0 4px 0 rgba(2, 5, 11, 0.8);
+}
+
+.ds-done-crown-card.is-open-crown {
+  border-color: var(--color-lumen-cyan);
+  background: rgba(8, 28, 46, 0.95);
+}
+
+.ds-done-crown-card.is-record {
+  border-color: var(--tier-krillion);
+  background: linear-gradient(180deg, rgba(255, 209, 102, 0.14), rgba(10, 21, 35, 0.96));
+  box-shadow:
+    0 0 0 1px rgba(255, 209, 102, 0.28),
+    0 6px 0 #5b410d;
+}
+
+.ds-crown-kicker {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.25;
+  color: var(--tier-krillion);
+}
+
+.ds-done-crown-card.is-open-crown .ds-crown-kicker {
+  color: var(--color-lumen-cyan);
+}
+
+.ds-done-crown-card .ds-posted-msg {
+  margin: 0;
+}
+
+@media (max-width: 359px) {
+  .ds-done-crown-card .ds-lb-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ds-done-crown-card .ds-lb-form .ds-lb-claim-btn {
+    width: 100%;
+  }
+}
+
+.ck-remix-summary {
+  margin: 0;
+  padding: 8px 10px;
+  background: rgba(77, 227, 255, 0.08);
+  border-left: 3px solid var(--color-lumen-cyan);
+  font-size: 17px;
+  line-height: 1.3;
+  color: var(--color-foam);
+}
+
+.ck-remix-summary strong {
+  color: var(--tier-krillion);
+}
+
+.ck-remix-quick-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ck-remix-quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ck-remix-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 36px;
+  padding: 5px 10px;
+  background: rgba(10, 21, 35, 0.94);
+  border: 1px solid var(--hairline-hi);
+  color: var(--color-foam);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.ck-remix-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 190px;
+}
+
+.ck-remix-chip small {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--color-drift);
+  flex-shrink: 0;
+}
+
+.ck-remix-chip[aria-pressed="true"] {
+  border-color: var(--tier-krillion);
+  background: rgba(255, 209, 102, 0.16);
+  color: var(--tier-krillion);
+}
+
+.ck-remix-chip[aria-pressed="true"] small {
+  color: var(--tier-krillion);
+}
+
+.ck-remix-zero-tip {
+  margin: 0;
+  font-size: 16px;
+  color: var(--color-drift);
+  line-height: 1.3;
+}
+
+.ck-remix-launch-btn {
+  width: 100%;
+  min-height: 48px;
+}
+
+.ck-remix-more {
+  border: 1px solid var(--color-line);
+  background: rgba(6, 13, 25, 0.72);
+}
+
+.ck-remix-more-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 15px;
+  letter-spacing: 0.08em;
+  color: var(--color-lumen-cyan);
+}
+
+.ck-remix-more-summary::-webkit-details-marker {
+  display: none;
+}
+
+.ck-remix-more[open] .ck-remix-more-summary {
+  border-bottom: 1px dashed var(--hairline);
+}
+
+.ck-remix-more-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
 }
 

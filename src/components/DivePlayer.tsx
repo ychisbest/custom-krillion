@@ -26,6 +26,7 @@ import {
 } from '../lib/types.ts';
 import type { ClientLineage } from './SharedDiveShell.tsx';
 import { runDescentTheater, runPlungeTheater } from '../lib/plungeTheater.ts';
+import { buildCrownPromptState, buildQuickTrapSuggestions } from '../lib/viralHelpers.ts';
 import { Icon } from './Icons.tsx';
 import OceanDiveCanvas, {
   createInitialPlungeMotion,
@@ -164,6 +165,8 @@ export default function DivePlayer({
   const [remixTrapWord, setRemixTrapWord] = useState('');
   const [remixTrapNote, setRemixTrapNote] = useState('');
   const [remixTauntMsg, setRemixTauntMsg] = useState('');
+  const [remixUsedChip, setRemixUsedChip] = useState(false);
+  const [remixAdvancedOpen, setRemixAdvancedOpen] = useState(false);
   const [remixSubmitting, setRemixSubmitting] = useState(false);
   const [remixError, setRemixError] = useState('');
   const [remixResult, setRemixResult] = useState<{
@@ -904,6 +907,8 @@ export default function DivePlayer({
         ? `Beat my ${totalDepth.toLocaleString()}m! Wait till Round ${defaultRound + 1}`
         : `Think you know our crew better than me?`
     );
+    setRemixUsedChip(false);
+    setRemixAdvancedOpen(false);
     setRemixError('');
     setRemixResult(null);
     setRemixCopiedKey(null);
@@ -991,7 +996,12 @@ export default function DivePlayer({
               : undefined,
         }),
       });
-      const data = (await res.json()) as { ok?: boolean; id?: string; editToken?: string; error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        id?: string;
+        editToken?: string;
+        error?: string;
+      };
       if (data.ok && data.id && data.editToken) {
         saveOwnedDive({
           id: data.id,
@@ -1008,6 +1018,8 @@ export default function DivePlayer({
           root_id: lineage?.rootId || diveCode || '',
           gen: (lineage?.gen ?? 0) + 1,
           trap_added: Boolean(cleanTrap),
+          used_chip: remixUsedChip,
+          customized: remixAdvancedOpen,
           rounds: remixedPrompts.length,
         });
         return;
@@ -1025,6 +1037,8 @@ export default function DivePlayer({
         ok: true,
         parent_id: diveCode || '',
         trap_added: Boolean(cleanTrap),
+        used_chip: remixUsedChip,
+        customized: remixAdvancedOpen,
         rounds: remixedPrompts.length,
         fallback: true,
       });
@@ -1078,6 +1092,8 @@ export default function DivePlayer({
       enteredName ||
       hostFallback ||
       (leaderboard.length === 0 ? 'Diver #1' : 'Anonymous Diver');
+    const didBeatRecord = leaderboard.length > 0 && totalDepth > leaderboard[0].depth;
+    const scorePlacement = playerMode === 'shared' ? 'above_fold' : 'board';
     if (!diveCode) {
       setLeaderboard((prev) =>
         [
@@ -1095,7 +1111,14 @@ export default function DivePlayer({
       );
       setScoreSubmitted(true);
       setBeatPercent(84);
-      trackEvent('dive_score_post', { mode: playerMode, depth: totalDepth, ok: true, beat_pct: 84 });
+      trackEvent('dive_score_post', {
+        mode: playerMode,
+        depth: totalDepth,
+        ok: true,
+        beat_pct: 84,
+        beat_record: didBeatRecord,
+        placement: scorePlacement,
+      });
       return;
     }
 
@@ -1139,6 +1162,8 @@ export default function DivePlayer({
           ok: true,
           beat_pct: typeof data.beatPercent === 'number' ? data.beatPercent : -1,
           auto_remix: autoRemixOnPost,
+          beat_record: didBeatRecord,
+          placement: scorePlacement,
         });
         if (autoRemixOnPost && playerMode === 'shared') {
           openRemixDrawer('after_score');
@@ -1774,8 +1799,19 @@ export default function DivePlayer({
         const matchedCount = rounds.filter((r) => Boolean(r.matchedAnswer)).length;
         const isCreator = Boolean(diveCode && editToken);
         const hostLabel = getCustomHostLabel(dive.creatorName);
-        const ahead = leaderboard.filter((e) => e.depth > totalDepth);
-        const nearestAhead = ahead.length > 0 ? ahead[ahead.length - 1] : null;
+        const crownState = buildCrownPromptState({
+          totalDepth,
+          leaderboard,
+          isCreator,
+          hostLabel,
+        });
+        const crownVariantClass =
+          crownState.variant === 'beat_record' || crownState.variant === 'tied_top'
+            ? 'is-record'
+            : crownState.variant === 'open_crown' || crownState.variant === 'host_target'
+              ? 'is-open-crown'
+              : '';
+        const isCrownWinnerBtn = crownState.variant === 'beat_record';
         const cleanSubmitName = (
           playerName.trim() ||
           (isCreator ? hostLabel : '') ||
@@ -1794,6 +1830,60 @@ export default function DivePlayer({
                 );
               });
         const remixPromptChoices = dive.prompts.slice(0, 3);
+        const scoreCaptureCard = (
+          <div class={playerMode === 'shared' ? `ds-done-crown-card ${crownVariantClass}` : undefined}>
+            <p
+              class={
+                playerMode === 'shared'
+                  ? 'ds-crown-kicker'
+                  : `ds-lb-taunt ${leaderboard.length === 0 ? 'is-first' : ''}`
+              }
+            >
+              {crownState.kicker}
+            </p>
+
+            {!scoreSubmitted ? (
+              <form class="ds-lb-post-wrap" onSubmit={handlePostScore}>
+                <div class="ds-lb-form">
+                  <label for={`${uid}-pname`} class="visually-hidden">
+                    Nickname for depth leaderboard
+                  </label>
+                  <input
+                    id={`${uid}-pname`}
+                    name="playerName"
+                    type="text"
+                    maxLength={20}
+                    value={playerName}
+                    onInput={(e) => setPlayerName((e.currentTarget as HTMLInputElement).value)}
+                    placeholder={crownState.placeholder}
+                    class="ck-pixel-input"
+                  />
+                  <button
+                    type="submit"
+                    class={`${isCrownWinnerBtn ? 'btn-descend' : 'btn-cyan'} ds-lb-claim-btn`}
+                    disabled={submittingScore}
+                  >
+                    {submittingScore ? 'POSTING...' : crownState.ctaLabel}
+                  </button>
+                </div>
+                {playerMode === 'shared' && remixPromptChoices.length > 0 && (
+                  <label class="ds-lb-remix-check">
+                    <input
+                      type="checkbox"
+                      checked={autoRemixOnPost}
+                      onChange={(e) => setAutoRemixOnPost((e.currentTarget as HTMLInputElement).checked)}
+                    />
+                    <span>Also remix 1 round to dare them back (15s)</span>
+                  </label>
+                )}
+              </form>
+            ) : (
+              <p class="ds-posted-msg" role="status">
+                Depth logged on the board. Share this link or launch a 15s revenge dive!
+              </p>
+            )}
+          </div>
+        );
 
         return (
           <div class="ds-done">
@@ -1855,6 +1945,8 @@ export default function DivePlayer({
                   <p>“{dive.gift.finaleMessage}”</p>
                 </div>
               )}
+
+              {playerMode === 'shared' && scoreCaptureCard}
 
               <div class="ds-done-actions">
                 <div class="ds-done-primary-pair">
@@ -1920,64 +2012,7 @@ export default function DivePlayer({
                   </div>
                 )}
 
-                <p class={`ds-lb-taunt ${leaderboard.length === 0 ? 'is-first' : ''}`}>
-                  {leaderboard.length > 0
-                    ? nearestAhead
-                      ? `⚡ ${(nearestAhead.depth - totalDepth).toLocaleString()}m behind #${ahead.length} ${nearestAhead.playerName} — dive again or dare them back!`
-                      : `🏆 TOP DEPTH ON THIS BOARD! Share now before anyone catches ${totalDepth.toLocaleString()}m.`
-                    : isCreator
-                      ? `👑 HOST BENCHMARK: Lock your ${totalDepth.toLocaleString()}m as #1 so friends have a target to beat!`
-                      : `👑 #1 CROWN IS WIDE OPEN — claim ${totalDepth.toLocaleString()}m first and dare ${hostLabel ? `${hostLabel}’s` : 'your'} squad to beat it!`}
-                </p>
-
-                {!scoreSubmitted ? (
-                  <form class="ds-lb-post-wrap" onSubmit={handlePostScore}>
-                    <div class="ds-lb-form">
-                      <label for={`${uid}-pname`} class="visually-hidden">
-                        Nickname for depth leaderboard
-                      </label>
-                      <input
-                        id={`${uid}-pname`}
-                        name="playerName"
-                        type="text"
-                        maxLength={20}
-                        value={playerName}
-                        onInput={(e) => setPlayerName((e.currentTarget as HTMLInputElement).value)}
-                        placeholder={
-                          leaderboard.length === 0
-                            ? isCreator
-                              ? 'your host name...'
-                              : 'your name to claim #1...'
-                            : 'your nickname...'
-                        }
-                        class="ck-pixel-input"
-                      />
-                      <button type="submit" class="btn-cyan ds-lb-claim-btn" disabled={submittingScore}>
-                        {submittingScore
-                          ? 'POSTING...'
-                          : leaderboard.length === 0 && isCreator
-                            ? 'SET #1 TARGET →'
-                            : ahead.length === 0
-                              ? 'CLAIM #1 CROWN →'
-                              : `CLAIM #${ahead.length + 1} →`}
-                      </button>
-                    </div>
-                    {playerMode === 'shared' && remixPromptChoices.length > 0 && (
-                      <label class="ds-lb-remix-check">
-                        <input
-                          type="checkbox"
-                          checked={autoRemixOnPost}
-                          onChange={(e) => setAutoRemixOnPost((e.currentTarget as HTMLInputElement).checked)}
-                        />
-                        <span>Also remix 1 round to dare them back (15s)</span>
-                      </label>
-                    )}
-                  </form>
-                ) : (
-                  <p class="ds-posted-msg" role="status">
-                    Depth logged on the board. Share this link or launch a 15s revenge dive!
-                  </p>
-                )}
+                {playerMode !== 'shared' && scoreCaptureCard}
 
                 {leaderboard.length === 0 && !scoreSubmitted && (
                   <ol class="ds-friends-board ds-friends-board-preview" aria-label="Open leaderboard preview">
@@ -2176,112 +2211,177 @@ export default function DivePlayer({
             </form>
           </header>
 
-          {!remixResult ? (
-            <form class="ck-remix-form" onSubmit={handleRemixSubmit}>
-              <p class="ck-dialog-copy">
-                Keeps 3 fast rounds (~60s) from this deck. Hide one insider word as{' '}
-                <strong style={{ color: '#ffd166' }}>ONE IN A KRILLION (+120)</strong> and fire back.
-              </p>
+          {!remixResult ? (() => {
+            const quickTrapSuggestions = buildQuickTrapSuggestions({ rounds, topMissed });
+            const remixPromptCount = Math.min(3, dive.prompts.length);
+            return (
+              <form class="ck-remix-form" onSubmit={handleRemixSubmit}>
+                <p class="ck-remix-summary">
+                  ⚡ <strong>{remixPromptCount} fast round{remixPromptCount === 1 ? '' : 's'}</strong> ·{' '}
+                  {totalDepth > 0
+                    ? `Your ${totalDepth.toLocaleString()}m locked as #1 target`
+                    : 'Instant squad rematch'}
+                </p>
 
-              <div class="ck-field">
-                <label for={`${uid}-remix-name`} class="ck-field-label">
-                  CHALLENGE TITLE
-                </label>
-                <input
-                  id={`${uid}-remix-name`}
-                  type="text"
-                  maxLength={60}
-                  value={remixTitle}
-                  onInput={(e) => setRemixTitle((e.currentTarget as HTMLInputElement).value)}
-                  class="ck-pixel-input"
-                  required
-                />
-              </div>
-
-              <div class="ck-field">
-                <label for={`${uid}-remix-rnd`} class="ck-field-label">
-                  ROUND TO PLANT YOUR TRAP IN
-                </label>
-                <select
-                  id={`${uid}-remix-rnd`}
-                  class="ck-pack-select"
-                  value={remixRoundIdx}
-                  onChange={(e) => setRemixRoundIdx(Number((e.currentTarget as HTMLSelectElement).value) || 0)}
-                >
-                  {dive.prompts.slice(0, 3).map((p, idx) => (
-                    <option key={p.id || idx} value={idx}>
-                      R{idx + 1}: {p.prompt.slice(0, 48)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div class="ck-form-row-2">
                 <div class="ck-field">
                   <label for={`${uid}-remix-trap`} class="ck-field-label">
-                    SECRET KRILLION TRAP (+120 PTS)
+                    SECRET KRILLION TRAP (+120 PTS · OPTIONAL)
                   </label>
                   <input
                     id={`${uid}-remix-trap`}
                     type="text"
                     maxLength={36}
                     value={remixTrapWord}
-                    onInput={(e) => setRemixTrapWord((e.currentTarget as HTMLInputElement).value)}
-                    placeholder="insider joke or niche answer..."
-                    autofocus
+                    onInput={(e) => {
+                      setRemixUsedChip(false);
+                      setRemixTrapWord((e.currentTarget as HTMLInputElement).value);
+                    }}
+                    placeholder="optional insider word — or launch as-is"
                     class="ck-pixel-input"
                   />
                 </div>
-                <div class="ck-field">
-                  <label for={`${uid}-remix-note`} class="ck-field-label">
-                    POP-UP NOTE (OPTIONAL)
-                  </label>
-                  <input
-                    id={`${uid}-remix-note`}
-                    type="text"
-                    maxLength={60}
-                    value={remixTrapNote}
-                    onInput={(e) => setRemixTrapNote((e.currentTarget as HTMLInputElement).value)}
-                    placeholder="only our squad knows this!"
-                    class="ck-pixel-input"
-                  />
-                </div>
-              </div>
 
-              <div class="ck-field">
-                <label for={`${uid}-remix-taunt`} class="ck-field-label">
-                  ENVELOPE DARE TO {dive.creatorName ? dive.creatorName.toUpperCase() : 'FRIENDS'}
-                </label>
-                <input
-                  id={`${uid}-remix-taunt`}
-                  type="text"
-                  maxLength={140}
-                  value={remixTauntMsg}
-                  onInput={(e) => setRemixTauntMsg((e.currentTarget as HTMLInputElement).value)}
-                  class="ck-pixel-input"
-                />
-              </div>
+                {quickTrapSuggestions.length > 0 ? (
+                  <div class="ck-remix-quick-wrap">
+                    <span class="ck-field-label">1-TAP INSIDER PICKS FROM NO-ECHOES:</span>
+                    <div class="ck-remix-quick-chips">
+                      {quickTrapSuggestions.map((chip) => {
+                        const isSelected =
+                          remixTrapWord.trim().toLowerCase() === chip.word.toLowerCase() &&
+                          remixRoundIdx === chip.roundIdx;
+                        return (
+                          <button
+                            key={`${chip.roundIdx}:${chip.word}`}
+                            type="button"
+                            class="ck-remix-chip"
+                            aria-pressed={isSelected}
+                            onClick={() => {
+                              if (isSelected) {
+                                setRemixTrapWord('');
+                                setRemixUsedChip(false);
+                              } else {
+                                setRemixTrapWord(chip.word);
+                                setRemixRoundIdx(chip.roundIdx);
+                                setRemixUsedChip(true);
+                              }
+                            }}
+                          >
+                            <span>“{chip.word}”</span>
+                            <small>{chip.badge}</small>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <p class="ck-remix-zero-tip">
+                    No typing needed — tap below to mint your 1-tap challenge link with your score as #1.
+                  </p>
+                )}
 
-              {remixError && (
-                <p class="ck-error-msg" role="alert">
-                  {remixError}
-                </p>
-              )}
+                {remixError && (
+                  <p class="ck-error-msg" role="alert">
+                    {remixError}
+                  </p>
+                )}
 
-              <div class="ck-dialog-actions-end">
                 <button
-                  type="button"
-                  class="btn-quiet ck-btn-compact"
-                  onClick={() => remixDialogRef.current?.close()}
+                  type="submit"
+                  class="btn-descend ck-remix-launch-btn"
+                  disabled={remixSubmitting}
                 >
-                  CANCEL
+                  {remixSubmitting
+                    ? 'LAUNCHING...'
+                    : remixTrapWord.trim()
+                      ? 'LAUNCH REVENGE LINK (WITH TRAP) →'
+                      : 'LAUNCH 1-TAP REVENGE LINK →'}
                 </button>
-                <button type="submit" class="btn-descend ck-btn-compact" disabled={remixSubmitting}>
-                  {remixSubmitting ? 'LAUNCHING...' : 'LAUNCH REVENGE DIVE →'}
-                </button>
-              </div>
-            </form>
-          ) : (
+
+                <details
+                  class="ck-remix-more"
+                  onToggle={(e) => setRemixAdvancedOpen((e.currentTarget as HTMLDetailsElement).open)}
+                >
+                  <summary class="ck-remix-more-summary">
+                    <span>CUSTOMIZE TITLE, ROUND, NOTE &amp; DARE</span>
+                    <span>{remixAdvancedOpen ? '▴' : '▾'}</span>
+                  </summary>
+                  <div class="ck-remix-more-body">
+                    <div class="ck-field">
+                      <label for={`${uid}-remix-name`} class="ck-field-label">
+                        CHALLENGE TITLE
+                      </label>
+                      <input
+                        id={`${uid}-remix-name`}
+                        type="text"
+                        maxLength={60}
+                        value={remixTitle}
+                        onInput={(e) => setRemixTitle((e.currentTarget as HTMLInputElement).value)}
+                        class="ck-pixel-input"
+                        required
+                      />
+                    </div>
+
+                    <div class="ck-field">
+                      <label for={`${uid}-remix-rnd`} class="ck-field-label">
+                        ROUND TO PLANT YOUR TRAP IN
+                      </label>
+                      <select
+                        id={`${uid}-remix-rnd`}
+                        class="ck-pack-select"
+                        value={remixRoundIdx}
+                        onChange={(e) => setRemixRoundIdx(Number((e.currentTarget as HTMLSelectElement).value) || 0)}
+                      >
+                        {dive.prompts.slice(0, 3).map((p, idx) => (
+                          <option key={p.id || idx} value={idx}>
+                            R{idx + 1}: {p.prompt.slice(0, 48)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div class="ck-field">
+                      <label for={`${uid}-remix-note`} class="ck-field-label">
+                        POP-UP NOTE (OPTIONAL)
+                      </label>
+                      <input
+                        id={`${uid}-remix-note`}
+                        type="text"
+                        maxLength={60}
+                        value={remixTrapNote}
+                        onInput={(e) => setRemixTrapNote((e.currentTarget as HTMLInputElement).value)}
+                        placeholder="only our squad knows this!"
+                        class="ck-pixel-input"
+                      />
+                    </div>
+
+                    <div class="ck-field">
+                      <label for={`${uid}-remix-taunt`} class="ck-field-label">
+                        ENVELOPE DARE TO {dive.creatorName ? dive.creatorName.toUpperCase() : 'FRIENDS'}
+                      </label>
+                      <input
+                        id={`${uid}-remix-taunt`}
+                        type="text"
+                        maxLength={140}
+                        value={remixTauntMsg}
+                        onInput={(e) => setRemixTauntMsg((e.currentTarget as HTMLInputElement).value)}
+                        class="ck-pixel-input"
+                      />
+                    </div>
+                  </div>
+                </details>
+
+                <div class="ck-dialog-actions-end">
+                  <button
+                    type="button"
+                    class="btn-quiet ck-btn-compact"
+                    onClick={() => remixDialogRef.current?.close()}
+                  >
+                    CANCEL
+                  </button>
+                </div>
+              </form>
+            );
+          })() : (
             <div class="ck-remix-done">
               <p class="ck-dialog-copy">
                 Drop the link or 6-character code back in the group chat — dare them to beat your{' '}

@@ -19,6 +19,7 @@ import {
   parseBulkAnswers,
 } from '../src/lib/matcher.ts';
 import { computeMetersForTier, getDepthMilestone } from '../src/lib/types.ts';
+import { buildCrownPromptState, buildQuickTrapSuggestions } from '../src/lib/viralHelpers.ts';
 import {
   classifyRouteGroup,
   classifyTrafficSource,
@@ -308,5 +309,93 @@ assert.equal(describeIncompletePrompt(mixedPrompts[0]), 'valid content');
 const validOnlyAudit = partitionPromptsForPublish([mixedPrompts[0]]);
 assert.equal(validOnlyAudit.validPrompts.length, 1);
 assert.deepEqual(validOnlyAudit.invalidIndices, []);
+
+// 14. Crown prompt state (beat record / tied / host target / open crown / ranked)
+const beatRecordState = buildCrownPromptState({
+  totalDepth: 7420,
+  leaderboard: [{ playerName: 'prisha', depth: 3395 }],
+  isCreator: false,
+  hostLabel: 'Lillie',
+});
+assert.equal(beatRecordState.variant, 'beat_record');
+assert.equal(beatRecordState.didBeatLeader, true);
+assert.equal(beatRecordState.margin, 4025);
+assert.equal(beatRecordState.rank, 1);
+assert.equal(beatRecordState.ctaLabel, 'STEAL #1 CROWN →');
+assert.ok(beatRecordState.kicker.includes('prisha'));
+assert.ok(beatRecordState.kicker.includes('+4,025m'));
+
+const tiedState = buildCrownPromptState({
+  totalDepth: 3395,
+  leaderboard: [{ playerName: 'prisha', depth: 3395 }],
+  isCreator: false,
+  hostLabel: 'Lillie',
+});
+assert.equal(tiedState.variant, 'tied_top');
+assert.equal(tiedState.didBeatLeader, false);
+assert.equal(tiedState.margin, 0);
+assert.equal(tiedState.rank, 1);
+
+const hostTargetState = buildCrownPromptState({
+  totalDepth: 4800,
+  leaderboard: [],
+  isCreator: true,
+  hostLabel: 'Austin',
+});
+assert.equal(hostTargetState.variant, 'host_target');
+assert.equal(hostTargetState.ctaLabel, 'SET #1 TARGET →');
+assert.equal(hostTargetState.rank, 1);
+
+const openCrownState = buildCrownPromptState({
+  totalDepth: 4800,
+  leaderboard: [],
+  isCreator: false,
+  hostLabel: 'Lillie',
+});
+assert.equal(openCrownState.variant, 'open_crown');
+assert.equal(openCrownState.ctaLabel, 'CLAIM #1 CROWN →');
+assert.ok(openCrownState.kicker.includes("Lillie's squad"));
+
+const rankedState = buildCrownPromptState({
+  totalDepth: 4200,
+  leaderboard: [
+    { playerName: 'Grayson', depth: 10620 },
+    { playerName: 'Mia', depth: 5000 },
+    { playerName: 'Sam', depth: 2000 },
+  ],
+  isCreator: false,
+  hostLabel: '',
+});
+assert.equal(rankedState.variant, 'ranked');
+assert.equal(rankedState.rank, 3);
+assert.equal(rankedState.didBeatLeader, false);
+assert.equal(rankedState.ctaLabel, 'LOG #3 SCORE →');
+assert.ok(rankedState.kicker.includes('800m behind #2 Mia'));
+
+// 15. Non-spoiler quick trap suggestions for 1-Tap Remix
+const suggestions = buildQuickTrapSuggestions({
+  rounds: [
+    { promptIdx: 0, missedGuesses: ['heaven officals blessing', 'tacos', 'extra word ignored'] },
+    { promptIdx: 4, missedGuesses: ['round5 ignored'] },
+  ],
+  topMissed: [
+    { promptIdx: 1, displayWord: 'Tacos', hits: 9 },
+    { promptIdx: 2, displayWord: 'st lucia', hits: 5 },
+    { promptIdx: 0, displayWord: 'midnight ramen', hits: 4 },
+    { promptIdx: 3, displayWord: 'round4 excluded', hits: 99 },
+    { promptIdx: 1, displayWord: 'extra beyond limit', hits: 2 },
+  ],
+});
+assert.equal(suggestions.length, 4);
+assert.deepEqual(
+  suggestions.map((s) => `${s.badge}:${s.roundIdx}:${s.word}`),
+  [
+    'YOUR MISS:0:heaven officals blessing',
+    'YOUR MISS:0:tacos',
+    'TOP MISS:2:st lucia',
+    'TOP MISS:0:midnight ramen',
+  ]
+);
+assert.deepEqual(buildQuickTrapSuggestions({ rounds: [], topMissed: [] }), []);
 
 console.log('✅ All CustomKrillion core engine tests passed!');
