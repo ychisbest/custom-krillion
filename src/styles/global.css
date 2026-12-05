@@ -1483,7 +1483,8 @@ dialog.ck-site-dialog::backdrop {
 }
 
 .ds-tagline {
-  margin-top: 8px;
+  margin: 8px 0 0;
+  font-weight: 400;
   font-size: clamp(19px, 2.8vw, 24px);
   letter-spacing: 0.24em;
   color: #103a68;
@@ -5087,7 +5088,7 @@ html[data-low-power="1"] .ds-crt-zap {
   .ds-tagline {
     font-size: 17px;
     letter-spacing: 0.16em;
-    margin-top: 6px;
+    margin: 6px 0 0;
   }
 
   .ds-subline {

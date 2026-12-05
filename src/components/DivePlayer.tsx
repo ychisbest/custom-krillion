@@ -1422,14 +1422,14 @@ export default function DivePlayer({
           <div class={`ds-surface ${isHeroHome ? '' : 'ds-surface-shared'} ${isVerticalHero ? 'ds-surface-vertical' : ''}`}>
             {isHeroHome ? (
               <>
-                <h1 class="ds-title" aria-label="CUSTOM KRILLION">
+                <div class="ds-title" aria-hidden="true">
                   {'KRILLION'.split('').map((ch, idx) => (
                     <span key={idx} style={{ animationDelay: `${idx * 0.16}s` }}>
                       {ch}
                     </span>
                   ))}
-                </h1>
-                <div class="ds-tagline">CUSTOM DIVE MAKER</div>
+                </div>
+                <h1 class="ds-tagline">CUSTOM KRILLION MAKER</h1>
                 <div class="ds-subline">
                   make your own · smart autocorrect (bartisas → barista) · rarer answers sink deeper
                 </div>
