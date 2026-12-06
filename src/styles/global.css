@@ -6368,6 +6368,23 @@ html[data-low-power="1"] .ds-crt-zap {
   margin: 0;
 }
 
+.ds-posted-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ds-posted-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ds-posted-actions > * {
+  flex: 1 1 auto;
+}
+
 @media (max-width: 359px) {
   .ds-done-crown-card .ds-lb-form {
     grid-template-columns: minmax(0, 1fr);
@@ -6520,6 +6537,19 @@ html[data-low-power="1"] .ds-crt-zap {
 .ck-remix-url-preview {
   font-size: 14px;
   opacity: 0.88;
+}
+
+.ck-remix-preview-link {
+  margin-right: auto;
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  color: var(--color-drift);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ck-remix-preview-link:hover {
+  color: var(--color-lumen-cyan);
 }
 
 .ck-maker-settings-more {

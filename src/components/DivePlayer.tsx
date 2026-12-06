@@ -152,7 +152,7 @@ export default function DivePlayer({
   const [topMissed, setTopMissed] = useState<MissedWordStat[]>([]);
   const [expandedCatchIdx, setExpandedCatchIdx] = useState<number | null>(null);
   const [showAllLeaderboard, setShowAllLeaderboard] = useState(false);
-  const [autoRemixOnPost, setAutoRemixOnPost] = useState(true);
+  const [autoRemixOnPost, setAutoRemixOnPost] = useState(false);
   const [nominatedKeys, setNominatedKeys] = useState<Record<string, boolean>>({});
   const [copyMsg, setCopyMsg] = useState('');
   const [copiedFlag, setCopiedFlag] = useState(false);
@@ -322,7 +322,7 @@ export default function DivePlayer({
 
   useEffect(() => {
     const isCreator = Boolean(diveCode && editToken);
-    setAutoRemixOnPost(!isCreator);
+    setAutoRemixOnPost(false);
     const hostLabel = getCustomHostLabel(dive.creatorName);
     if (isCreator) {
       if (hostLabel) {
@@ -2017,14 +2017,27 @@ export default function DivePlayer({
                       checked={autoRemixOnPost}
                       onChange={(e) => setAutoRemixOnPost((e.currentTarget as HTMLInputElement).checked)}
                     />
-                    <span>Also remix 1 round to dare them back (15s)</span>
+                    <span>Also build a 3-round dare link to send back</span>
                   </label>
                 )}
               </form>
             ) : (
-              <p class="ds-posted-msg" role="status">
-                Depth logged on the board. Share this link or launch a 15s revenge dive!
-              </p>
+              <div class="ds-posted-wrap" role="status">
+                <p class="ds-posted-msg">
+                  ✓ Logged at {totalDepth.toLocaleString()}m{crownState.rank ? ` · Rank #${crownState.rank}` : ''}! Show your group chat:
+                </p>
+                <div class="ds-posted-actions">
+                  <button
+                    type="button"
+                    class="btn-descend ck-btn-compact"
+                    data-copied={copiedFlag ? '' : undefined}
+                    onClick={handleCopyResults}
+                  >
+                    {copiedFlag ? (canNativeShare ? 'SHARED SCORE ✓' : 'SCORE GRID COPIED ✓') : (canNativeShare ? 'SHARE MY SCORE' : 'COPY MY SCORE TO CHAT')}
+                  </button>
+                  {renderMakeOwnCta('btn-quiet ck-btn-compact', 'above_fold', 'MAKE MY OWN QUIZ →')}
+                </div>
+              </div>
             )}
           </div>
         );
@@ -2100,7 +2113,7 @@ export default function DivePlayer({
                     data-copied={copiedFlag ? '' : undefined}
                     onClick={handleCopyResults}
                   >
-                    {copiedFlag ? 'COPIED LOG ✓' : 'SHARE / CHALLENGE'}
+                    {copiedFlag ? (canNativeShare ? 'SHARED SCORE ✓' : 'SCORE GRID COPIED ✓') : (canNativeShare ? 'SHARE SCORE GRID' : 'COPY SCORE GRID')}
                   </button>
                   {playerMode === 'shared' || (!onJumpToMaker && !customizeHref) ? (
                     <button
@@ -2108,7 +2121,7 @@ export default function DivePlayer({
                       class="ds-done-viral-cta"
                       onClick={() => openRemixDrawer('above_fold')}
                     >
-                      15s REVENGE DIVE →
+                      DARE A FRIEND BACK →
                     </button>
                   ) : (
                     renderMakeOwnCta('ds-done-viral-cta', 'above_fold', viralMakeOwnLabel)
@@ -2343,9 +2356,9 @@ export default function DivePlayer({
         <div class="ck-site-dialog-panel">
           <header class="ck-site-dialog-header">
             <div>
-              <p class="ck-site-dialog-eyebrow">15-SECOND REVENGE REMIX</p>
+              <p class="ck-site-dialog-eyebrow">SEND A REVENGE CHALLENGE</p>
               <h2 id={`${uid}-remix-title`}>
-                {remixResult ? 'Your Revenge Dive Is Live' : 'Plant 1 Secret Trap & Dare Back'}
+                {remixResult ? 'Send This Link To Your Friend' : 'Create a Revenge Link To Send Back'}
               </h2>
             </div>
             <form method="dialog">
@@ -2363,8 +2376,8 @@ export default function DivePlayer({
                 <p class="ck-remix-summary">
                   ⚡ <strong>{remixPromptCount} fast round{remixPromptCount === 1 ? '' : 's'}</strong> ·{' '}
                   {totalDepth > 0
-                    ? `Your ${totalDepth.toLocaleString()}m locked as #1 target`
-                    : 'Instant squad rematch'}
+                    ? `Your ${totalDepth.toLocaleString()}m locked as #1 target for friends to beat`
+                    : 'Instant challenge link for friends'}
                 </p>
 
                 <div class="ck-field">
@@ -2435,10 +2448,10 @@ export default function DivePlayer({
                   disabled={remixSubmitting}
                 >
                   {remixSubmitting
-                    ? 'LAUNCHING...'
+                    ? 'CREATING LINK...'
                     : remixTrapWord.trim()
-                      ? 'LAUNCH REVENGE LINK (WITH TRAP) →'
-                      : 'LAUNCH 1-TAP REVENGE LINK →'}
+                      ? 'CREATE CHALLENGE LINK (WITH TRAP) →'
+                      : 'CREATE CHALLENGE LINK TO SEND →'}
                 </button>
 
                 <details
@@ -2637,8 +2650,8 @@ export default function DivePlayer({
               </span>
 
               <div class="ck-dialog-actions-end">
-                <a href={remixResult.playerUrl} class="btn-cyan ck-btn-compact">
-                  OPEN NEW DIVE →
+                <a href={remixResult.playerUrl} class="ck-remix-preview-link">
+                  Preview link ↗
                 </a>
                 <button
                   type="button"
