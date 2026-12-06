@@ -27,6 +27,7 @@ import {
 import type { ClientLineage } from './SharedDiveShell.tsx';
 import { runDescentTheater, runPlungeTheater } from '../lib/plungeTheater.ts';
 import { buildCrownPromptState, buildQuickTrapSuggestions } from '../lib/viralHelpers.ts';
+import { buildDefaultRemixTitle } from '../lib/shareHelpers.ts';
 import { Icon } from './Icons.tsx';
 import OceanDiveCanvas, {
   createInitialPlungeMotion,
@@ -61,6 +62,15 @@ interface ExitingPromptInfo {
   totalRounds: number;
   prompt: string;
   hint: string;
+}
+
+interface RemixResultData {
+  id: string;
+  title: string;
+  playerUrl: string;
+  editUrl: string;
+  fallback: boolean;
+  autoCopied: boolean;
 }
 
 const LAST_PLAYER_NAME_KEY = 'ck_last_player_name';
@@ -160,6 +170,8 @@ export default function DivePlayer({
 
   // 15-second inline Revenge Remix drawer
   const remixDialogRef = useRef<HTMLDialogElement | null>(null);
+  const remixSubmitInFlightRef = useRef(false);
+  const lastPublishedRemixRef = useRef<{ sig: string; result: RemixResultData } | null>(null);
   const [remixTitle, setRemixTitle] = useState('');
   const [remixRoundIdx, setRemixRoundIdx] = useState(0);
   const [remixTrapWord, setRemixTrapWord] = useState('');
@@ -169,14 +181,7 @@ export default function DivePlayer({
   const [remixAdvancedOpen, setRemixAdvancedOpen] = useState(false);
   const [remixSubmitting, setRemixSubmitting] = useState(false);
   const [remixError, setRemixError] = useState('');
-  const [remixResult, setRemixResult] = useState<{
-    id: string;
-    title: string;
-    playerUrl: string;
-    editUrl: string;
-    fallback: boolean;
-    autoCopied: boolean;
-  } | null>(null);
+  const [remixResult, setRemixResult] = useState<RemixResultData | null>(null);
   const [canNativeShare, setCanNativeShare] = useState(false);
   const [remixCopiedKey, setRemixCopiedKey] = useState<'code' | 'link' | 'edit' | null>(null);
   const [remixCopyStatus, setRemixCopyStatus] = useState('');
@@ -937,8 +942,7 @@ export default function DivePlayer({
       basePrompts.findIndex((_, i) => (rounds[i]?.missedGuesses?.length || 0) > 0)
     );
     const seedWord = rounds[defaultRound]?.missedGuesses?.[0] || funnyMiss || '';
-    const who = (playerName.trim() || 'My').slice(0, 14);
-    setRemixTitle(`${who}'s Revenge: ${dive.title}`.slice(0, 56));
+    setRemixTitle(buildDefaultRemixTitle(playerName, dive.title));
     setRemixRoundIdx(defaultRound);
     setRemixTrapWord(seedWord.slice(0, 36));
     setRemixTrapNote('');
@@ -964,6 +968,7 @@ export default function DivePlayer({
 
   async function handleRemixSubmit(e: Event) {
     e.preventDefault();
+    if (remixSubmitInFlightRef.current || remixSubmitting) return;
     setRemixError('');
 
     const remixedPrompts: PromptConfig[] = structuredClone(dive.prompts.slice(0, 3));
@@ -995,8 +1000,9 @@ export default function DivePlayer({
 
     const sender = playerName.trim().slice(0, 20) || 'Challenger';
     const taunt = remixTauntMsg.trim().slice(0, 140);
+    const fallbackTitle = buildDefaultRemixTitle(playerName, dive.title).slice(0, 60);
     const remixedConfig: DiveConfig = {
-      title: (remixTitle.trim() || `${sender}'s Revenge Dive`).slice(0, 60),
+      title: (remixTitle.trim() || fallbackTitle).slice(0, 60),
       subtitle: `${remixedPrompts.length} fast rounds · 25s timer · Revenge Challenge`,
       creatorName: sender,
       timerSeconds: 25,
@@ -1014,7 +1020,37 @@ export default function DivePlayer({
       prompts: remixedPrompts,
     };
 
+    const remixSig = JSON.stringify({
+      parent: diveCode || '',
+      title: remixedConfig.title,
+      round: safeIdx,
+      trap: cleanTrap.toLowerCase(),
+      note: cleanNote,
+      taunt,
+      sender,
+    });
+
+    if (lastPublishedRemixRef.current?.sig === remixSig) {
+      remixSubmitInFlightRef.current = true;
+      try {
+        const cached = lastPublishedRemixRef.current.result;
+        const autoCopied = await copyTextSafe(cached.playerUrl);
+        if (autoCopied) {
+          setRemixCopiedKey('link');
+          setRemixCopyStatus(formatVoiceOverSafeStatus('Link auto-copied — paste in your group chat!'));
+        } else {
+          setRemixCopiedKey(null);
+          setRemixCopyStatus('');
+        }
+        setRemixResult({ ...cached, autoCopied });
+      } finally {
+        remixSubmitInFlightRef.current = false;
+      }
+      return;
+    }
+
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://customkrillion.com';
+    remixSubmitInFlightRef.current = true;
     setRemixSubmitting(true);
     try {
       const res = await fetch('/api/dives', {
@@ -1059,6 +1095,7 @@ export default function DivePlayer({
           fallback: false,
           roundsCount: remixedPrompts.length,
           hasTrap: Boolean(cleanTrap),
+          sig: remixSig,
         });
         return;
       }
@@ -1074,8 +1111,10 @@ export default function DivePlayer({
         fallback: true,
         roundsCount: remixedPrompts.length,
         hasTrap: Boolean(cleanTrap),
+        sig: remixSig,
       });
     } finally {
+      remixSubmitInFlightRef.current = false;
       setRemixSubmitting(false);
     }
   }
@@ -1088,6 +1127,7 @@ export default function DivePlayer({
     fallback: boolean;
     roundsCount: number;
     hasTrap: boolean;
+    sig?: string;
   }) {
     const autoCopied = await copyTextSafe(params.playerUrl);
     if (autoCopied) {
@@ -1098,14 +1138,18 @@ export default function DivePlayer({
       setRemixCopiedKey(null);
       setRemixCopyStatus('');
     }
-    setRemixResult({
+    const resultPayload: RemixResultData = {
       id: params.id,
       title: params.title,
       playerUrl: params.playerUrl,
       editUrl: params.editUrl,
       fallback: params.fallback,
       autoCopied,
-    });
+    };
+    if (!params.fallback && params.sig) {
+      lastPublishedRemixRef.current = { sig: params.sig, result: resultPayload };
+    }
+    setRemixResult(resultPayload);
     trackEvent('dive_remix_publish', {
       ok: true,
       parent_id: diveCode || '',
@@ -1139,7 +1183,7 @@ export default function DivePlayer({
       try {
         await navigator.share({
           title: remixResult.title,
-          text: `I hit ${totalDepth.toLocaleString()}m and planted a trap for you on Custom Krillion — beat my score:`,
+          text: `I hit ${totalDepth.toLocaleString()}m & planted a trap — beat my score:\n`,
           url: remixResult.playerUrl,
         });
         trackEvent('dive_remix_share_copy', { kind: 'native_share', ok: true });

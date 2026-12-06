@@ -20,6 +20,7 @@ import {
 } from '../src/lib/matcher.ts';
 import { computeMetersForTier, getDepthMilestone } from '../src/lib/types.ts';
 import { buildCrownPromptState, buildQuickTrapSuggestions } from '../src/lib/viralHelpers.ts';
+import { buildDefaultRemixTitle, extractDirtyShortCode } from '../src/lib/shareHelpers.ts';
 import {
   classifyRouteGroup,
   classifyTrafficSource,
@@ -397,5 +398,40 @@ assert.deepEqual(
   ]
 );
 assert.deepEqual(buildQuickTrapSuggestions({ rounds: [], topMissed: [] }), []);
+
+// 16. Remix naming grammar & malformed shortlink rescue helpers
+assert.equal(buildDefaultRemixTitle('', 'Tortsillion'), 'Revenge: Tortsillion');
+assert.equal(buildDefaultRemixTitle('My', 'Tortsillion'), 'Revenge: Tortsillion');
+assert.equal(buildDefaultRemixTitle('Challenger', 'Tortsillion'), 'Revenge: Tortsillion');
+assert.equal(buildDefaultRemixTitle('Diver #1', 'Tortsillion'), 'Revenge: Tortsillion');
+assert.equal(buildDefaultRemixTitle('Anonymous Diver', 'Tortsillion'), 'Revenge: Tortsillion');
+assert.equal(buildDefaultRemixTitle('Hailey', 'Tortsillion'), "Hailey's Revenge: Tortsillion");
+assert.equal(buildDefaultRemixTitle('Lucas', 'Tortsillion'), "Lucas' Revenge: Tortsillion");
+assert.equal(
+  buildDefaultRemixTitle('Luke', "Hailey's Revenge: Tortsillion"),
+  "Luke's Revenge: Tortsillion"
+);
+assert.equal(
+  buildDefaultRemixTitle('', "My's Revenge: Eradicating Our Swab"),
+  'Revenge: Eradicating Our Swab'
+);
+
+assert.equal(
+  extractDirtyShortCode(
+    '/d/gw8qft/%20Play%20my%20Custom%20Krillion%20dive%20%E2%80%94%20can%20you%20beat',
+    'd'
+  ),
+  'gw8qft'
+);
+assert.equal(extractDirtyShortCode('/d/GW8QFT%20Play%20my', 'd'), 'gw8qft');
+assert.equal(extractDirtyShortCode('/d/gw8qft.', 'd'), 'gw8qft');
+assert.equal(extractDirtyShortCode('/d/gw8qft)', 'd'), 'gw8qft');
+assert.equal(extractDirtyShortCode('/c/gw8qft/%20Play', 'c'), 'gw8qft');
+assert.equal(extractDirtyShortCode('/d/gw8qft/', 'd'), null);
+assert.equal(extractDirtyShortCode('/d/gw8qft', 'd'), null);
+assert.equal(extractDirtyShortCode('/d/index.html', 'd'), null);
+assert.equal(extractDirtyShortCode('/d/gw8qft/app.js', 'd'), null);
+assert.equal(extractDirtyShortCode('/d/gw8qft.png', 'd'), null);
+assert.equal(extractDirtyShortCode('/d/abcdefghijklmnopqrst', 'd'), null);
 
 console.log('✅ All CustomKrillion core engine tests passed!');

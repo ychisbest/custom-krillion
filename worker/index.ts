@@ -11,6 +11,7 @@ import {
   normalizeImportedDiveJson,
 } from '../src/lib/codec.ts';
 import { normalizeGuess } from '../src/lib/matcher.ts';
+import { extractDirtyShortCode } from '../src/lib/shareHelpers.ts';
 import { renderDynamicOgPng } from './ogPng.ts';
 
 export interface Env {
@@ -929,6 +930,17 @@ async function handleAnalyticsSummary(request: Request, env: Env, url: URL): Pro
   });
 }
 
+function shortRedirectResponse(location: string): Response {
+  return new Response(null, {
+    status: 302,
+    headers: {
+      Location: location,
+      'X-Robots-Tag': 'noindex, follow',
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
@@ -943,14 +955,14 @@ export default {
     const codeRedirectMatch = pathname.match(/^\/c\/([A-Za-z0-9_-]{4,16})\/?$/);
     if (codeRedirectMatch && (request.method === 'GET' || request.method === 'HEAD')) {
       const code = codeRedirectMatch[1].toLowerCase();
-      return new Response(null, {
-        status: 302,
-        headers: {
-          Location: `${url.origin}/d/${encodeURIComponent(code)}/?ch=code`,
-          'X-Robots-Tag': 'noindex, follow',
-          'Cache-Control': 'no-store',
-        },
-      });
+      return shortRedirectResponse(`${url.origin}/d/${encodeURIComponent(code)}/?ch=code`);
+    }
+
+    if (request.method === 'GET' || request.method === 'HEAD') {
+      const dirtyShortCode = extractDirtyShortCode(pathname, 'c');
+      if (dirtyShortCode) {
+        return shortRedirectResponse(`${url.origin}/d/${encodeURIComponent(dirtyShortCode)}/?ch=code`);
+      }
     }
 
     if ((pathname === '/c' || pathname === '/c/') && (request.method === 'GET' || request.method === 'HEAD')) {
@@ -1460,6 +1472,19 @@ export default {
     }
 
     // 3. Dynamic UGC Shortlink Route (/d/:code or /d/) — STRICT NOINDEX, FOLLOW!
+    if (request.method === 'GET' || request.method === 'HEAD') {
+      const dirtyDiveCode = extractDirtyShortCode(pathname, 'd');
+      if (dirtyDiveCode) {
+        let dest = `${url.origin}/d/${encodeURIComponent(dirtyDiveCode)}/`;
+        if (url.searchParams.has('ch')) {
+          const firstToken = (url.searchParams.get('ch') || '').trim().split(/\s+/)[0] || '';
+          const cleanCh = sanitizeChannel(firstToken);
+          if (cleanCh) dest += `?ch=${encodeURIComponent(cleanCh)}`;
+        }
+        return shortRedirectResponse(dest);
+      }
+    }
+
     const shortMatch = pathname.match(/^\/d\/([A-Za-z0-9_-]{4,16})\/?$/);
     if (pathname === '/d' || pathname === '/d/' || shortMatch) {
       let html = await fetchHtmlAsset(env, url, '/d/');

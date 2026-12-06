@@ -986,7 +986,6 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
       try {
         await navigator.share({
           title: config.title || 'Custom Krillion Dive',
-          text: 'Play my Custom Krillion dive — can you beat the top depth?',
           url: publishedUrl,
         });
         trackEvent('maker_share_copy', { kind: 'native_share', ok: true });
