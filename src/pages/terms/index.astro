@@ -1,0 +1,146 @@
+---
+import OceanVisuals from '../../components/OceanVisuals.astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+
+const title = 'Terms of Service & Content Guidelines | CustomKrillion.com';
+const description =
+  'Terms of Service for CustomKrillion.com covering permissible use, user-generated trivia content rules, intellectual property, DMCA takedowns, and service disclaimers.';
+const contactEmail = 'contact@customkrillion.com';
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    name: 'Terms of Service – CustomKrillion.com',
+    url: 'https://customkrillion.com/terms/',
+    description,
+    dateModified: '2026-12-06',
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Maker Home', item: 'https://customkrillion.com/' },
+      { '@type': 'ListItem', position: 2, name: 'Terms of Service', item: 'https://customkrillion.com/terms/' },
+    ],
+  },
+];
+---
+
+<BaseLayout title={title} description={description} canonicalPath="/terms/" jsonLd={jsonLd}>
+  <header class="ck-subpage-header">
+    <a href="/" class="ck-subpage-brand">CUSTOM KRILLION</a>
+    <nav class="ck-breadcrumbs" aria-label="Breadcrumb">
+      <a href="/">Maker Home</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Terms of Service</span>
+    </nav>
+    <p class="ck-subpage-eyebrow">TERMS &amp; ACCEPTABLE USE · LAST UPDATED DECEMBER 6, 2026</p>
+    <h1>Terms of Service</h1>
+    <p class="hero-lead">
+      By browsing CustomKrillion.com, playing themed dives, recording promotional reels, or publishing custom challenges,
+      you agree to follow these Terms of Service and community content rules.
+    </p>
+  </header>
+
+  <div class="seo-prose">
+    <section class="seo-section">
+      <h2>1. Acceptance of Terms &amp; Service Description</h2>
+      <p>
+        CustomKrillion.com provides free, browser-based word-rarity game makers, curated study and entertainment packs,
+        a 9:16 promo video studio, and shareable shortlink challenges. By accessing or using the site, you confirm that
+        you are legally able to agree to these Terms under the laws of your jurisdiction (or that you are using the
+        service under the supervision of a parent, guardian, or classroom teacher).
+      </p>
+      <p>
+        If you do not agree with any provision on this page or in our{' '}
+        <a href="/privacy-policy/">Privacy Policy</a>, please discontinue using the website.
+      </p>
+
+      <OceanVisuals variant="multiplayer-modes" />
+    </section>
+
+    <section class="seo-section">
+      <h2>2. User-Generated Content (UGC) &amp; Acceptable Use</h2>
+      <p>
+        CustomKrillion.com lets creators author custom prompts, answers, Answer Notes, creator names, gift messages, and
+        leaderboard nicknames. You retain ownership of original trivia sets you write, while granting CustomKrillion.com
+        a non-exclusive, worldwide, royalty-free license to store, format, generate preview images for, and display your
+        published dive to anyone who opens its generated link or short code.
+      </p>
+      <p>When creating dives or posting leaderboard scores, you strictly agree <strong>not</strong> to publish:</p>
+      <ul>
+        <li>Hate speech, slurs, threats, targeted harassment, bullying, or defamation against individuals or groups.</li>
+        <li>Sexually explicit, pornographic, or violent content, or content exploiting minors.</li>
+        <li>
+          Doxxing or unauthorized personal data—including private phone numbers, addresses, emails, social security or
+          student ID numbers, or confidential credentials.
+        </li>
+        <li>Phishing links, spam campaigns, malware payloads, deceptive scams, or automated scraping floods.</li>
+        <li>Copyrighted exam dumps, paywalled course materials, or trademark-infringing impersonation.</li>
+      </ul>
+      <p>
+        We reserve the right to edit, hide, rate-limit, or permanently delete any custom dive code or leaderboard entry
+        that violates these rules or degrades site security, without prior notice. If you encounter an abusive shared
+        dive, please email its <code>/d/</code> code to <a href={`mailto:${contactEmail}`}>{contactEmail}</a>.
+      </p>
+    </section>
+
+    <section class="seo-section">
+      <h2>3. Independent Status, Intellectual Property &amp; Copyright Notices</h2>
+      <p>
+        All original software code, UI layouts, pre-graded word packs, strategy documentation, and artwork created for
+        CustomKrillion.com belong to the site operators or are provided under open-source licenses noted in our public
+        repository. You may use our tools freely for personal play, classroom instruction, and club events, and you may
+        export <code>.JSON</code> files of packs you author. You may not mass-scrape or mirror the website to represent
+        it as an official partner.
+      </p>
+      <p>
+        CustomKrillion.com is an independent toolkit and is <strong>not</strong> affiliated with, endorsed by, or
+        sponsored by <strong>krillion.io</strong>, Mojang AB, or any brand referenced inside community packs. Third-party
+        names remain the property of their respective trademark owners.
+      </p>
+      <p>
+        If you believe content hosted on CustomKrillion.com or a shared user dive infringes your copyright or trademark,
+        send a written notice to <a href={`mailto:${contactEmail}`}>{contactEmail}</a> identifying the exact URL or 6-character
+        code, a description of the protected work, your good-faith statement of unauthorized use, and your contact
+        details. Valid rights notices receive priority review.
+      </p>
+    </section>
+
+    <section class="seo-section">
+      <h2>4. Data Persistence, Backups &amp; Third-Party Links</h2>
+      <p>
+        Shared dives are stored cleanly for convenience, not as a permanent archival cloud vault. Because CustomKrillion
+        runs without user accounts, losing your browser storage clears locally saved drafts and private edit tokens.
+        For important classroom sets or long 20-round events, always use the Maker&apos;s{' '}
+        <strong>Export .JSON</strong> backup button.
+      </p>
+      <p>
+        The site may contain links to third-party resources and display third-party advertisements (such as Google
+        AdSense). External destinations operate under their own terms and privacy practices, and CustomKrillion.com is
+        not responsible for external availability, third-party products, or off-site policies.
+      </p>
+    </section>
+
+    <section class="seo-section">
+      <h2>5. Disclaimers, Limitation of Liability &amp; Updates</h2>
+      <p>
+        CustomKrillion.com is provided on an <strong>&ldquo;AS IS&rdquo;</strong> and{' '}
+        <strong>&ldquo;AS AVAILABLE&rdquo;</strong> basis without warranties of any kind, whether express or implied,
+        including implied warranties of merchantability, fitness for a particular educational or entertainment purpose,
+        or uninterrupted uptime. Curated trivia notes—including educational packs on{' '}
+        <a href="/medical-krillion/">Medical</a>, <a href="/geography-krillion/">Geography</a>, or{' '}
+        <a href="/sports-krillion/">Sports</a>—are for casual recall and entertainment only and do not constitute
+        professional medical, legal, or academic advice.
+      </p>
+      <p>
+        To the maximum extent permitted by applicable law, CustomKrillion.com and its maintainers shall not be liable
+        for any indirect, incidental, special, consequential, or data-loss damages arising from your use of, or
+        inability to use, the website. We may update these Terms from time to time by revising the date at the top of
+        this page; continued use after changes take effect constitutes acceptance. Questions regarding these Terms
+        should be directed to our <a href="/contact/">Contact page</a>.
+      </p>
+    </section>
+  </div>
+</BaseLayout>

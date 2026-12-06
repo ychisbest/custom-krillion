@@ -128,6 +128,10 @@ assert.equal(classifyRouteGroup('/medical-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/sports-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/geography-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/minecraft-krillion/'), 'vertical');
+assert.equal(classifyRouteGroup('/about/'), 'legal');
+assert.equal(classifyRouteGroup('/contact/'), 'legal');
+assert.equal(classifyRouteGroup('/privacy-policy/'), 'legal');
+assert.equal(classifyRouteGroup('/terms/'), 'legal');
 
 // 10. Curated vertical decks structure & domain matcher checks
 assert.equal(VERTICAL_DECK_LIST.length, 4);

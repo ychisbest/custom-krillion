@@ -18,6 +18,10 @@ const EXPECTED_PUBLIC_URLS = [
   `${SITE}/sports-krillion/`,
   `${SITE}/geography-krillion/`,
   `${SITE}/minecraft-krillion/`,
+  `${SITE}/about/`,
+  `${SITE}/contact/`,
+  `${SITE}/privacy-policy/`,
+  `${SITE}/terms/`,
 ];
 
 function fail(msg) {
@@ -60,6 +64,7 @@ const requiredFiles = [
   'favicon.png',
   'apple-touch-icon.png',
   'og-default.png',
+  'ads.txt',
 ];
 
 const indexNowKey = (process.env.INDEXNOW_KEY || '').trim();
@@ -111,6 +116,48 @@ if (fs.existsSync(reelHtmlPath)) {
   const reelHtml = fs.readFileSync(reelHtmlPath, 'utf8');
   if (/rec-shelf|data-smartlink/i.test(reelHtml)) {
     fail('dist/reel-studio/index.html must contain zero ad containers/smartlinks');
+  }
+}
+
+// AdSense verification & strict route exclusion checks
+const ADSENSE_CLIENT = 'ca-pub-8738419268805262';
+const adsTxtPath = path.join(DIST, 'ads.txt');
+if (fs.existsSync(adsTxtPath)) {
+  const adsTxt = fs.readFileSync(adsTxtPath, 'utf8');
+  if (!adsTxt.includes('pub-8738419268805262')) {
+    fail('dist/ads.txt missing pub-8738419268805262');
+  }
+}
+
+for (const adsRel of [
+  'index.html',
+  path.join('about', 'index.html'),
+  path.join('contact', 'index.html'),
+  path.join('privacy-policy', 'index.html'),
+  path.join('terms', 'index.html'),
+]) {
+  const full = path.join(DIST, adsRel);
+  if (!fs.existsSync(full)) {
+    fail(`Missing required AdSense-ready page: dist/${adsRel}`);
+    continue;
+  }
+  const html = fs.readFileSync(full, 'utf8');
+  if (!html.includes(ADSENSE_CLIENT) || !html.includes('pagead2.googlesyndication.com/pagead/js/adsbygoogle.js')) {
+    fail(`dist/${adsRel} missing AdSense verification tag or adsbygoogle.js script`);
+  }
+}
+
+for (const excludedRel of [
+  path.join('d', 'index.html'),
+  path.join('c', 'index.html'),
+  '404.html',
+  path.join('reel-studio', 'index.html'),
+]) {
+  const full = path.join(DIST, excludedRel);
+  if (!fs.existsSync(full)) continue;
+  const html = fs.readFileSync(full, 'utf8');
+  if (/adsbygoogle\.js/i.test(html)) {
+    fail(`dist/${excludedRel} must NOT load adsbygoogle.js`);
   }
 }
 

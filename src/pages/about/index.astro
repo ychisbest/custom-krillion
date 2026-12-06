@@ -1,0 +1,157 @@
+---
+import OceanVisuals from '../../components/OceanVisuals.astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+
+const title = 'About CustomKrillion.com – Independent Custom Krillion Toolkit';
+const description =
+  'Learn how CustomKrillion.com builds free, zero-login custom scarcity trivia games for friends, teachers, campus clubs, and Discord communities, plus our editorial & independence policies.';
+const contactEmail = 'contact@customkrillion.com';
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'AboutPage',
+    name: title,
+    url: 'https://customkrillion.com/about/',
+    description,
+    mainEntity: {
+      '@type': 'Organization',
+      name: 'CustomKrillion.com',
+      url: 'https://customkrillion.com/',
+      email: contactEmail,
+    },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Maker Home', item: 'https://customkrillion.com/' },
+      { '@type': 'ListItem', position: 2, name: 'About', item: 'https://customkrillion.com/about/' },
+    ],
+  },
+];
+---
+
+<BaseLayout title={title} description={description} canonicalPath="/about/" jsonLd={jsonLd}>
+  <header class="ck-subpage-header">
+    <a href="/" class="ck-subpage-brand">CUSTOM KRILLION</a>
+    <nav class="ck-breadcrumbs" aria-label="Breadcrumb">
+      <a href="/">Maker Home</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">About This Site</span>
+    </nav>
+    <p class="ck-subpage-eyebrow">INDEPENDENT TOOLKIT · EDITORIAL MISSION &amp; ARCHITECTURE</p>
+    <h1>About CustomKrillion.com</h1>
+    <p class="hero-lead">
+      CustomKrillion.com is an independent web toolkit designed to let friends, teachers, campus clubs, and study
+      groups create and share custom rarity-scored word dives in thirty seconds without creating an account.
+    </p>
+  </header>
+
+  <div class="seo-prose">
+    <section class="seo-section">
+      <h2>Why We Built CustomKrillion.com</h2>
+      <p>
+        Daily deep-sea scarcity trivia popularized a brilliantly simple twist on quiz games: instead of rewarding the
+        fastest multiple-choice click, deeper scores go to players who remember valid but less obvious answers. Once
+        the daily global prompt ends, though, friend groups, university courses, Discord servers, and campus clubs want
+        a way to turn that same ocean-depth mechanic into inside jokes, course review warm-ups, and personal challenges.
+      </p>
+      <p>
+        We built <a href="/">CustomKrillion.com</a> so anyone can open a browser, pick a starting pack or click Start
+        Blank, customize three to twenty-two rounds with their own rarity tiers and Answer Notes, and share a short
+        <code>/d/</code> challenge link in less than a minute. No account registration, no email wall, and no mobile
+        app download sit between an idea and a live group game.
+      </p>
+      <p>
+        Whether a law student builds a Torts exam review deck for study partners, a teacher projects a U.S. Geography
+        bell-ringer on a classroom screen, or friends plant trap words in a Revenge remix, the platform focuses on fast
+        loading, mobile keyboard comfort, and replayable leaderboard competition.
+      </p>
+
+      <OceanVisuals variant="depth-scale" />
+    </section>
+
+    <section class="seo-section">
+      <h2>Independent Fan Project Disclosure</h2>
+      <p>
+        CustomKrillion.com is an independent creator toolkit and editorial fan resource. We are <strong>not</strong>{' '}
+        affiliated with, endorsed by, sponsored by, or officially connected to <strong>krillion.io</strong>, Mojang AB,
+        Microsoft Corporation, or any textbook publisher, sports league, or third-party franchise mentioned in themed
+        community packs.
+      </p>
+      <p>
+        All pre-built word lists, original gameplay guides, 4-stage typo-tolerant matcher code, canvas ocean depth
+        animations, and studio templates hosted on this domain were researched and written independently for this site.
+        Third-party game titles and trademarked names are used purely for descriptive context and fair reference. If
+        you are a rights holder and notice a naming issue, attribution omission, or concern, contact{' '}
+        <a href={`mailto:${contactEmail}`}>{contactEmail}</a> for prompt review.
+      </p>
+    </section>
+
+    <section class="seo-section">
+      <h2>How Our Core Engine &amp; Editorial Packs Work</h2>
+      <div class="ck-steps-grid">
+        <article class="ck-step-card">
+          <h3>Six-Tier Scarcity Scoring</h3>
+          <p>
+            Every prompt organizes valid answers across six tiers—from obvious Plankton (<code>+10</code>) and
+            cliché-trap Too Clever (<code>+15</code>) down to Deep Cut (<code>+90</code>) and One in a Krillion (
+            <code>+120</code>). Rare answers drive the diver deeper past the Sunlight Zone toward Challenger Deep.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <h3>4-Stage Smart Autocorrect</h3>
+          <p>
+            Strict spelling quizzes punish fast phone typing. Our matcher normalizes punctuation, articles, accents,
+            plurals, UK/US spelling variants, common acronyms, and length-guarded Damerau-Levenshtein typos on longer
+            words while keeping short 3-letter words safe from false matches.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <h3>Curated Themed Editions</h3>
+          <p>
+            In addition to <a href="/prompts/">15 ready-to-remix word packs</a>, we maintain dedicated 5-round playable
+            editions for <a href="/medical-krillion/">Medical Krillion</a>,{' '}
+            <a href="/sports-krillion/">Sports Krillion</a>,{' '}
+            <a href="/geography-krillion/">Krillion Geography</a>, and{' '}
+            <a href="/minecraft-krillion/">Minecraft Krillion</a>, each verified with answer notes and domain aliases.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <h3>Creator Studio &amp; Reel Tools</h3>
+          <p>
+            Hosts can package <a href="/templates/birthday-gift/">gift envelopes</a>, run{' '}
+            <a href="/templates/classroom/">classroom review warmups</a>, organize{' '}
+            <a href="/friends/">Discord voice-channel 1v1s</a>, or record clean vertical promos inside our ad-free{' '}
+            <a href="/reel-studio/">9:16 Promo Reel Studio</a>.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section class="seo-section">
+      <h2>Editorial Quality, Privacy &amp; Sustainability</h2>
+      <p>
+        Every curated pack and strategy article on CustomKrillion.com goes through human review to eliminate broken
+        synonyms, ambiguous prompts, or misgraded tiers. When real players miss valid answers on popular shared dives,
+        creators can inspect aggregated missed words in their Manage drawer and promote overlooked picks directly onto
+        the rarity ladder.
+      </p>
+      <p>
+        We design the site around strict privacy minimalism. Visitors do not create accounts or hand over email
+        addresses to play. First-party telemetry records anonymous operational health and funnel metrics without tracking
+        advertising cookies, and user-created shortlinks remain excluded from public search sitemaps via{' '}
+        <code>noindex</code> headers. To support free Cloudflare edge hosting and continued pack curation without
+        paywalls, select editorial and studio pages may display clearly separated advertising once review policies are
+        satisfied—never inside our vertical video recorder or error screens.
+      </p>
+      <p>
+        Questions, pack corrections, copyright requests, and partnership notes can be sent anytime via our{' '}
+        <a href="/contact/">Contact page</a> or emailed directly to{' '}
+        <a href={`mailto:${contactEmail}`}>{contactEmail}</a>. You can also review our{' '}
+        <a href="/privacy-policy/">Privacy Policy</a> and <a href="/terms/">Terms of Service</a>.
+      </p>
+    </section>
+  </div>
+</BaseLayout>

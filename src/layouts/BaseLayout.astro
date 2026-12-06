@@ -13,6 +13,7 @@ export interface Props {
   ogImage?: string;
   jsonLd?: Record<string, unknown> | Array<Record<string, unknown>>;
   allowSocialBar?: boolean;
+  allowAdSense?: boolean;
   fullBleedHero?: boolean;
 }
 
@@ -24,6 +25,7 @@ const {
   ogImage = '/og-default.png',
   jsonLd,
   allowSocialBar = true,
+  allowAdSense = !noindex,
   fullBleedHero = false,
 } = Astro.props;
 
@@ -68,6 +70,19 @@ const schemas = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
     <meta name="theme-color" content="#050a14" />
+    {
+      allowAdSense && (
+        <>
+          <meta name="google-adsense-account" content="ca-pub-8738419268805262" />
+          <script
+            is:inline
+            async
+            src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8738419268805262"
+            crossorigin="anonymous"
+          />
+        </>
+      )
+    }
 
     <script is:inline>
       (function () {

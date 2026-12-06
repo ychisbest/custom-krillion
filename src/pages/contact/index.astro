@@ -1,0 +1,180 @@
+---
+import OceanVisuals from '../../components/OceanVisuals.astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+
+const title = 'Contact CustomKrillion.com – Support, Abuse Reports & Rights Notices';
+const description =
+  'Contact CustomKrillion.com to report inappropriate shared dives, request leaderboard or data removal, submit word-pack corrections, ask classroom questions, or file copyright notices.';
+const contactEmail = 'contact@customkrillion.com';
+
+const faqs = [
+  {
+    q: 'How quickly can an abusive /d/ challenge or personal name be removed?',
+    a: 'Include the full 6-character /d/ URL and explain what needs removal in your subject line. Privacy, classroom safety, and harassment takedowns are prioritized ahead of general feedback and typically handled within 24–48 hours.',
+  },
+  {
+    q: 'Can I edit a shared dive after publishing without emailing support?',
+    a: 'Yes! Open the Custom Krillion dive using the same browser where you created it, or visit your private #edit= link, to tap MANAGE DIVE. From there you can promote popular player misses directly onto the leaderboard ladder without losing existing scores.',
+  },
+  {
+    q: 'How can teachers keep school dives completely free of personal student data?',
+    a: 'Use our Classroom template with generic prompt questions, instruct students to enter initials or desk numbers rather than full legal names on the leaderboard, and email us immediately if a student accidentally submits sensitive information.',
+  },
+  {
+    q: 'How do I submit a valid copyright or trademark removal request?',
+    a: 'Email contact@customkrillion.com with the exact CustomKrillion URL or /d/ code, the protected work you own or represent, why the usage is unauthorized, and a daytime email address where our maintainers can confirm removal.',
+  },
+];
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'ContactPage',
+    name: 'Contact CustomKrillion.com',
+    url: 'https://customkrillion.com/contact/',
+    description,
+    mainEntity: {
+      '@type': 'Organization',
+      name: 'CustomKrillion.com',
+      url: 'https://customkrillion.com/',
+      email: contactEmail,
+    },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Maker Home', item: 'https://customkrillion.com/' },
+      { '@type': 'ListItem', position: 2, name: 'Contact', item: 'https://customkrillion.com/contact/' },
+    ],
+  },
+];
+---
+
+<BaseLayout title={title} description={description} canonicalPath="/contact/" jsonLd={jsonLd}>
+  <header class="ck-subpage-header">
+    <a href="/" class="ck-subpage-brand">CUSTOM KRILLION</a>
+    <nav class="ck-breadcrumbs" aria-label="Breadcrumb">
+      <a href="/">Maker Home</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Contact</span>
+    </nav>
+    <p class="ck-subpage-eyebrow">SITE SUPPORT · ABUSE &amp; RIGHTS INQUIRIES</p>
+    <h1>Contact CustomKrillion.com</h1>
+    <p class="hero-lead">
+      Need to report an inappropriate shared dive, request removal of personal information, suggest an answer-tier
+      correction, or reach the maintainers? Send us a clear email below.
+    </p>
+  </header>
+
+  <div class="seo-prose">
+    <section class="seo-section">
+      <h2>Direct Site Contact</h2>
+      <p>
+        <strong>Email:</strong> <a href={`mailto:${contactEmail}`}>{contactEmail}</a>
+      </p>
+      <p>
+        This inbox is monitored for CustomKrillion.com website operations, content corrections, privacy &amp; data
+        deletion requests, classroom questions, advertising inquiries, and intellectual property notices. Please do not
+        send urgent personal emergencies or unrelated third-party account recovery requests here.
+      </p>
+      <p>
+        <strong>Important note:</strong> CustomKrillion.com is an independent toolkit and is <strong>not</strong>{' '}
+        affiliated with <strong>krillion.io</strong>. If you have an issue regarding the official daily game on
+        krillion.io, official streak recovery, or third-party app stores, please reach out directly through the
+        official krillion.io channels instead.
+      </p>
+
+      <OceanVisuals variant="gift-envelope" />
+    </section>
+
+    <section class="seo-section">
+      <h2>What to Include in Your Message (4 Request Categories)</h2>
+      <div class="ck-steps-grid">
+        <article class="ck-step-card">
+          <h3>1. Abuse &amp; Dive Removal</h3>
+          <p>
+            Include the exact 6-character <code>/d/code/</code> URL, which round or leaderboard nickname violates our{' '}
+            <a href="/terms/">Terms of Service</a>, and a brief note if student or private personal data appeared
+            unintentionally.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <h3>2. Rights &amp; DMCA Notices</h3>
+          <p>
+            Put <code>Copyright / Rights Notice</code> in the subject line along with the specific CustomKrillion page
+            or <code>/d/</code> code, proof or description of the protected work, and your preferred resolution or
+            attribution text.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <h3>3. Word Pack &amp; Bug Fixes</h3>
+          <p>
+            Spotted a typo in <a href="/medical-krillion/">Medical Krillion</a>,{' '}
+            <a href="/sports-krillion/">Sports</a>, <a href="/geography-krillion/">Geography</a>, or{' '}
+            <a href="/minecraft-krillion/">Minecraft</a>? Tell us the browser, device model, prompt text, and missing
+            alias so we can patch it fast.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <h3>4. Privacy &amp; Ad Inquiries</h3>
+          <p>
+            Questions about advertising placements, data deletion requests under our{' '}
+            <a href="/privacy-policy/">Privacy Policy</a>, or school IT allowlisting should reference the exact page
+            URL and expected timeline.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section class="seo-section">
+      <h2>Response Priority &amp; Self-Help Shortcuts</h2>
+      <p>
+        We triage messages in the order received, while giving highest priority to privacy/child-safety removals, abuse
+        reports on shared <code>/d/</code> challenges, and verifiable copyright or factual accuracy notices. Clear
+        emails that specify the exact page URL or 6-character dive code can usually be investigated and resolved far
+        faster than vague reports. Messages that contain spam payloads or fail to identify a concrete request may go
+        unanswered.
+      </p>
+      <p>
+        Before writing in for gameplay help, check whether one of these built-in pages solves your question
+        immediately:
+      </p>
+      <ul>
+        <li>
+          <strong>Forgot a Maker link on the same phone?</strong> Re-open the <a href="/">Custom Krillion Maker</a> on
+          the browser you used to build the game—your recent auto-saved drafts and published codes live locally in your
+          session.
+        </li>
+        <li>
+          <strong>Need starter questions for class or Discord?</strong> Browse all 15 ready-to-import categories on our{' '}
+          <a href="/prompts/">Prompt Packs &amp; Generator</a> page or visit the{' '}
+          <a href="/templates/classroom/">Classroom Template</a>.
+        </li>
+        <li>
+          <strong>Want to learn how cookies, AdSense, and local storage work?</strong> Read our full{' '}
+          <a href="/privacy-policy/">Privacy Policy</a>, <a href="/terms/">Terms of Service</a>, and{' '}
+          <a href="/about/">About page</a>.
+        </li>
+      </ul>
+    </section>
+
+    <section class="ck-faq seo-section" aria-labelledby="contact-faq-heading">
+      <h2 id="contact-faq-heading">Common Support &amp; Takedown Questions</h2>
+      {
+        faqs.map((item) => (
+          <details open>
+            <summary>{item.q}</summary>
+            <p>{item.a}</p>
+          </details>
+        ))
+      }
+      <p>
+        For school IT departments reviewing <a href="/">CustomKrillion.com</a> before allowlisting it on managed
+        Chromebooks: every game session operates over HTTPS without requiring student sign-ups, passwords, or email
+        verification, and classroom sets can also be exported or shared as self-contained JSON files or projected
+        directly from a single teacher computer.
+      </p>
+    </section>
+  </div>
+</BaseLayout>

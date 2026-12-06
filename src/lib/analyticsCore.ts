@@ -7,6 +7,7 @@ export type RouteGroup =
   | 'friends'
   | 'template'
   | 'vertical'
+  | 'legal'
   | 'not_found'
   | 'other';
 
@@ -69,6 +70,14 @@ export function classifyRouteGroup(rawPath: string): RouteGroup {
     p === '/minecraft-krillion/'
   ) {
     return 'vertical';
+  }
+  if (
+    p === '/about/' ||
+    p === '/contact/' ||
+    p === '/privacy-policy/' ||
+    p === '/terms/'
+  ) {
+    return 'legal';
   }
   if (p.includes('404')) return 'not_found';
   return 'other';

@@ -195,6 +195,13 @@ const path = Astro.url.pathname.endsWith('/') ? Astro.url.pathname : `${Astro.ur
       <span class="ck-menu-promo-arrow" aria-hidden="true">↗</span>
     </a>
 
+    <nav aria-label="Site policies and information" class="ck-site-dialog-legal">
+      <a href="/about/" data-track-click="menu_nav:about" aria-current={path === '/about/' ? 'page' : undefined}>About</a>
+      <a href="/contact/" data-track-click="menu_nav:contact" aria-current={path === '/contact/' ? 'page' : undefined}>Contact</a>
+      <a href="/privacy-policy/" data-track-click="menu_nav:privacy" aria-current={path === '/privacy-policy/' ? 'page' : undefined}>Privacy</a>
+      <a href="/terms/" data-track-click="menu_nav:terms" aria-current={path === '/terms/' ? 'page' : undefined}>Terms</a>
+    </nav>
+
     <footer class="ck-site-dialog-footer">one in a krillion · customkrillion.com</footer>
   </div>
 </dialog>

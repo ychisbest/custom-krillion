@@ -1,0 +1,186 @@
+---
+import OceanVisuals from '../../components/OceanVisuals.astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+
+const title = 'Privacy Policy – Cookies, Advertising & Data Practices | CustomKrillion.com';
+const description =
+  'Read the CustomKrillion.com Privacy Policy explaining zero-login gameplay, Google AdSense advertising cookies and opt-out tools, local browser storage, and user-generated dive data.';
+const contactEmail = 'contact@customkrillion.com';
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'PrivacyPolicy',
+    name: 'Privacy Policy – CustomKrillion.com',
+    url: 'https://customkrillion.com/privacy-policy/',
+    description,
+    dateModified: '2026-12-06',
+    publisher: {
+      '@type': 'Organization',
+      name: 'CustomKrillion.com',
+      url: 'https://customkrillion.com/',
+      email: contactEmail,
+    },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Maker Home', item: 'https://customkrillion.com/' },
+      { '@type': 'ListItem', position: 2, name: 'Privacy Policy', item: 'https://customkrillion.com/privacy-policy/' },
+    ],
+  },
+];
+---
+
+<BaseLayout title={title} description={description} canonicalPath="/privacy-policy/" jsonLd={jsonLd}>
+  <header class="ck-subpage-header">
+    <a href="/" class="ck-subpage-brand">CUSTOM KRILLION</a>
+    <nav class="ck-breadcrumbs" aria-label="Breadcrumb">
+      <a href="/">Maker Home</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Privacy Policy</span>
+    </nav>
+    <p class="ck-subpage-eyebrow">LEGAL &amp; TRANSPARENCY · LAST UPDATED DECEMBER 6, 2026</p>
+    <h1>Privacy Policy</h1>
+    <p class="hero-lead">
+      CustomKrillion.com operates without user accounts or login walls. This policy explains clearly what data your
+      browser, our Cloudflare edge infrastructure, and third-party advertising partners such as Google AdSense may
+      process when you visit or create a dive.
+    </p>
+  </header>
+
+  <div class="seo-prose">
+    <section class="seo-section">
+      <h2>1. Zero-Account Architecture &amp; Scope</h2>
+      <p>
+        You can play every curated edition, spin prompt packs, record reels, and publish custom quizzes on
+        CustomKrillion.com without registering an account, submitting a password, or providing an email address.
+        Because we do not maintain traditional user profiles, most preferences live locally on your own device unless
+        you deliberately publish a shared dive or post a nickname to a challenge leaderboard.
+      </p>
+      <p>
+        This Privacy Policy applies to all pages served under <code>https://customkrillion.com/</code>, including our{' '}
+        <a href="/">Custom Maker</a>, <a href="/prompts/">Prompt Packs</a>, themed editions, and shared shortlinks.
+      </p>
+
+      <OceanVisuals variant="autocorrect-flow" />
+    </section>
+
+    <section class="seo-section">
+      <h2>2. Google AdSense &amp; Third-Party Advertising Cookies</h2>
+      <p>
+        To keep CustomKrillion.com free to use without paywalls or premium subscriptions, select editorial guides,
+        directory pages, and creator landing pages load Google AdSense advertising scripts. Please review the following
+        disclosures regarding advertising cookies and measurement:
+      </p>
+      <ul>
+        <li>
+          <strong>Third-party vendor cookies:</strong> Third-party vendors, including Google, use cookies to serve ads
+          based on a user&apos;s prior visits to CustomKrillion.com or other websites across the Internet.
+        </li>
+        <li>
+          <strong>Personalized advertising:</strong> Google&apos;s use of advertising cookies enables it and its
+          partners to serve ads to visitors based on their visit to this site and/or other sites on the Internet.
+        </li>
+        <li>
+          <strong>How to opt out of personalized ads:</strong> Visitors may opt out of personalized advertising at any
+          time by visiting{' '}
+          <a href="https://adssettings.google.com/" target="_blank" rel="noopener noreferrer">
+            Google Ads Settings
+          </a>
+          . You can also opt out of some third-party vendors&apos; uses of cookies for personalized advertising by
+          visiting{' '}
+          <a href="https://www.aboutads.info/choices/" target="_blank" rel="noopener noreferrer">
+            www.aboutads.info
+          </a>
+          , or read{' '}
+          <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener noreferrer">
+            How Google uses information from sites or apps that use our services
+          </a>
+          .
+        </li>
+        <li>
+          <strong>Routes excluded from AdSense:</strong> Google AdSense scripts are intentionally omitted from
+          unmoderated user-generated shortlinks (<code>/d/</code>), short-code entry pages (<code>/c/</code>), the{' '}
+          <a href="/reel-studio/">9:16 Promo Reel Studio</a> recorder page, and error pages.
+        </li>
+      </ul>
+      <p>
+        Where required by regional law (including the European Economic Area, the United Kingdom, and Switzerland), any
+        consent banner or browser privacy controls will govern whether personalized advertising cookies or non-personalized
+        contextual ads are delivered.
+      </p>
+    </section>
+
+    <section class="seo-section">
+      <h2>3. Cookie-Free First-Party Operational Analytics &amp; Hosting Logs</h2>
+      <p>
+        We collect lightweight first-party product telemetry through <code>/api/ev</code> (stored in Cloudflare D1) to
+        detect broken layouts, measure round completion rates, diagnose client script errors, and verify server quota
+        health. This first-party analytics system does <strong>not</strong> set tracking cookies and does not collect
+        advertising identifiers across other websites.
+      </p>
+      <p>
+        Instead, each browser tab generates a temporary random session identifier stored in <code>sessionStorage</code>{' '}
+        that automatically clears when the tab closes. Operational events record normalized page paths (for example{' '}
+        <code>/d/:code/</code> rather than secret edit tokens), referrer domain category, coarse viewport category
+        (mobile or desktop), country code provided at the network edge, and anonymous gameplay milestone counts. Keys
+        resembling emails, passwords, cookies, or authorization tokens are actively stripped before ingestion.
+      </p>
+      <p>
+        CustomKrillion.com is hosted on Cloudflare Workers and Cloudflare Assets. In the ordinary course of mitigating
+        DDoS attacks, abusive bot traffic, and rate-limit violations, Cloudflare processes transient network metadata
+        such as IP addresses, HTTP headers, and TLS connection details in accordance with{' '}
+        <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener noreferrer">
+          Cloudflare&apos;s Privacy Policy
+        </a>
+        .
+      </p>
+    </section>
+
+    <section class="seo-section">
+      <h2>4. Local Browser Storage &amp; User-Generated Dives</h2>
+      <p>
+        Our interface relies on browser <code>localStorage</code> strictly for local user convenience: recovering
+        unsaved Maker drafts, storing private Creator <code>editToken</code> credentials on the device that published a
+        dive, remembering sound-effect, high-contrast colorblind, or low-power mode preferences, and remembering an
+        optional player nickname for future rounds. You can clear all local storage anytime via your browser settings.
+      </p>
+      <p>
+        When you choose to publish a custom dive via the Maker or Revenge remix flow, the game title, prompts, graded
+        answer lists, optional creator name, and gift messages are saved in our database and become accessible to anyone
+        who receives the generated 6-character <code>/d/</code> URL. Likewise, submitting a leaderboard score or missed
+        guess stores the nickname and round score on that dive&apos;s public challenge board.
+      </p>
+      <p>
+        <strong>Safety notice for classrooms &amp; friends:</strong> Please do <strong>not</strong> include sensitive
+        personal data—such as full legal names, student IDs, home addresses, phone numbers, email addresses, or private
+        financial details—inside custom prompts, answer notes, gift messages, or leaderboard nicknames.
+      </p>
+    </section>
+
+    <section class="seo-section">
+      <h2>5. Children&apos;s Privacy, Regional Rights &amp; Data Deletion</h2>
+      <p>
+        While <a href="/templates/classroom/">teachers and schools</a> may project classroom bell-ringers without
+        student accounts, CustomKrillion.com is directed to a general audience and does not knowingly collect personal
+        contact information from children under 13 (or the applicable age in your jurisdiction). If a student or visitor
+        inadvertently posts personal details inside a custom dive or leaderboard entry, contact us immediately and we
+        will remove the entry.
+      </p>
+      <p>
+        Depending on your jurisdiction—including residents of the EEA, UK, Switzerland, or California (CCPA/CPRA)—you
+        may have rights to access, correct, or request deletion of information associated with a custom dive you
+        created, and to opt out of personalized advertising as described in Section 2. CustomKrillion.com never sells
+        visitor personal contact lists to data brokers.
+      </p>
+      <p>
+        To request removal of a published dive, leaderboard entry, or correspondence, email{' '}
+        <a href={`mailto:${contactEmail}`}>{contactEmail}</a> with the 6-character dive code or URL (see our{' '}
+        <a href="/contact/">Contact page</a>). We may update this Privacy Policy periodically as advertising setups or
+        features evolve, updating the date at the top of this page.
+      </p>
+    </section>
+  </div>
+</BaseLayout>
