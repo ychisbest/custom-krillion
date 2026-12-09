@@ -9,6 +9,7 @@ function parseArgs(argv) {
     token: (process.env.CUSTOMKRILLION_ANALYTICS_READ_TOKEN || '').trim(),
     envFile: '',
     friction: false,
+    fresh: false,
     cfEnvFile: '',
     wranglerPath: '',
     dbId: (process.env.CF_D1_DATABASE_ID || '').trim(),
@@ -17,6 +18,8 @@ function parseArgs(argv) {
   for (const arg of argv) {
     if (arg === '--friction') {
       out.friction = true;
+    } else if (arg === '--fresh') {
+      out.fresh = true;
     } else if (arg.startsWith('--days=')) {
       out.days = Math.min(90, Math.max(1, Number(arg.slice(7)) || 7));
     } else if (arg.startsWith('--url=')) {
@@ -129,8 +132,9 @@ async function resolveCfD1Client(opts) {
 async function resolveEffectiveDays(queryD1, fallbackDays) {
   if (!queryD1) return fallbackDays;
   try {
+    const sinceIso = new Date(Date.now() - fallbackDays * 86400_000).toISOString();
     const rows = await queryD1(
-      `SELECT MIN(ts_utc) AS first_ts FROM analytics_events WHERE ts_utc >= datetime('now', '-${fallbackDays} days')`
+      `SELECT ts_utc AS first_ts FROM analytics_events WHERE ts_utc >= '${sinceIso}' ORDER BY ts_utc ASC LIMIT 1`
     );
     const firstTs = rows?.[0]?.first_ts;
     if (firstTs) {
@@ -203,37 +207,25 @@ function detectSummaryFriction(data, days, effectiveDays = days) {
 }
 
 async function detectDeepD1Friction(queryD1, days) {
-  const windowSql = `ts_utc >= datetime('now', '-${days} days')`;
+  const sinceIso = new Date(Date.now() - days * 86400_000).toISOString();
+  const windowSql = `ts_utc >= '${sinceIso}'`;
   const findings = [];
 
-  const [remRows, tplRows, noEchoRows, rageRows, errRows] = await Promise.all([
+  const [makerDiveSessionRows, rageRows, errRows] = await Promise.all([
     queryD1(`
-      SELECT session_id,
-        SUM(CASE WHEN json_extract(props_json,'$.action')='remove' THEN 1 ELSE 0 END) AS rem,
-        SUM(CASE WHEN json_extract(props_json,'$.action')='add' THEN 1 ELSE 0 END) AS adds,
-        SUM(CASE WHEN json_extract(props_json,'$.action') IN ('clear_round','clear_all_rounds') THEN 1 ELSE 0 END) AS clears
+      SELECT
+        session_id,
+        SUM(CASE WHEN event = 'maker_answer_action' AND json_extract(props_json,'$.action') = 'remove' THEN 1 ELSE 0 END) AS rem,
+        SUM(CASE WHEN event = 'maker_answer_action' AND json_extract(props_json,'$.action') = 'add' THEN 1 ELSE 0 END) AS adds,
+        SUM(CASE WHEN event = 'maker_answer_action' AND json_extract(props_json,'$.action') IN ('clear_round','clear_all_rounds') THEN 1 ELSE 0 END) AS clears,
+        SUM(CASE WHEN event = 'maker_template_select' THEN 1 ELSE 0 END) AS switches,
+        SUM(CASE WHEN event = 'maker_publish_success' THEN 1 ELSE 0 END) AS pub,
+        MAX(CASE WHEN event = 'dive_answer_attempt' THEN CAST(COALESCE(json_extract(props_json,'$.no_echo_seq'), 0) AS INTEGER) ELSE 0 END) AS max_seq
       FROM analytics_events
-      WHERE ${windowSql} AND event='maker_answer_action'
+      WHERE ${windowSql}
+        AND event IN ('maker_answer_action','maker_template_select','maker_publish_success','dive_answer_attempt')
       GROUP BY session_id
-      HAVING rem >= 10 OR (rem >= 5 AND (1.0 * rem / NULLIF(adds, 0)) > 0.35)
-      ORDER BY rem DESC
-    `),
-    queryD1(`
-      SELECT session_id, COUNT(*) AS switches,
-        SUM(CASE WHEN session_id IN (SELECT session_id FROM analytics_events WHERE ${windowSql} AND event='maker_publish_success') THEN 1 ELSE 0 END) AS pub
-      FROM analytics_events
-      WHERE ${windowSql} AND event='maker_template_select'
-      GROUP BY session_id
-      HAVING switches >= 3 AND pub = 0
-      ORDER BY switches DESC
-    `),
-    queryD1(`
-      SELECT session_id, MAX(CAST(json_extract(props_json,'$.no_echo_seq') AS INT)) AS max_seq
-      FROM analytics_events
-      WHERE ${windowSql} AND event='dive_answer_attempt'
-      GROUP BY session_id
-      HAVING max_seq >= 4
-      ORDER BY max_seq DESC
+      HAVING rem >= 5 OR switches >= 3 OR max_seq >= 4
     `),
     queryD1(`
       WITH gaps AS (
@@ -263,10 +255,24 @@ async function detectDeepD1Friction(queryD1, days) {
         SELECT 1 FROM analytics_events a
         WHERE a.session_id = e.session_id
           AND a.ts_utc > e.ts_utc
-          AND julianday(a.ts_utc) * 86400.0 <= julianday(e.ts_utc) * 86400.0 + 30.0
+          AND a.ts_utc <= strftime('%Y-%m-%dT%H:%M:%fZ', e.ts_utc, '+30 seconds')
       )
     `),
   ]);
+
+  const remRows = makerDiveSessionRows
+    .filter((r) => {
+      const rem = Number(r.rem || 0);
+      const adds = Number(r.adds || 0);
+      return rem >= 10 || (rem >= 5 && adds > 0 && rem / adds > 0.35);
+    })
+    .sort((a, b) => Number(b.rem || 0) - Number(a.rem || 0));
+  const tplRows = makerDiveSessionRows
+    .filter((r) => Number(r.switches || 0) >= 3 && Number(r.pub || 0) === 0)
+    .sort((a, b) => Number(b.switches || 0) - Number(a.switches || 0));
+  const noEchoRows = makerDiveSessionRows
+    .filter((r) => Number(r.max_seq || 0) >= 4)
+    .sort((a, b) => Number(b.max_seq || 0) - Number(a.max_seq || 0));
 
   const unmitigatedRem = remRows.filter((r) => Number(r.clears || 0) === 0);
   if (remRows.length > 0) {
@@ -357,7 +363,7 @@ if (!opts.token) {
   process.exit(1);
 }
 
-const endpoint = `${opts.baseUrl}/api/analytics/summary?days=${opts.days}`;
+const endpoint = `${opts.baseUrl}/api/analytics/summary?days=${opts.days}${opts.fresh ? '&fresh=1' : ''}`;
 const res = await fetch(endpoint, {
   headers: {
     Authorization: `Bearer ${opts.token}`,
@@ -366,7 +372,10 @@ const res = await fetch(endpoint, {
 });
 
 if (!res.ok) {
-  console.error(`Request failed: HTTP ${res.status} from ${endpoint}`);
+  const errText = await res.text().catch(() => '');
+  console.error(
+    `Request failed: HTTP ${res.status} from ${endpoint}${errText ? ` — ${errText.slice(0, 300)}` : ''}`
+  );
   process.exit(1);
 }
 

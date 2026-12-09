@@ -55,6 +55,14 @@ import {
   sanitizeEventProps,
   sanitizeSessionId,
 } from '../src/lib/analyticsCore.ts';
+import {
+  aggregateRawAnalyticsRows,
+  formatUtcDay,
+  listUtcDaysInRange,
+  mergeDayRollups,
+  nextUtcDay,
+  type RawAnalyticsRow,
+} from '../src/lib/analyticsSummary.ts';
 
 console.log('Running CustomKrillion core engine tests...');
 
@@ -846,5 +854,176 @@ const buddyRoom = createPufferRoomState({
 const buddySnap = toPublicRoomSnapshot(buddyRoom);
 assert.equal(buddySnap.players[0].buddy, 'angler');
 assert.ok(buddySnap.players[1].buddy && buddySnap.players[1].buddy !== 'angler');
+
+// 17. Analytics event validation, daily rollup aggregation & merge
+for (const evName of [
+  'puffer_matchmake',
+  'puffer_invite_copy',
+  'puffer_buddy_select',
+  'puffer_start',
+  'puffer_pass',
+  'puffer_explode',
+  'puffer_finish',
+]) {
+  assert.equal(isValidEventName(evName), true, `event name valid: ${evName}`);
+}
+
+assert.equal(formatUtcDay(Date.UTC(2026, 11, 31, 23, 59, 59)), '2026-12-31');
+assert.equal(nextUtcDay('2026-12-31'), '2027-01-01');
+assert.deepEqual(listUtcDaysInRange('2026-12-30', '2027-01-02'), [
+  '2026-12-30',
+  '2026-12-31',
+  '2027-01-01',
+]);
+
+const day1Rows: RawAnalyticsRow[] = [
+  {
+    ts_utc: '2026-12-30T10:00:00.000Z',
+    session_id: 's1',
+    event: 'page_view',
+    path: '/',
+    route_group: 'home',
+    source: 'google',
+    device: 'desktop',
+    country: 'US',
+    props_json: JSON.stringify({ is_return: true, ch: 'tiktok' }),
+  },
+  {
+    ts_utc: '2026-12-30T10:00:05.000Z',
+    session_id: 's1',
+    event: 'maker_template_select',
+    path: '/',
+    route_group: 'home',
+    source: 'google',
+    device: 'desktop',
+    country: 'US',
+    props_json: JSON.stringify({ template_id: 'birthday' }),
+  },
+  {
+    ts_utc: '2026-12-30T10:00:10.000Z',
+    session_id: 's1',
+    event: 'dive_round_complete',
+    path: '/d/:code/',
+    route_group: 'shared_dive',
+    source: 'google',
+    device: 'desktop',
+    country: 'US',
+    props_json: JSON.stringify({ outcome: 'exact' }),
+  },
+  {
+    ts_utc: '2026-12-30T10:00:20.000Z',
+    session_id: 's1',
+    event: 'dive_finish',
+    path: '/d/:code/',
+    route_group: 'shared_dive',
+    source: 'google',
+    device: 'desktop',
+    country: 'US',
+    props_json: JSON.stringify({ mode: 'shared' }),
+  },
+  {
+    ts_utc: '2026-12-30T10:01:00.000Z',
+    session_id: 's1',
+    event: 'maker_pack_load',
+    path: '/',
+    route_group: 'home',
+    source: 'google',
+    device: 'desktop',
+    country: 'US',
+    props_json: JSON.stringify({ pack_id: 'coffee-shop-jobs' }),
+  },
+  {
+    ts_utc: '2026-12-30T10:01:10.000Z',
+    session_id: 's1',
+    event: 'scroll_depth',
+    path: '/',
+    route_group: 'home',
+    source: 'google',
+    device: 'desktop',
+    country: 'US',
+    props_json: JSON.stringify({ pct: 50 }),
+  },
+  {
+    ts_utc: '2026-12-30T10:02:00.000Z',
+    session_id: 's2',
+    event: 'page_view',
+    path: '/p/',
+    route_group: 'puffer_room',
+    source: 'direct',
+    device: 'mobile',
+    country: 'CA',
+    props_json: '{bad-json',
+  },
+];
+
+const rollupDay1 = aggregateRawAnalyticsRows('2026-12-30', day1Rows);
+assert.equal(rollupDay1.overview.total_events, 7);
+assert.equal(rollupDay1.overview.unique_sessions, 2);
+assert.equal(rollupDay1.overview.page_views, 2);
+assert.equal(rollupDay1.overview.engaged_sessions, 1);
+assert.equal(rollupDay1.overview.single_event_sessions, 1);
+assert.equal(rollupDay1.overview.returning_sessions, 1);
+assert.equal(rollupDay1.overview.viral_entry_sessions, 1);
+assert.equal(rollupDay1.overview.shared_finish_sessions, 1);
+assert.deepEqual(rollupDay1.outcomes, [{ outcome: 'exact', count: 1 }]);
+assert.deepEqual(rollupDay1.templates, [{ template_id: 'birthday', count: 1 }]);
+assert.deepEqual(rollupDay1.packs, [{ pack_id: 'coffee-shop-jobs', count: 1 }]);
+assert.deepEqual(rollupDay1.scroll, [{ pct: 50, sessions: 1 }]);
+assert.equal(rollupDay1.countries[0].country, 'CA');
+
+const day2Errors: RawAnalyticsRow[] = Array.from({ length: 22 }, (_, i) => ({
+  ts_utc: `2026-12-31T12:00:${String(i).padStart(2, '0')}.000Z`,
+  session_id: `err_${i}`,
+  event: 'client_error',
+  path: '/p/',
+  route_group: 'puffer_room',
+  source: 'direct',
+  device: 'mobile',
+  country: 'US',
+  props_json: JSON.stringify({ msg: `boom_${i}` }),
+}));
+const day2Rows: RawAnalyticsRow[] = [
+  {
+    ts_utc: '2026-12-31T08:00:00.000Z',
+    session_id: 's3',
+    event: 'page_view',
+    path: '/',
+    route_group: 'home',
+    source: 'google',
+    device: 'desktop',
+    country: 'US',
+    props_json: '{}',
+  },
+  {
+    ts_utc: '2026-12-31T08:01:00.000Z',
+    session_id: 's3',
+    event: 'puffer_matchmake',
+    path: '/p/',
+    route_group: 'puffer_room',
+    source: 'google',
+    device: 'desktop',
+    country: 'US',
+    props_json: '{}',
+  },
+  ...day2Errors,
+];
+const rollupDay2 = aggregateRawAnalyticsRows('2026-12-31', day2Rows);
+assert.equal(rollupDay2.errors.length, 20);
+assert.equal(rollupDay2.errors[0].ts_utc, '2026-12-31T12:00:21.000Z');
+
+const mergedRollup = mergeDayRollups([rollupDay1, rollupDay2], '2026-12-30..2026-12-31');
+assert.equal(mergedRollup.overview.total_events, 31);
+assert.equal(mergedRollup.overview.page_views, 3);
+assert.equal(mergedRollup.overview.unique_sessions, 25);
+assert.equal(mergedRollup.errors.length, 20);
+assert.equal(mergedRollup.errors[0].ts_utc, '2026-12-31T12:00:21.000Z');
+assert.equal(
+  mergedRollup.sources.find((s) => s.source === 'google')?.sessions,
+  2
+);
+assert.equal(
+  mergedRollup.events.find((e) => e.event === 'page_view')?.count,
+  3
+);
 
 console.log('✅ All CustomKrillion core engine tests passed!');

@@ -382,6 +382,8 @@ export default function PufferPartyStage({
   warmStandbyRef.current = warmStandby;
   const modeRef = useRef<LocalOrLiveMode>(mode);
   modeRef.current = mode;
+  const myPlayerIdRef = useRef<string>(myPlayerId);
+  myPlayerIdRef.current = myPlayerId;
 
   const isBlitz = snapshot.rules.gameStyle === 'blitz';
   const isBlindRound = isBlitz && snapshot.waveClaimMode === 'independent_blind';
@@ -835,6 +837,7 @@ export default function PufferPartyStage({
       if (msg.type === 'welcome') {
         const pid = String(msg.playerId || 'p1');
         const tok = String(msg.sessionToken || '');
+        myPlayerIdRef.current = pid;
         setMyPlayerId(pid);
         tokenRef.current = tok;
         try {
@@ -855,6 +858,15 @@ export default function PufferPartyStage({
         const wasPhase = prevPhaseRef.current;
         setSnapshot(snap);
         setRules(snap.rules);
+        if ((wasPhase === 'lobby' || wasPhase === 'finished') && (snap.phase === 'countdown' || snap.phase === 'turn')) {
+          trackEvent('puffer_start', {
+            mode: 'live',
+            style: snap.rules.gameStyle,
+            players: snap.players.length,
+            public_match: Boolean(snap.isPublicMatch),
+            rematch: wasPhase === 'finished',
+          });
+        }
         if (snap.phase === 'turn' && wasPhase !== 'turn') {
           setLiveTypingByPlayer({});
           setSeatSpeechByPlayer({});
@@ -922,6 +934,13 @@ export default function PufferPartyStage({
               item.chargeAdded,
               Boolean(item.gainedHeart)
             );
+            if (item.playerId === myPlayerIdRef.current) {
+              trackEvent('puffer_pass', {
+                mode: 'live',
+                tier: item.tier,
+                heart: Boolean(item.gainedHeart),
+              });
+            }
           }
           if (msg.blindLocked) {
             setBlindWaveHits((prev) => ({
@@ -955,6 +974,14 @@ export default function PufferPartyStage({
               0,
               Boolean(msg.gainedHeart)
             );
+            if (pid === myPlayerIdRef.current) {
+              trackEvent('puffer_pass', {
+                mode: 'live',
+                tier,
+                blind: true,
+                heart: Boolean(msg.gainedHeart),
+              });
+            }
           }
           setFeedback({
             kind: msg.gainedHeart ? 'heart' : 'hit',
@@ -1015,8 +1042,9 @@ export default function PufferPartyStage({
         abyssalAudio.playPufferExplode();
         const boom = msg.explosion as {
           victimId?: string;
-          victims?: Array<{ id: string }>;
+          victims?: Array<{ id: string; eliminated?: boolean }>;
           squadClear?: boolean;
+          eliminated?: boolean;
         } | undefined;
         const vids = boom?.victims?.length
           ? boom.victims.map((v) => v.id)
@@ -1025,6 +1053,14 @@ export default function PufferPartyStage({
             : [];
         if (!boom?.squadClear) {
           triggerExplosionFx(vids);
+          const myVictim = boom?.victims?.find((v) => v.id === myPlayerIdRef.current);
+          const hitMe = Boolean(myVictim) || boom?.victimId === myPlayerIdRef.current;
+          if (hitMe) {
+            trackEvent('puffer_explode', {
+              mode: 'live',
+              eliminated: Boolean(myVictim ? myVictim.eliminated : boom?.eliminated),
+            });
+          }
         }
         setLiveTypingByPlayer({});
         setFeedback({ kind: 'boom', text: boom?.squadClear ? '🎉 PERFECT SQUAD CLEAR!' : 'BOOM! The pufferfish exploded!' });
@@ -1685,6 +1721,9 @@ export default function PufferPartyStage({
   })();
 
   function handleSelectBuddy(buddyId: PufferBuddyId) {
+    if (buddyId !== selectedBuddy) {
+      trackEvent('puffer_buddy_select', { buddy: buddyId, mode });
+    }
     setSelectedBuddy(buddyId);
     savePlayerBuddy(buddyId);
     if (mode === 'live' && wsRef.current?.readyState === WebSocket.OPEN && (snapshot.phase === 'lobby' || snapshot.phase === 'finished')) {
@@ -1909,6 +1948,7 @@ export default function PufferPartyStage({
     if (!roomCode) return;
     const link = `${window.location.origin}/p/${roomCode}/`;
     const ok = await copyTextSafe(link);
+    trackEvent('puffer_invite_copy', { mode: 'live', ok, room_code: roomCode });
     setInviteCopied(ok);
     setInviteCopyStatus(formatVoiceOverSafeStatus(ok ? `Copied ${link}` : 'Copy failed'));
     window.setTimeout(() => {

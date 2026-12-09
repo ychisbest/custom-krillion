@@ -6,13 +6,13 @@ Zero-cookie, privacy-preserving first-party analytics stored directly in Cloudfl
 
 1. **Client Collector (`src/layouts/BaseLayout.astro` + `src/lib/analytics.ts`)**
    - Generates a per-tab random `session_id` in `sessionStorage` and tracks returning visitors via `localStorage['ck_seen']`.
-   - Queues events and flushes every `2500ms` (or `500ms` for priority funnel milestones like `page_view`, `dive_finish`, `maker_publish_success`, `smartlink_fire`, `ad_blocked`, `ad_viewable`), when 8 events accumulate, or immediately on `visibilitychange(hidden)` / `pagehide` using `navigator.sendBeacon` with `fetch(keepalive: true)` fallback.
+   - Queues events and flushes every `2500ms` (or `500ms` for priority funnel milestones like `page_view`, `dive_finish`, `maker_publish_success`, `smartlink_fire`, `ad_blocked`, `ad_viewable`, `puffer_matchmake`, `puffer_invite_copy`, `puffer_start`, `puffer_finish`), when 8 events accumulate, or immediately on `visibilitychange(hidden)` / `pagehide` using `navigator.sendBeacon` with `fetch(keepalive: true)` fallback.
    - Automatically captures `page_view`, `scroll_depth` (`25/50/75/100`), `engaged_time`, `[data-track-click]` (`ui_click`), `<details>` toggles (`howto_toggle`, `faq_toggle`), and bounded runtime errors (`client_error`, max 3/page).
 
-2. **Edge Ingestion & Summary API (`worker/index.ts`)**
-   - `POST /api/ev`: drops known bots/crawlers (`204`), enforces per-IP hourly limit (`360/h`), normalizes `/d/<code...>` paths to `/d/:code/` to avoid card-cardinality explosion, strips any sensitive property keys (`email`, `password`, `token`, etc.), and writes batches to D1.
+2. **Edge Ingestion & Cached Snapshot Summary API (`worker/index.ts` + `src/lib/analyticsSummary.ts`)**
+   - `POST /api/ev`: drops known bots/crawlers (`204`), enforces per-IP hourly limit (`360/h`), normalizes `/d/<code...>` & `/p/<code...>` paths, strips sensitive property keys (`email`, `password`, `token`, etc.), and writes batches to D1 (`0003_trim_analytics_indexes.sql` keeps a single index so write amplification stays minimal).
    - Optionally forwards core cross-site events asynchronously (`ctx.waitUntil`) when the Worker secret `TELEMETRY_FORWARD_URL` is configured.
-   - `GET /api/analytics/summary?days=7`: protected by constant-time Bearer token comparison against Worker secret `ANALYTICS_READ_TOKEN`.
+   - `GET /api/analytics/summary?days=7` (pass `&fresh=1` to bypass the 10-minute `caches.default` edge cache): protected by constant-time Bearer token comparison against Worker secret `ANALYTICS_READ_TOKEN`. Completed UTC days are persisted once into `analytics_daily_snapshots` (`0005_analytics_daily_snapshots.sql`) via single-pass aggregation (`aggregateRawAnalyticsRows` up to 25k rows/day, SQL fallback above), cutting multi-day D1 row-read consumption by >95%. Non-D1 routes (`/api/health`, `/api/puffer/*`) skip `ensureSchema(env.DB)` cleanly.
 
 ---
 
@@ -24,9 +24,11 @@ Zero-cookie, privacy-preserving first-party analytics stored directly in Cloudfl
    `hero_jump_maker` / `workbench_tab_switch` → `maker_first_edit` → `maker_template_select` / `maker_pack_load` → `maker_publish_submit` → `maker_publish_success` (`storage: d1 | fallback_hash`, `ms_since_first_edit`) → `maker_share_copy`
 3. **9:16 Promo Reel Studio Funnel**:
    `reel_preset_select` → `reel_play` → `reel_complete` (vs. `reel_stop` early drop-off)
-4. **Prompt Packs Exploration Funnel**:
+4. **Puffer Party Multiplayer Funnel**:
+   `puffer_matchmake` / `puffer_room_create` → `puffer_room_join` → `puffer_invite_copy` → `puffer_start` → `puffer_pass` / `puffer_explode` → `puffer_finish` → `puffer_card_png`
+5. **Prompt Packs Exploration Funnel**:
    `packs_spin` / `packs_filter` / `packs_search` → `packs_copy_prompt` / `packs_remix_click` / `packs_download_json`
-5. **Monetization & Ad Health**:
+6. **Monetization & Ad Health**:
    `ad_rendered` vs. `ad_blocked` (`reason: neterr | hidden | empty`) → `ad_viewable` (≥50% in viewport) + `smartlink_fire` vs. `smartlink_blocked`
 
 ---
@@ -99,6 +101,21 @@ Zero-cookie, privacy-preserving first-party analytics stored directly in Cloudfl
 | `packs_download_json` | `pack_id` | Downloading pack `.json` |
 | `friends_join_submit` | `valid` | Submitting 6-char friend dive code |
 
+### Puffer Party Multiplayer Events
+| Event | Properties | Trigger |
+|---|---|---|
+| `puffer_matchmake` | `scope`, `style`, `room_num` | Joining public or dive auto-match queue |
+| `puffer_room_create` | `source` / `custom`, `packs`, `dive_code` | Creating a private/custom Puffer Party room |
+| `puffer_room_join` | `mode` (`live`), `room_code` | Connecting to a live multiplayer room via WebSocket |
+| `puffer_invite_copy` | `mode` (`live`), `ok`, `room_code` | Copying `/p/<code/>` room invite link |
+| `puffer_buddy_select` | `buddy`, `mode` | Selecting a reef sea-creature avatar (`krill`..`mantis`) |
+| `puffer_start` | `mode`, `style`, `players`/`packs`, `public_match`, `rematch` | Starting or rematching a Puffer Party round (local & live) |
+| `puffer_pass` | `mode`, `tier`, `heart`, `blind` | Passing the pufferfish with an accepted word (own seat in live) |
+| `puffer_explode` | `mode`, `eliminated` | Taking a fuse explosion (own seat in live) |
+| `puffer_override` | `mode` | Host/room Accept-Anyway dispute override |
+| `puffer_finish` | `mode`, `style`, `words`, `longest_rally` | Reaching Victory Podium |
+| `puffer_card_png` | `mode`, `rally` | Generating & downloading 9:16 Puffer Party recap PNG |
+
 ### Monetization Diagnostics
 | Event | Properties | Trigger |
 |---|---|---|
@@ -112,10 +129,10 @@ Zero-cookie, privacy-preserving first-party analytics stored directly in Cloudfl
 
 ## Querying Analytics Reports
 
-Run the included CLI report script:
+Run the included CLI report script (append `--fresh` to bypass the 10-minute edge cache):
 
 ```bash
-CUSTOMKRILLION_ANALYTICS_READ_TOKEN="<your-token>" node scripts/analytics-report.mjs --days=7
+CUSTOMKRILLION_ANALYTICS_READ_TOKEN="<your-token>" node scripts/analytics-report.mjs --days=7 --friction
 ```
 
 Or pass an `.env` file path / custom local URL:

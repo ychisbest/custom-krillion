@@ -1,5 +1,14 @@
 import { diveConfigToPufferPacks } from '../src/data/pufferPacks.ts';
 import {
+  aggregateRawAnalyticsRows,
+  formatUtcDay,
+  listUtcDaysInRange,
+  mergeDayRollups,
+  nextUtcDay,
+  type AnalyticsDayRollup,
+  type RawAnalyticsRow,
+} from '../src/lib/analyticsSummary.ts';
+import {
   classifyRouteGroup,
   isValidEventName,
   normalizeAnalyticsPath,
@@ -80,6 +89,7 @@ const MIRROR_EVENTS = new Set([
   'puffer_room_join',
   'puffer_matchmake',
   'puffer_override',
+  'puffer_invite_copy',
 ]);
 
 let schemaReady = false;
@@ -156,6 +166,11 @@ async function ensureSchema(db: D1Database): Promise<void> {
       props_json TEXT NOT NULL DEFAULT '{}'
     )`),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_analytics_ts_event ON analytics_events(ts_utc, event)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS analytics_daily_snapshots (
+      day TEXT PRIMARY KEY,
+      payload_json TEXT NOT NULL,
+      computed_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`),
   ]);
 
   // Self-heal pre-0004 schemas cleanly on first boot
@@ -622,7 +637,242 @@ async function handleAnalyticsIngest(
   return new Response(null, { status: 204 });
 }
 
-async function handleAnalyticsSummary(request: Request, env: Env, url: URL): Promise<Response> {
+const ANALYTICS_SINGLE_PASS_LIMIT = 25_000;
+const MAX_SNAPSHOT_BACKFILL_DAYS = 14;
+
+/** Fallback SQL aggregator used only when a single UTC day exceeds ANALYTICS_SINGLE_PASS_LIMIT raw rows. */
+async function computeRangeRollupSqlFallback(
+  db: D1Database,
+  startIso: string,
+  endIso: string,
+  dayLabel: string
+): Promise<AnalyticsDayRollup> {
+  const [
+    sessionSummaryRow,
+    eventsRows,
+    routeRows,
+    sourceRows,
+    deviceRows,
+    countryRows,
+    propsBucketRows,
+    scrollRows,
+    errorRows,
+  ] = await Promise.all([
+    db.prepare(
+      `SELECT
+         COALESCE(SUM(total_cnt), 0) AS total_events,
+         COUNT(*) AS unique_sessions,
+         COALESCE(SUM(pv_cnt), 0) AS page_views,
+         COALESCE(SUM(CASE WHEN non_passive_cnt > 0 THEN 1 ELSE 0 END), 0) AS engaged_sessions,
+         COALESCE(SUM(CASE WHEN total_cnt <= 1 THEN 1 ELSE 0 END), 0) AS single_event_sessions,
+         COALESCE(SUM(is_ret), 0) AS returning_sessions,
+         COALESCE(SUM(is_viral), 0) AS viral_entry_sessions,
+         COALESCE(SUM(is_shared_fin), 0) AS shared_finish_sessions
+       FROM (
+         SELECT
+           session_id,
+           COUNT(*) AS total_cnt,
+           SUM(CASE WHEN event = 'page_view' THEN 1 ELSE 0 END) AS pv_cnt,
+           SUM(CASE WHEN event NOT IN ('page_view', 'engaged_time', 'scroll_depth', 'ad_rendered', 'ad_blocked') THEN 1 ELSE 0 END) AS non_passive_cnt,
+           MAX(CASE WHEN event = 'page_view' AND json_extract(props_json, '$.is_return') = 1 THEN 1 ELSE 0 END) AS is_ret,
+           MAX(CASE WHEN event IN ('page_view', 'shared_dive_load') AND (
+             (COALESCE(json_extract(props_json, '$.ch'), '') != '' AND COALESCE(json_extract(props_json, '$.ch'), 'direct') != 'direct')
+             OR CAST(COALESCE(json_extract(props_json, '$.gen'), 0) AS INTEGER) >= 1
+           ) THEN 1 ELSE 0 END) AS is_viral,
+           MAX(CASE WHEN event = 'dive_finish' AND (path = '/d/:code/' OR json_extract(props_json, '$.mode') = 'shared') THEN 1 ELSE 0 END) AS is_shared_fin
+         FROM analytics_events
+         WHERE ts_utc >= ? AND ts_utc < ?
+         GROUP BY session_id
+       )`
+    )
+      .bind(startIso, endIso)
+      .first<{
+        total_events: number;
+        unique_sessions: number;
+        page_views: number;
+        engaged_sessions: number;
+        single_event_sessions: number;
+        returning_sessions: number;
+        viral_entry_sessions: number;
+        shared_finish_sessions: number;
+      }>(),
+
+    db.prepare(
+      `SELECT event, COUNT(*) AS count, COUNT(DISTINCT session_id) AS sessions
+       FROM analytics_events
+       WHERE ts_utc >= ? AND ts_utc < ?
+       GROUP BY event
+       ORDER BY count DESC`
+    )
+      .bind(startIso, endIso)
+      .all<{ event: string; count: number; sessions: number }>(),
+
+    db.prepare(
+      `SELECT
+         route_group,
+         COUNT(DISTINCT session_id) AS sessions,
+         SUM(CASE WHEN event = 'page_view' THEN 1 ELSE 0 END) AS views
+       FROM analytics_events
+       WHERE ts_utc >= ? AND ts_utc < ?
+       GROUP BY route_group
+       ORDER BY views DESC`
+    )
+      .bind(startIso, endIso)
+      .all<{ route_group: string; sessions: number; views: number }>(),
+
+    db.prepare(
+      `SELECT source, COUNT(DISTINCT session_id) AS sessions, COUNT(*) AS events
+       FROM analytics_events
+       WHERE ts_utc >= ? AND ts_utc < ? AND event = 'page_view'
+       GROUP BY source
+       ORDER BY sessions DESC`
+    )
+      .bind(startIso, endIso)
+      .all<{ source: string; sessions: number; events: number }>(),
+
+    db.prepare(
+      `SELECT device, COUNT(DISTINCT session_id) AS sessions, COUNT(*) AS views
+       FROM analytics_events
+       WHERE ts_utc >= ? AND ts_utc < ? AND event = 'page_view'
+       GROUP BY device
+       ORDER BY sessions DESC`
+    )
+      .bind(startIso, endIso)
+      .all<{ device: string; sessions: number; views: number }>(),
+
+    db.prepare(
+      `SELECT country, COUNT(DISTINCT session_id) AS sessions, COUNT(*) AS views
+       FROM analytics_events
+       WHERE ts_utc >= ? AND ts_utc < ? AND event = 'page_view'
+       GROUP BY country
+       ORDER BY sessions DESC
+       LIMIT 30`
+    )
+      .bind(startIso, endIso)
+      .all<{ country: string; sessions: number; views: number }>(),
+
+    db.prepare(
+      `SELECT
+         CASE
+           WHEN event = 'dive_round_complete' THEN 'outcome'
+           WHEN event = 'maker_template_select' THEN 'template'
+           ELSE 'pack'
+         END AS bucket,
+         CASE
+           WHEN event = 'dive_round_complete' THEN COALESCE(json_extract(props_json, '$.outcome'), 'unknown')
+           WHEN event = 'maker_template_select' THEN COALESCE(json_extract(props_json, '$.template_id'), 'unknown')
+           ELSE COALESCE(json_extract(props_json, '$.pack_id'), 'unknown')
+         END AS item_key,
+         COUNT(*) AS count
+       FROM analytics_events
+       WHERE ts_utc >= ? AND ts_utc < ?
+         AND event IN (
+           'dive_round_complete',
+           'maker_template_select',
+           'maker_pack_load',
+           'packs_copy_prompt',
+           'packs_download_json',
+           'packs_spin'
+         )
+       GROUP BY bucket, item_key
+       ORDER BY count DESC`
+    )
+      .bind(startIso, endIso)
+      .all<{ bucket: string; item_key: string; count: number }>(),
+
+    db.prepare(
+      `SELECT
+         CAST(COALESCE(json_extract(props_json, '$.pct'), 0) AS INTEGER) AS pct,
+         COUNT(DISTINCT session_id) AS sessions
+       FROM analytics_events
+       WHERE ts_utc >= ? AND ts_utc < ? AND event = 'scroll_depth'
+       GROUP BY pct
+       ORDER BY pct ASC`
+    )
+      .bind(startIso, endIso)
+      .all<{ pct: number; sessions: number }>(),
+
+    db.prepare(
+      `SELECT ts_utc, path, device, props_json
+       FROM analytics_events
+       WHERE ts_utc >= ? AND ts_utc < ? AND event = 'client_error'
+       ORDER BY id DESC
+       LIMIT 20`
+    )
+      .bind(startIso, endIso)
+      .all<{ ts_utc: string; path: string; device: string; props_json: string }>(),
+  ]);
+
+  const outcomes: Array<{ outcome: string; count: number }> = [];
+  const templates: Array<{ template_id: string; count: number }> = [];
+  const packs: Array<{ pack_id: string; count: number }> = [];
+  for (const row of propsBucketRows.results || []) {
+    const cnt = Number(row.count || 0);
+    if (row.bucket === 'outcome') {
+      outcomes.push({ outcome: String(row.item_key || 'unknown'), count: cnt });
+    } else if (row.bucket === 'template' && templates.length < 15) {
+      templates.push({ template_id: String(row.item_key || 'unknown'), count: cnt });
+    } else if (row.bucket === 'pack' && packs.length < 20) {
+      packs.push({ pack_id: String(row.item_key || 'unknown'), count: cnt });
+    }
+  }
+
+  return {
+    v: 1,
+    day: dayLabel,
+    overview: {
+      total_events: Number(sessionSummaryRow?.total_events || 0),
+      unique_sessions: Number(sessionSummaryRow?.unique_sessions || 0),
+      page_views: Number(sessionSummaryRow?.page_views || 0),
+      engaged_sessions: Number(sessionSummaryRow?.engaged_sessions || 0),
+      single_event_sessions: Number(sessionSummaryRow?.single_event_sessions || 0),
+      returning_sessions: Number(sessionSummaryRow?.returning_sessions || 0),
+      viral_entry_sessions: Number(sessionSummaryRow?.viral_entry_sessions || 0),
+      shared_finish_sessions: Number(sessionSummaryRow?.shared_finish_sessions || 0),
+    },
+    events: eventsRows.results || [],
+    routes: routeRows.results || [],
+    sources: sourceRows.results || [],
+    devices: deviceRows.results || [],
+    countries: countryRows.results || [],
+    outcomes,
+    templates,
+    packs,
+    scroll: scrollRows.results || [],
+    errors: errorRows.results || [],
+  };
+}
+
+/** Reads a single time window with one D1 range scan and falls back to SQL only above 25k events. */
+async function computeRangeRollup(
+  db: D1Database,
+  startIso: string,
+  endIso: string,
+  dayLabel: string
+): Promise<AnalyticsDayRollup> {
+  const res = await db
+    .prepare(
+      `SELECT ts_utc, session_id, event, path, route_group, source, device, country, props_json
+       FROM analytics_events
+       WHERE ts_utc >= ? AND ts_utc < ?
+       LIMIT ?`
+    )
+    .bind(startIso, endIso, ANALYTICS_SINGLE_PASS_LIMIT + 1)
+    .all<RawAnalyticsRow>();
+
+  const rows = res.results || [];
+  if (rows.length > ANALYTICS_SINGLE_PASS_LIMIT) {
+    return computeRangeRollupSqlFallback(db, startIso, endIso, dayLabel);
+  }
+  return aggregateRawAnalyticsRows(dayLabel, rows);
+}
+
+async function handleAnalyticsSummary(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+  url: URL
+): Promise<Response> {
   const expected = (env.ANALYTICS_READ_TOKEN || '').trim();
   const auth = request.headers.get('Authorization') || '';
   const provided = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
@@ -639,335 +889,294 @@ async function handleAnalyticsSummary(request: Request, env: Env, url: URL): Pro
 
   const rawDays = Number(url.searchParams.get('days') || '7') || 7;
   const days = Math.min(90, Math.max(1, Math.round(rawDays)));
-  const since = new Date(Date.now() - days * 86400_000).toISOString();
-  const sinceSqlite = since.slice(0, 19).replace('T', ' ');
+  const fresh = url.searchParams.get('fresh') === '1';
 
-  const [
-    overviewRow,
-    sessionCountsRow,
-    returningRow,
-    eventsRows,
-    routeRows,
-    sourceRows,
-    deviceRows,
-    countryRows,
-    autocorrectRows,
-    templateRows,
-    packRows,
-    scrollRows,
-    errorRows,
-    diveLineageRow,
-    channelRows,
-    viralEventsRow,
-  ] = await Promise.all([
-    env.DB.prepare(
-      `SELECT
-         COUNT(*) AS total_events,
-         COUNT(DISTINCT session_id) AS unique_sessions,
-         SUM(CASE WHEN event = 'page_view' THEN 1 ELSE 0 END) AS page_views
-       FROM analytics_events WHERE ts_utc >= ?`
-    )
-      .bind(since)
-      .first<{ total_events: number; unique_sessions: number; page_views: number }>(),
-
-    env.DB.prepare(
-      `SELECT
-         SUM(CASE WHEN non_passive_cnt > 0 THEN 1 ELSE 0 END) AS engaged_sessions,
-         SUM(CASE WHEN total_cnt <= 1 THEN 1 ELSE 0 END) AS single_event_sessions
-       FROM (
-         SELECT
-           session_id,
-           COUNT(*) AS total_cnt,
-           SUM(CASE WHEN event NOT IN ('page_view', 'engaged_time', 'scroll_depth', 'ad_rendered', 'ad_blocked') THEN 1 ELSE 0 END) AS non_passive_cnt
-         FROM analytics_events
-         WHERE ts_utc >= ?
-         GROUP BY session_id
-       )`
-    )
-      .bind(since)
-      .first<{ engaged_sessions: number; single_event_sessions: number }>(),
-
-    env.DB.prepare(
-      `SELECT COUNT(DISTINCT session_id) AS returning_sessions
-       FROM analytics_events
-       WHERE ts_utc >= ? AND event = 'page_view' AND json_extract(props_json, '$.is_return') = 1`
-    )
-      .bind(since)
-      .first<{ returning_sessions: number }>(),
-
-    env.DB.prepare(
-      `SELECT event, COUNT(*) AS count, COUNT(DISTINCT session_id) AS sessions
-       FROM analytics_events
-       WHERE ts_utc >= ?
-       GROUP BY event
-       ORDER BY count DESC`
-    )
-      .bind(since)
-      .all<{ event: string; count: number; sessions: number }>(),
-
-    env.DB.prepare(
-      `SELECT
-         route_group,
-         COUNT(DISTINCT session_id) AS sessions,
-         SUM(CASE WHEN event = 'page_view' THEN 1 ELSE 0 END) AS views
-       FROM analytics_events
-       WHERE ts_utc >= ?
-       GROUP BY route_group
-       ORDER BY views DESC`
-    )
-      .bind(since)
-      .all(),
-
-    env.DB.prepare(
-      `SELECT source, COUNT(DISTINCT session_id) AS sessions, COUNT(*) AS events
-       FROM analytics_events
-       WHERE ts_utc >= ? AND event = 'page_view'
-       GROUP BY source
-       ORDER BY sessions DESC`
-    )
-      .bind(since)
-      .all(),
-
-    env.DB.prepare(
-      `SELECT device, COUNT(DISTINCT session_id) AS sessions, COUNT(*) AS views
-       FROM analytics_events
-       WHERE ts_utc >= ? AND event = 'page_view'
-       GROUP BY device
-       ORDER BY sessions DESC`
-    )
-      .bind(since)
-      .all(),
-
-    env.DB.prepare(
-      `SELECT country, COUNT(DISTINCT session_id) AS sessions, COUNT(*) AS views
-       FROM analytics_events
-       WHERE ts_utc >= ? AND event = 'page_view'
-       GROUP BY country
-       ORDER BY sessions DESC
-       LIMIT 30`
-    )
-      .bind(since)
-      .all(),
-
-    env.DB.prepare(
-      `SELECT
-         COALESCE(json_extract(props_json, '$.outcome'), 'unknown') AS outcome,
-         COUNT(*) AS count
-       FROM analytics_events
-       WHERE ts_utc >= ? AND event = 'dive_round_complete'
-       GROUP BY outcome
-       ORDER BY count DESC`
-    )
-      .bind(since)
-      .all(),
-
-    env.DB.prepare(
-      `SELECT
-         COALESCE(json_extract(props_json, '$.template_id'), 'unknown') AS template_id,
-         COUNT(*) AS count
-       FROM analytics_events
-       WHERE ts_utc >= ? AND event = 'maker_template_select'
-       GROUP BY template_id
-       ORDER BY count DESC
-       LIMIT 15`
-    )
-      .bind(since)
-      .all(),
-
-    env.DB.prepare(
-      `SELECT
-         COALESCE(json_extract(props_json, '$.pack_id'), 'unknown') AS pack_id,
-         COUNT(*) AS count
-       FROM analytics_events
-       WHERE ts_utc >= ? AND event IN ('maker_pack_load', 'packs_copy_prompt', 'packs_download_json', 'packs_spin')
-       GROUP BY pack_id
-       ORDER BY count DESC
-       LIMIT 20`
-    )
-      .bind(since)
-      .all(),
-
-    env.DB.prepare(
-      `SELECT
-         CAST(COALESCE(json_extract(props_json, '$.pct'), 0) AS INTEGER) AS pct,
-         COUNT(DISTINCT session_id) AS sessions
-       FROM analytics_events
-       WHERE ts_utc >= ? AND event = 'scroll_depth'
-       GROUP BY pct
-       ORDER BY pct ASC`
-    )
-      .bind(since)
-      .all(),
-
-    env.DB.prepare(
-      `SELECT ts_utc, path, device, props_json
-       FROM analytics_events
-       WHERE ts_utc >= ? AND event = 'client_error'
-       ORDER BY id DESC
-       LIMIT 20`
-    )
-      .bind(since)
-      .all(),
-
-    env.DB.prepare(
-      `SELECT
-         COUNT(*) AS total_dives_created,
-         SUM(CASE WHEN parent_dive_id IS NOT NULL THEN 1 ELSE 0 END) AS remix_child_dives,
-         COALESCE(MAX(gen), 0) AS max_gen
-       FROM dives
-       WHERE created_at >= ?`
-    )
-      .bind(sinceSqlite)
-      .first<{ total_dives_created: number; remix_child_dives: number; max_gen: number }>(),
-
-    env.DB.prepare(
-      `SELECT COALESCE(share_channel, 'direct') AS share_channel, COUNT(*) AS count
-       FROM dives
-       WHERE created_at >= ?
-       GROUP BY share_channel
-       ORDER BY count DESC
-       LIMIT 12`
-    )
-      .bind(sinceSqlite)
-      .all<{ share_channel: string; count: number }>(),
-
-    env.DB.prepare(
-      `SELECT
-         COUNT(DISTINCT CASE
-           WHEN event IN ('page_view', 'shared_dive_load') AND (
-             (COALESCE(json_extract(props_json, '$.ch'), '') != '' AND COALESCE(json_extract(props_json, '$.ch'), 'direct') != 'direct')
-             OR CAST(COALESCE(json_extract(props_json, '$.gen'), 0) AS INTEGER) >= 1
-           ) THEN session_id
-         END) AS viral_entry_sessions,
-         COUNT(DISTINCT CASE
-           WHEN event = 'dive_finish' AND (
-             path = '/d/:code/' OR json_extract(props_json, '$.mode') = 'shared'
-           ) THEN session_id
-         END) AS shared_finish_sessions
-       FROM analytics_events
-       WHERE ts_utc >= ?`
-    )
-      .bind(since)
-      .first<{ viral_entry_sessions: number; shared_finish_sessions: number }>(),
-  ]);
-
-  const byEventMap = new Map<string, { count: number; sessions: number }>();
-  for (const row of eventsRows.results || []) {
-    byEventMap.set(row.event, {
-      count: Number(row.count || 0),
-      sessions: Number(row.sessions || 0),
-    });
+  const cache = getEdgeCache();
+  const cacheKey = new Request(
+    `https://cache.internal/v1/analytics-summary/v2/d${days}`,
+    { method: 'GET' }
+  );
+  if (cache && !fresh) {
+    try {
+      const cached = await cache.match(cacheKey);
+      if (cached) {
+        return new Response(cached.body, {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'no-store',
+            'X-Analytics-Cache': 'HIT',
+          },
+        });
+      }
+    } catch {}
   }
-  const pickFunnel = (names: string[]) =>
-    names.map((name) => {
-      const m = byEventMap.get(name) || { count: 0, sessions: 0 };
-      return { event: name, count: m.count, sessions: m.sessions };
+
+  try {
+    await ensureSchema(env.DB);
+    const nowMs = Date.now();
+    let since: string;
+    let agg: AnalyticsDayRollup;
+    let cachedDays = 0;
+    let backfilledDays = 0;
+
+    if (days === 1) {
+      since = new Date(nowMs - 86_400_000).toISOString();
+      const endIso = new Date(nowMs + 60_000).toISOString();
+      agg = await computeRangeRollup(env.DB, since, endIso, 'rolling-24h');
+    } else {
+      const todayDay = formatUtcDay(nowMs);
+      const startDay = formatUtcDay(nowMs - (days - 1) * 86_400_000);
+      since = `${startDay}T00:00:00.000Z`;
+
+      const firstRow = await env.DB.prepare(
+        'SELECT ts_utc FROM analytics_events ORDER BY ts_utc ASC LIMIT 1'
+      ).first<{ ts_utc: string }>();
+      const earliestDay = firstRow?.ts_utc ? String(firstRow.ts_utc).slice(0, 10) : '';
+      const rangeStartDay = earliestDay && earliestDay > startDay ? earliestDay : startDay;
+      const completedDays = earliestDay ? listUtcDaysInRange(rangeStartDay, todayDay) : [];
+
+      const snapMap = new Map<string, AnalyticsDayRollup>();
+      if (completedDays.length > 0) {
+        const snapRows = await env.DB.prepare(
+          `SELECT day, payload_json
+           FROM analytics_daily_snapshots
+           WHERE day >= ? AND day < ?`
+        )
+          .bind(completedDays[0], todayDay)
+          .all<{ day: string; payload_json: string }>();
+        for (const sr of snapRows.results || []) {
+          try {
+            const parsed = JSON.parse(sr.payload_json) as AnalyticsDayRollup;
+            if (parsed && parsed.v === 1) {
+              snapMap.set(sr.day, parsed);
+            }
+          } catch {}
+        }
+      }
+      cachedDays = snapMap.size;
+
+      const missingDays = completedDays.filter((d) => !snapMap.has(d));
+      for (const d of missingDays.slice(0, MAX_SNAPSHOT_BACKFILL_DAYS)) {
+        const dayRollup = await computeRangeRollup(
+          env.DB,
+          `${d}T00:00:00.000Z`,
+          `${nextUtcDay(d)}T00:00:00.000Z`,
+          d
+        );
+        snapMap.set(d, dayRollup);
+        backfilledDays += 1;
+        await env.DB.prepare(
+          `INSERT OR REPLACE INTO analytics_daily_snapshots (day, payload_json, computed_at)
+           VALUES (?, ?, ?)`
+        )
+          .bind(d, JSON.stringify(dayRollup), new Date().toISOString())
+          .run();
+      }
+
+      const todayRollup = await computeRangeRollup(
+        env.DB,
+        `${todayDay}T00:00:00.000Z`,
+        new Date(nowMs + 60_000).toISOString(),
+        todayDay
+      );
+      const rollups: AnalyticsDayRollup[] = [];
+      for (const d of completedDays) {
+        const hit = snapMap.get(d);
+        if (hit) rollups.push(hit);
+      }
+      rollups.push(todayRollup);
+      agg = mergeDayRollups(rollups, `${startDay}..${todayDay}`);
+    }
+
+    const sinceSqlite = since.slice(0, 19).replace('T', ' ');
+    const [diveLineageRow, channelRows] = await Promise.all([
+      env.DB.prepare(
+        `SELECT
+           COUNT(*) AS total_dives_created,
+           SUM(CASE WHEN parent_dive_id IS NOT NULL THEN 1 ELSE 0 END) AS remix_child_dives,
+           COALESCE(MAX(gen), 0) AS max_gen
+         FROM dives
+         WHERE created_at >= ?`
+      )
+        .bind(sinceSqlite)
+        .first<{ total_dives_created: number; remix_child_dives: number; max_gen: number }>(),
+
+      env.DB.prepare(
+        `SELECT COALESCE(share_channel, 'direct') AS share_channel, COUNT(*) AS count
+         FROM dives
+         WHERE created_at >= ?
+         GROUP BY share_channel
+         ORDER BY count DESC
+         LIMIT 12`
+      )
+        .bind(sinceSqlite)
+        .all<{ share_channel: string; count: number }>(),
+    ]);
+
+    const byEventMap = new Map<string, { count: number; sessions: number }>();
+    for (const row of agg.events) {
+      byEventMap.set(row.event, {
+        count: Number(row.count || 0),
+        sessions: Number(row.sessions || 0),
+      });
+    }
+    const pickFunnel = (names: string[]) =>
+      names.map((name) => {
+        const m = byEventMap.get(name) || { count: 0, sessions: 0 };
+        return { event: name, count: m.count, sessions: m.sessions };
+      });
+
+    const uniqueSessions = agg.overview.unique_sessions;
+    const engagedSessions = agg.overview.engaged_sessions;
+    const singleEventSessions = agg.overview.single_event_sessions;
+    const bounceRatePct =
+      uniqueSessions > 0 ? Math.round((singleEventSessions / uniqueSessions) * 1000) / 10 : 0;
+
+    const diveStartSessions = Number(byEventMap.get('dive_start')?.sessions || 0);
+    const viralEntrySessions = agg.overview.viral_entry_sessions;
+    const sharedFinishSessions = agg.overview.shared_finish_sessions;
+    const remixChildDives = Number(diveLineageRow?.remix_child_dives || 0);
+
+    const kPlay =
+      diveStartSessions > 0 ? Math.round((viralEntrySessions / diveStartSessions) * 1000) / 1000 : 0;
+    const kCreate =
+      sharedFinishSessions > 0 ? Math.round((remixChildDives / sharedFinishSessions) * 1000) / 1000 : 0;
+
+    const payload = {
+      ok: true,
+      window_days: days,
+      since_utc: since,
+      cache_meta: {
+        cached_days: cachedDays,
+        backfilled_days: backfilledDays,
+      },
+      overview: {
+        total_events: agg.overview.total_events,
+        unique_sessions: uniqueSessions,
+        page_views: agg.overview.page_views,
+        engaged_sessions: engagedSessions,
+        bounce_rate_pct: bounceRatePct,
+        returning_sessions: agg.overview.returning_sessions,
+      },
+      viral: {
+        total_dives_created: Number(diveLineageRow?.total_dives_created || 0),
+        remix_child_dives: remixChildDives,
+        max_gen: Number(diveLineageRow?.max_gen || 0),
+        viral_entry_sessions: viralEntrySessions,
+        shared_finish_sessions: sharedFinishSessions,
+        k_play: kPlay,
+        k_create: kCreate,
+        by_share_channel: channelRows.results || [],
+      },
+      funnels: {
+        gameplay: pickFunnel([
+          'page_view',
+          'dive_start',
+          'dive_round_complete',
+          'dive_finish',
+          'dive_share_copy',
+          'dive_png_download',
+          'dive_score_post',
+          'dive_done_cta_make',
+        ]),
+        viral: pickFunnel([
+          'code_join_submit',
+          'dive_share_copy',
+          'dive_native_share',
+          'dive_png_download',
+          'dive_remix_open',
+          'dive_remix_publish',
+          'dive_missed_nominate',
+          'creator_shoutback_copy',
+        ]),
+        maker: pickFunnel([
+          'hero_jump_maker',
+          'maker_first_edit',
+          'maker_template_select',
+          'maker_pack_load',
+          'maker_publish_submit',
+          'maker_publish_success',
+          'maker_publish_error',
+          'maker_share_copy',
+        ]),
+        reel: pickFunnel(['reel_preset_select', 'reel_play', 'reel_complete', 'reel_stop']),
+        puffer: pickFunnel([
+          'puffer_matchmake',
+          'puffer_room_create',
+          'puffer_room_join',
+          'puffer_invite_copy',
+          'puffer_start',
+          'puffer_pass',
+          'puffer_explode',
+          'puffer_finish',
+          'puffer_override',
+          'puffer_card_png',
+          'puffer_buddy_select',
+        ]),
+        packs: pickFunnel([
+          'packs_spin',
+          'packs_filter',
+          'packs_copy_prompt',
+          'packs_remix_click',
+          'packs_download_json',
+        ]),
+        monetization: pickFunnel([
+          'ad_rendered',
+          'ad_blocked',
+          'ad_viewable',
+          'smartlink_fire',
+          'smartlink_blocked',
+        ]),
+      },
+      events_breakdown: agg.events,
+      by_route_group: agg.routes,
+      by_source: agg.sources,
+      by_device: agg.devices,
+      by_country: agg.countries,
+      autocorrect_breakdown: agg.outcomes,
+      top_templates: agg.templates,
+      top_packs: agg.packs,
+      scroll_depth: agg.scroll,
+      recent_errors: agg.errors,
+    };
+
+    const jsonText = JSON.stringify(payload);
+    if (cache) {
+      try {
+        ctx.waitUntil(
+          cache.put(
+            cacheKey,
+            new Response(jsonText, {
+              status: 200,
+              headers: {
+                'Content-Type': 'application/json; charset=utf-8',
+                'Cache-Control': 'public, max-age=600',
+              },
+            })
+          )
+        );
+      } catch {}
+    }
+
+    return new Response(jsonText, {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'X-Analytics-Cache': 'MISS',
+      },
     });
-
-  const uniqueSessions = Number(overviewRow?.unique_sessions || 0);
-  const engagedSessions = Number(sessionCountsRow?.engaged_sessions || 0);
-  const singleEventSessions = Number(sessionCountsRow?.single_event_sessions || 0);
-  const bounceRatePct =
-    uniqueSessions > 0 ? Math.round((singleEventSessions / uniqueSessions) * 1000) / 10 : 0;
-
-  const diveStartSessions = Number(byEventMap.get('dive_start')?.sessions || 0);
-  const viralEntrySessions = Number(viralEventsRow?.viral_entry_sessions || 0);
-  const sharedFinishSessions = Number(viralEventsRow?.shared_finish_sessions || 0);
-  const remixChildDives = Number(diveLineageRow?.remix_child_dives || 0);
-
-  const kPlay = diveStartSessions > 0 ? Math.round((viralEntrySessions / diveStartSessions) * 1000) / 1000 : 0;
-  const kCreate = sharedFinishSessions > 0 ? Math.round((remixChildDives / sharedFinishSessions) * 1000) / 1000 : 0;
-
-  return jsonResp({
-    ok: true,
-    window_days: days,
-    since_utc: since,
-    overview: {
-      total_events: Number(overviewRow?.total_events || 0),
-      unique_sessions: uniqueSessions,
-      page_views: Number(overviewRow?.page_views || 0),
-      engaged_sessions: engagedSessions,
-      bounce_rate_pct: bounceRatePct,
-      returning_sessions: Number(returningRow?.returning_sessions || 0),
-    },
-    viral: {
-      total_dives_created: Number(diveLineageRow?.total_dives_created || 0),
-      remix_child_dives: remixChildDives,
-      max_gen: Number(diveLineageRow?.max_gen || 0),
-      viral_entry_sessions: viralEntrySessions,
-      shared_finish_sessions: sharedFinishSessions,
-      k_play: kPlay,
-      k_create: kCreate,
-      by_share_channel: channelRows.results || [],
-    },
-    funnels: {
-      gameplay: pickFunnel([
-        'page_view',
-        'dive_start',
-        'dive_round_complete',
-        'dive_finish',
-        'dive_share_copy',
-        'dive_png_download',
-        'dive_score_post',
-        'dive_done_cta_make',
-      ]),
-      viral: pickFunnel([
-        'code_join_submit',
-        'dive_share_copy',
-        'dive_native_share',
-        'dive_png_download',
-        'dive_remix_open',
-        'dive_remix_publish',
-        'dive_missed_nominate',
-        'creator_shoutback_copy',
-      ]),
-      maker: pickFunnel([
-        'hero_jump_maker',
-        'maker_first_edit',
-        'maker_template_select',
-        'maker_pack_load',
-        'maker_publish_submit',
-        'maker_publish_success',
-        'maker_publish_error',
-        'maker_share_copy',
-      ]),
-      reel: pickFunnel(['reel_preset_select', 'reel_play', 'reel_complete', 'reel_stop']),
-      puffer: pickFunnel([
-        'puffer_start',
-        'puffer_pass',
-        'puffer_explode',
-        'puffer_finish',
-        'puffer_room_create',
-        'puffer_room_join',
-        'puffer_override',
-        'puffer_card_png',
-      ]),
-      packs: pickFunnel([
-        'packs_spin',
-        'packs_filter',
-        'packs_copy_prompt',
-        'packs_remix_click',
-        'packs_download_json',
-      ]),
-      monetization: pickFunnel([
-        'ad_rendered',
-        'ad_blocked',
-        'ad_viewable',
-        'smartlink_fire',
-        'smartlink_blocked',
-      ]),
-    },
-    events_breakdown: eventsRows.results || [],
-    by_route_group: routeRows.results || [],
-    by_source: sourceRows.results || [],
-    by_device: deviceRows.results || [],
-    by_country: countryRows.results || [],
-    autocorrect_breakdown: autocorrectRows.results || [],
-    top_templates: templateRows.results || [],
-    top_packs: packRows.results || [],
-    scroll_depth: scrollRows.results || [],
-    recent_errors: errorRows.results || [],
-  });
+  } catch (err) {
+    return jsonResp(
+      {
+        ok: false,
+        error: 'Analytics database temporarily unavailable',
+        detail: err instanceof Error ? err.message.slice(0, 200) : 'D1 query failed',
+      },
+      503
+    );
+  }
 }
 
 function shortRedirectResponse(location: string): Response {
@@ -1215,33 +1424,15 @@ export default {
         return handleAnalyticsIngest(request, env, ctx);
       }
 
-      try {
-        await ensureSchema(env.DB);
-      } catch {
-        return jsonResp({ ok: false, error: 'Database unavailable' }, 503);
-      }
-
       if (pathname === '/api/health' && request.method === 'GET') {
         return jsonResp({ ok: true, service: 'customkrillioncom', time: new Date().toISOString() });
       }
 
       if (pathname === '/api/analytics/summary' && request.method === 'GET') {
-        return handleAnalyticsSummary(request, env, url);
+        return handleAnalyticsSummary(request, env, ctx, url);
       }
 
-      if (pathname === '/api/featured' && request.method === 'GET') {
-        const rows = await env.DB.prepare(
-          `SELECT id, title, creator_name AS creatorName, plays, created_at AS createdAt
-           FROM dives WHERE visibility = 'featured' ORDER BY plays DESC LIMIT 12`
-        ).all();
-        return jsonResp(
-          { ok: true, items: rows.results || [] },
-          200,
-          { 'Cache-Control': 'public, max-age=300' }
-        );
-      }
-
-      // Puffer Party Online Matchmaking (/api/puffer/matchmake)
+      // Puffer Party Online Matchmaking (/api/puffer/matchmake) — decoupled from D1 availability
       if (pathname === '/api/puffer/matchmake') {
         if (!env.PUFFER_ROOM) {
           return jsonResp({ ok: false, error: 'Live Puffer matchmaking is unavailable.' }, 503);
@@ -1361,7 +1552,12 @@ export default {
 
         const requestedDiveCode = sanitizeCodeParam(body.diveCode);
         if (requestedDiveCode) {
-          const diveRow = await readDiveCached(env, ctx, requestedDiveCode);
+          let diveRow: DiveRow | null = null;
+          try {
+            diveRow = await readDiveCached(env, ctx, requestedDiveCode);
+          } catch {
+            return jsonResp({ ok: false, error: 'Database temporarily unavailable for linked /d/ quiz.' }, 503);
+          }
           if (!diveRow) {
             return jsonResp({ ok: false, error: 'Linked /d/ quiz not found.' }, 404);
           }
@@ -1452,6 +1648,24 @@ export default {
         }
 
         return jsonResp({ ok: false, error: 'Method not allowed' }, 405);
+      }
+
+      try {
+        await ensureSchema(env.DB);
+      } catch {
+        return jsonResp({ ok: false, error: 'Database unavailable' }, 503);
+      }
+
+      if (pathname === '/api/featured' && request.method === 'GET') {
+        const rows = await env.DB.prepare(
+          `SELECT id, title, creator_name AS creatorName, plays, created_at AS createdAt
+           FROM dives WHERE visibility = 'featured' ORDER BY plays DESC LIMIT 12`
+        ).all();
+        return jsonResp(
+          { ok: true, items: rows.results || [] },
+          200,
+          { 'Cache-Control': 'public, max-age=300' }
+        );
       }
 
       // POST /api/dives
