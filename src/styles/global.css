@@ -6683,9 +6683,98 @@ html[data-low-power="1"] .ds-crt-zap {
   position: absolute;
   inset: 0;
   pointer-events: none;
+  overflow: hidden;
   background:
-    radial-gradient(circle at 50% 34%, rgba(77, 227, 255, 0.14), transparent 58%),
-    linear-gradient(180deg, #0d1f3d 0%, #071225 56%, #040812 100%);
+    radial-gradient(ellipse 68% 38% at 50% 62%, rgba(45, 118, 178, 0.24), transparent 68%),
+    radial-gradient(circle at 50% 24%, rgba(77, 227, 255, 0.18), transparent 56%),
+    linear-gradient(180deg, #0b1c38 0%, #071429 52%, #030711 100%);
+}
+
+.pf-rays {
+  position: absolute;
+  inset: -12% -10% auto;
+  height: 75%;
+  background:
+    repeating-linear-gradient(
+      104deg,
+      rgba(77, 227, 255, 0.065) 0 38px,
+      transparent 38px 110px
+    );
+  mask-image: radial-gradient(ellipse 75% 80% at 50% 10%, #000 10%, transparent 80%);
+  opacity: 0.7;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: pfRaysDrift 9s ease-in-out infinite alternate;
+  }
+}
+
+.pf-reef-floor {
+  position: absolute;
+  inset: auto -6% -8%;
+  height: 46%;
+  background:
+    radial-gradient(ellipse 52% 48% at 50% 42%, rgba(30, 82, 128, 0.34), transparent 72%),
+    radial-gradient(ellipse 92% 72% at 50% 100%, rgba(2, 5, 11, 0.96) 44%, transparent 72%);
+  border-top: 1px solid rgba(77, 227, 255, 0.08);
+}
+
+.pf-reef-coral {
+  position: absolute;
+  bottom: 0;
+  width: 220px;
+  height: 150px;
+  pointer-events: none;
+  opacity: 0.55;
+  background:
+    radial-gradient(circle at 22% 88%, #0a1f3c 0 36px, transparent 37px),
+    radial-gradient(circle at 48% 92%, #0d274b 0 46px, transparent 47px),
+    radial-gradient(circle at 76% 84%, #091b34 0 32px, transparent 33px);
+}
+
+.pf-reef-coral.is-left {
+  left: -24px;
+}
+
+.pf-reef-coral.is-right {
+  right: -24px;
+  transform: scaleX(-1);
+}
+
+.pf-bubbles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.pf-bubble {
+  position: absolute;
+  bottom: -14px;
+  width: 6px;
+  height: 6px;
+  border: 1px solid rgba(184, 244, 255, 0.55);
+  background: rgba(77, 227, 255, 0.16);
+  opacity: 0;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: pfBubbleRise var(--b-dur, 9s) linear var(--b-delay, 0s) infinite;
+  }
+}
+
+.pf-crt {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(0, 0, 0, 0.18) 0 1px,
+    transparent 1px 3px
+  );
+  opacity: 0.45;
+}
+
+.pf-stage.is-shaking {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: pfStageShake 0.48s linear 1;
+  }
 }
 
 .pf-danger-vignette {
@@ -6701,7 +6790,10 @@ html[data-low-power="1"] .ds-crt-zap {
 
 .pf-danger-vignette.is-critical {
   box-shadow: inset 0 0 92px rgba(255, 59, 107, 0.62);
-  background: radial-gradient(circle at 50% 45%, transparent 45%, rgba(255, 45, 85, 0.14) 100%);
+  background: radial-gradient(circle at 50% 45%, transparent 45%, rgba(255, 45, 85, 0.16) 100%);
+  @media (prefers-reduced-motion: no-preference) {
+    animation: pfEdgeThrob 1.05s ease-in-out infinite;
+  }
 }
 
 .pf-danger-vignette.is-exploded {
@@ -6985,21 +7077,19 @@ html[data-low-power="1"] .ds-crt-zap {
 .pf-prompt-banner {
   width: min(760px, 100%);
   padding: 12px 18px;
-  background: rgba(8, 18, 34, 0.94);
+  background:
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.16) 0 1px, transparent 1px 3px),
+    rgba(8, 18, 34, 0.92);
   border: 2px solid var(--color-line);
-  box-shadow: 0 5px 0 rgba(2, 5, 11, 0.85);
+  box-shadow: 0 0 0 2px #050a14, 0 6px 0 rgba(2, 5, 11, 0.9);
+  position: relative;
+  overflow: hidden;
 }
 
-.pf-prompt-meta {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 14px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--color-lumen-cyan);
-  margin-bottom: 4px;
+.pf-prompt-banner.is-newcat {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: pfNewCat 0.42s cubic-bezier(0.22, 1, 0.36, 1) 1;
+  }
 }
 
 .pf-prompt-heading {
@@ -7008,6 +7098,7 @@ html[data-low-power="1"] .ds-crt-zap {
   font-weight: 400;
   line-height: 1.04;
   color: var(--color-foam);
+  text-shadow: rgba(255, 93, 143, 0.68) -2px 1px, rgba(77, 227, 255, 0.62) 2px -1px;
 }
 
 .pf-pass-handoff {
@@ -7027,27 +7118,250 @@ html[data-low-power="1"] .ds-crt-zap {
   gap: 8px;
 }
 
+.pf-prompt-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-lumen-cyan);
+  margin-bottom: 4px;
+}
+
+.pf-puffer-rig {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 20px 6px;
+}
+
+.pf-puffer-shadow {
+  width: 76px;
+  height: 14px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(2, 5, 11, 0.78) 0%, transparent 72%);
+  pointer-events: none;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: pfShadowBreathe 2.4s ease-in-out infinite;
+  }
+}
+
+.pf-zzz {
+  position: absolute;
+  top: -4px;
+  right: 2px;
+  font-size: 15px;
+  letter-spacing: 0.12em;
+  color: #b8f4ff;
+  text-shadow: 0 2px 0 #050a14;
+  pointer-events: none;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: pfZzzUp 2.2s ease-out infinite;
+  }
+}
+
+.pf-shockwave {
+  position: absolute;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  border: 3px solid var(--color-lumen-cyan);
+  box-shadow: 0 0 18px rgba(77, 227, 255, 0.7);
+  pointer-events: none;
+  opacity: 0;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: pfShockwave 0.52s ease-out forwards;
+  }
+}
+
+.pf-rise-pop {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 10px;
+  background: rgba(5, 10, 20, 0.9);
+  border: 1px solid var(--tier-krillion);
+  color: var(--tier-krillion);
+  font-size: 17px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 6;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: pfRise 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+}
+
 .ck-puffer-mascot {
   transition: transform 200ms steps(4);
 }
 
 .ck-puffer-mascot.is-calm {
-  animation: pfFloat 2.4s ease-in-out infinite;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: pfFloat 2.4s ease-in-out infinite;
+  }
 }
 
 .ck-puffer-mascot.is-swelling {
   transform: scale(1.12);
-  animation: pfSwell 0.7s ease-in-out infinite;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: pfSwell 0.7s ease-in-out infinite;
+  }
 }
 
 .ck-puffer-mascot.is-critical {
   transform: scale(1.24);
   filter: drop-shadow(0 0 18px rgba(255, 59, 107, 0.85));
-  animation: pfTremble 90ms steps(2) infinite;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: pfTremble 90ms steps(2) infinite;
+  }
+}
+
+.ck-puffer-mascot.is-hit {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: pfHitSpin 0.52s cubic-bezier(0.22, 1, 0.36, 1) 1;
+  }
 }
 
 .ck-puffer-mascot.is-exploded {
   transform: scale(1.1);
+  filter: drop-shadow(0 0 22px rgba(255, 82, 82, 0.9));
+}
+
+@keyframes pfRaysDrift {
+  0% { transform: translateX(-2.5%); opacity: 0.55; }
+  100% { transform: translateX(2.5%); opacity: 0.82; }
+}
+
+@keyframes pfBubbleRise {
+  0% { transform: translateY(0) scale(0.75); opacity: 0; }
+  15% { opacity: 0.7; }
+  85% { opacity: 0.55; }
+  100% { transform: translateY(-560px) scale(1.15); opacity: 0; }
+}
+
+@keyframes pfEdgeThrob {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.95; }
+}
+
+@keyframes pfStageShake {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  15% { transform: translate(-9px, 4px) rotate(-0.5deg); }
+  32% { transform: translate(8px, -5px) rotate(0.45deg); }
+  48% { transform: translate(-6px, 3px) rotate(-0.3deg); }
+  66% { transform: translate(5px, -3px) rotate(0.2deg); }
+  84% { transform: translate(-2px, 1px) rotate(-0.1deg); }
+}
+
+@keyframes pfHitSpin {
+  0% { filter: brightness(2.8) drop-shadow(0 0 14px #fff); transform: scale(1.32); }
+  25% { filter: brightness(1.5); transform: translateY(-20px) rotate(-160deg) scale(1.12); }
+  65% { transform: translateY(-8px) rotate(-320deg) scale(1.04); }
+  100% { transform: rotate(-360deg) scale(1); }
+}
+
+@keyframes pfShockwave {
+  0% { opacity: 0.92; transform: scale(0.55); }
+  100% { opacity: 0; transform: scale(2.35); }
+}
+
+@keyframes pfShadowBreathe {
+  0%, 100% { transform: scale(1); opacity: 0.78; }
+  50% { transform: scale(0.84); opacity: 0.45; }
+}
+
+@keyframes pfZzzUp {
+  0% { opacity: 0; transform: translateY(6px); }
+  25% { opacity: 0.95; }
+  100% { opacity: 0; transform: translateY(-18px); }
+}
+
+@keyframes pfRise {
+  0% { opacity: 0; transform: translate(-50%, 8px) scale(0.7); }
+  18% { opacity: 1; transform: translate(-50%, 0) scale(1.1); }
+  72% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -32px) scale(1); }
+}
+
+@keyframes pfNewCat {
+  0% { opacity: 0; transform: translateX(-28px) scale(0.97); }
+  100% { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+@keyframes pfRejectJolt {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-7px); }
+  45% { transform: translateX(6px); }
+  70% { transform: translateX(-4px); }
+  88% { transform: translateX(2px); }
+}
+
+@keyframes pfJoinPop {
+  0% { opacity: 0; transform: translateY(16px) scale(0.85); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes pfHeartPop {
+  0% { color: #ffffff; transform: scale(1.55); }
+  50% { transform: scale(0.75); }
+  100% { transform: scale(1); }
+}
+
+.pf-dock.is-rejected {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: pfRejectJolt 0.34s linear 1;
+  }
+}
+
+.pf-seat-card,
+.pf-player-pill {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: pfJoinPop 0.28s cubic-bezier(0.22, 1, 0.36, 1) 1;
+  }
+}
+
+.pf-pill-buddy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pf-pill-hearts.is-pop {
+  display: inline-block;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: pfHeartPop 0.42s ease-out 1;
+  }
+}
+
+.pf-player-pill.is-turn {
+  box-shadow: 0 0 0 2px #050a14, 0 0 0 4px var(--tier-tooclever), 0 0 22px rgba(255, 159, 67, 0.45);
+}
+
+.pf-player-pill.is-turn .pf-pill-buddy {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: pfFloat 1.5s ease-in-out infinite;
+  }
+}
+
+.pf-join-card,
+.pf-lobby-panel,
+.pf-podium {
+  background:
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.16) 0 1px, transparent 1px 3px),
+    rgba(8, 18, 34, 0.94);
+  box-shadow: 0 0 0 2px #050a14, 0 0 0 4px #1b3050, 0 12px 32px rgba(2, 5, 11, 0.8);
+}
+
+.pf-join-title {
+  text-shadow: rgba(255, 93, 143, 0.72) -2px 1px, rgba(77, 227, 255, 0.65) 2px -1px;
 }
 
 @keyframes pfFloat {
@@ -7659,8 +7973,27 @@ html[data-low-power="1"] .ds-crt-zap {
   }
 }
 
-html[data-low-power="1"] .ck-puffer-mascot {
+html[data-low-power="1"] .ck-puffer-mascot,
+html[data-low-power="1"] .pf-rays,
+html[data-low-power="1"] .pf-bubble,
+html[data-low-power="1"] .pf-puffer-shadow,
+html[data-low-power="1"] .pf-zzz,
+html[data-low-power="1"] .pf-danger-vignette.is-critical {
   animation: none !important;
+}
+
+@media (min-width: 901px) {
+  .pf-seat-strip.is-ring-arc {
+    gap: 10px;
+    max-width: 920px;
+    margin-inline: auto;
+  }
+
+  .pf-seat-strip.is-ring-arc .pf-player-pill {
+    min-width: 146px;
+    padding: 8px 12px;
+    box-shadow: 0 0 0 2px #050a14, 0 4px 0 rgba(2, 5, 11, 0.85);
+  }
 }
 
 /* ==========================================================================

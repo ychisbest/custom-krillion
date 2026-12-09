@@ -59,6 +59,24 @@ const LAST_PLAYER_NAME_KEY = 'ck_last_player_name';
 const PUFFER_TOKEN_PREFIX = 'ck_puffer_tok_';
 const PENDING_PUFFER_DIVE_KEY = 'ck_pending_puffer_dive';
 
+const BUDDY_TIERS: RarityTier[] = ['krillion', 'schooler', 'rare', 'deep_cut', 'too_clever', 'plankton'];
+const ARENA_BUBBLES = [
+  { left: '8%', dur: '8.5s', delay: '0s' },
+  { left: '19%', dur: '10.2s', delay: '2.1s' },
+  { left: '34%', dur: '7.8s', delay: '4.4s' },
+  { left: '66%', dur: '9.4s', delay: '1.3s' },
+  { left: '81%', dur: '8.2s', delay: '3.6s' },
+  { left: '92%', dur: '10.8s', delay: '0.8s' },
+];
+
+function getBuddyTier(playerId: string, isBot: boolean): RarityTier {
+  let hash = isBot ? 3 : 0;
+  for (let i = 0; i < playerId.length; i++) {
+    hash = (hash * 31 + playerId.charCodeAt(i)) | 0;
+  }
+  return BUDDY_TIERS[Math.abs(hash) % BUDDY_TIERS.length];
+}
+
 const STARTER_CUSTOM_ROUNDS: CustomRoundDraft[] = [
   {
     id: 'round-1',
@@ -241,6 +259,14 @@ export default function PufferPartyStage({
     words: [],
   });
   const [clockNowMs, setClockNowMs] = useState<number>(() => Date.now());
+  const [hitAnimSeq, setHitAnimSeq] = useState<number>(0);
+  const [floatingPop, setFloatingPop] = useState<{ text: string; seq: number } | null>(null);
+  const [stageShake, setStageShake] = useState<boolean>(false);
+  const [rejectJolt, setRejectJolt] = useState<boolean>(false);
+  const [catBannerAnim, setCatBannerAnim] = useState<boolean>(false);
+  const [heartPopIds, setHeartPopIds] = useState<Record<string, number>>({});
+  const prevHeartsRef = useRef<Record<string, number>>({});
+  const prevPromptIdRef = useRef<string>(snapshot.currentPrompt.id);
 
   // Multi-Round Custom Deck Studio & Crowd Prompts
   const [showDeckDrawer, setShowDeckDrawer] = useState<boolean>(false);
@@ -281,6 +307,28 @@ export default function PufferPartyStage({
   warmStandbyRef.current = warmStandby;
   const modeRef = useRef<LocalOrLiveMode>(mode);
   modeRef.current = mode;
+
+  function triggerHitVisuals(label: string) {
+    const seq = Date.now() + Math.floor(Math.random() * 100);
+    setHitAnimSeq(seq);
+    setFloatingPop({ text: label, seq });
+    window.setTimeout(() => {
+      setHitAnimSeq((cur) => (cur === seq ? 0 : cur));
+    }, 540);
+    window.setTimeout(() => {
+      setFloatingPop((cur) => (cur?.seq === seq ? null : cur));
+    }, 1150);
+  }
+
+  function triggerRejectJolt() {
+    setRejectJolt(true);
+    window.setTimeout(() => setRejectJolt(false), 360);
+  }
+
+  function triggerStageShake() {
+    setStageShake(true);
+    window.setTimeout(() => setStageShake(false), 500);
+  }
 
   function resolveActivePacks(
     nextPackIds = selectedPackIds,
@@ -482,6 +530,9 @@ export default function PufferPartyStage({
             }, 3800);
           }
           const suffix = item.gainedHeart ? ' · +1 HEART!' : item.overdrive ? ' · ⚡ OVERDRIVE' : '';
+          triggerHitVisuals(
+            item.gainedHeart ? '+1 HEART! ♥' : `+${item.chargeAdded}% ${TIER_META[item.tier].shortLabel.toUpperCase()}`
+          );
           setFeedback({
             kind: item.gainedHeart ? 'heart' : 'hit',
             text: msg.squadClear
@@ -491,18 +542,21 @@ export default function PufferPartyStage({
         } else if (kind === 'locked') {
           const tier = (msg.tier as RarityTier) || 'schooler';
           abyssalAudio.playHit(tier);
+          triggerHitVisuals(`🔒 ${TIER_META[tier].shortLabel.toUpperCase()}`);
           setFeedback({
             kind: msg.gainedHeart ? 'heart' : 'hit',
             text: `🔒 ${String(msg.playerName || 'Player')} locked an answer! (${TIER_META[tier].shortLabel})`,
           });
         } else if (kind === 'duplicate') {
           abyssalAudio.playPufferDuplicate();
+          triggerRejectJolt();
           setFeedback({
             kind: 'dup',
             text: `ALREADY TAKEN — "${String(msg.word || '')}" was already played!`,
           });
         } else if (kind === 'miss') {
           abyssalAudio.playNoEcho();
+          triggerRejectJolt();
           setFeedback({
             kind: 'miss',
             text: msg.disputeAdded
@@ -517,6 +571,7 @@ export default function PufferPartyStage({
         if (msg.accepted && msg.item) {
           const item = msg.item as { word: string; playerName: string };
           abyssalAudio.playPufferPass('schooler', false);
+          triggerHitVisuals('ACCEPTED! ✓');
           setFeedback({
             kind: 'hit',
             text: msg.retroactiveSave
@@ -534,12 +589,14 @@ export default function PufferPartyStage({
 
       if (msg.type === 'veto_event') {
         abyssalAudio.playNoEcho();
+        triggerRejectJolt();
         setFeedback({ kind: 'miss', text: 'Host vetoed that answer from the round.' });
         return;
       }
 
       if (msg.type === 'explosion') {
         abyssalAudio.playPufferExplode();
+        triggerStageShake();
         setLiveTypingByPlayer({});
         setFeedback({ kind: 'boom', text: 'BOOM! The pufferfish exploded!' });
         return;
@@ -910,6 +967,41 @@ export default function PufferPartyStage({
     };
   }, [snapshot.phase]);
 
+  // Track heart changes and prompt rotations for arcade animations
+  useEffect(() => {
+    const prev = prevHeartsRef.current;
+    const changed: Record<string, number> = {};
+    const nextMap: Record<string, number> = {};
+    for (const p of snapshot.players) {
+      nextMap[p.id] = p.hearts;
+      if (typeof prev[p.id] === 'number' && prev[p.id] !== p.hearts) {
+        changed[p.id] = Date.now();
+      }
+    }
+    prevHeartsRef.current = nextMap;
+    if (Object.keys(changed).length > 0) {
+      setHeartPopIds((cur) => ({ ...cur, ...changed }));
+      window.setTimeout(() => {
+        setHeartPopIds((cur) => {
+          const copy = { ...cur };
+          for (const k of Object.keys(changed)) {
+            if (copy[k] === changed[k]) delete copy[k];
+          }
+          return copy;
+        });
+      }, 450);
+    }
+  }, [snapshot.players]);
+
+  useEffect(() => {
+    if (prevPromptIdRef.current !== snapshot.currentPrompt.id) {
+      prevPromptIdRef.current = snapshot.currentPrompt.id;
+      setCatBannerAnim(true);
+      const id = window.setTimeout(() => setCatBannerAnim(false), 450);
+      return () => window.clearTimeout(id);
+    }
+  }, [snapshot.currentPrompt.id]);
+
   // Danger escalation sound effects in both local & live modes
   useEffect(() => {
     const prev = prevDangerRef.current;
@@ -963,6 +1055,7 @@ export default function PufferPartyStage({
         if (stageInfo.exploded) {
           const boom = resolveFuseExplosion(room, nowMs);
           abyssalAudio.playPufferExplode();
+          triggerStageShake();
           setLiveTypingByPlayer({});
           setFeedback({
             kind: 'boom',
@@ -995,6 +1088,11 @@ export default function PufferPartyStage({
               const outcome = submitTurnGuess(room, plan.botId, plan.targetWord, nowMs, room.turnSeq);
               if (outcome.kind === 'hit') {
                 abyssalAudio.playPufferPass(outcome.item.tier, Boolean(outcome.item.gainedHeart));
+                triggerHitVisuals(
+                  outcome.item.gainedHeart
+                    ? '+1 HEART! ♥'
+                    : `+${outcome.item.chargeAdded}% ${TIER_META[outcome.item.tier].shortLabel.toUpperCase()}`
+                );
                 setFeedback({
                   kind: outcome.item.gainedHeart ? 'heart' : 'hit',
                   text: outcome.blindLocked
@@ -1022,6 +1120,11 @@ export default function PufferPartyStage({
             const outcome = submitTurnGuess(room, plan.botId, plan.targetWord, nowMs, room.turnSeq);
             if (outcome.kind === 'hit') {
               abyssalAudio.playPufferPass(outcome.item.tier, Boolean(outcome.item.gainedHeart));
+              triggerHitVisuals(
+                outcome.item.gainedHeart
+                  ? '+1 HEART! ♥'
+                  : `+${outcome.item.chargeAdded}% ${TIER_META[outcome.item.tier].shortLabel.toUpperCase()}`
+              );
               setLiveTypingByPlayer({});
               setFeedback({
                 kind: outcome.item.gainedHeart ? 'heart' : 'hit',
@@ -1112,6 +1215,11 @@ export default function PufferPartyStage({
 
     if (outcome.kind === 'hit') {
       abyssalAudio.playPufferPass(outcome.item.tier, Boolean(outcome.item.gainedHeart));
+      triggerHitVisuals(
+        outcome.item.gainedHeart
+          ? '+1 HEART! ♥'
+          : `+${outcome.item.chargeAdded}% ${TIER_META[outcome.item.tier].shortLabel.toUpperCase()}`
+      );
       trackEvent('puffer_pass', { mode, tier: outcome.item.tier });
       setGuessText('');
       setLiveTypingByPlayer({});
@@ -1139,12 +1247,14 @@ export default function PufferPartyStage({
       setSnapshot(toPublicRoomSnapshot(room));
     } else if (outcome.kind === 'duplicate') {
       abyssalAudio.playPufferDuplicate();
+      triggerRejectJolt();
       setFeedback({
         kind: 'dup',
         text: `ALREADY TAKEN! Try a different word than "${outcome.word}"`,
       });
     } else if (outcome.kind === 'miss') {
       abyssalAudio.playNoEcho();
+      triggerRejectJolt();
       setFeedback({
         kind: 'miss',
         text: `NO ECHO — "${outcome.word}" not in list. Keep typing or tap Accept Anyway!`,
@@ -1177,6 +1287,7 @@ export default function PufferPartyStage({
     const res = applyHostOverride(room, room.hostId, seq, Date.now(), Math.random, targetNormWord);
     if (res.accepted && res.item) {
       abyssalAudio.playPufferPass('schooler', Boolean(res.item.gainedHeart));
+      triggerHitVisuals('ACCEPTED! ✓');
       setGuessText('');
       setFeedback({
         kind: 'hit',
@@ -1565,13 +1676,28 @@ export default function PufferPartyStage({
   return (
     <div
       ref={stageRef}
-      class={`pf-stage${kbOpen ? ' is-kb-open' : ''}${kbTight ? ' is-kb-tight' : ''}${isBlitz ? ' is-blitz' : ''}`}
+      class={`pf-stage${kbOpen ? ' is-kb-open' : ''}${kbTight ? ' is-kb-tight' : ''}${isBlitz ? ' is-blitz' : ''}${stageShake ? ' is-shaking' : ''}`}
       data-phase={snapshot.phase}
       data-danger={snapshot.dangerStage}
       data-kb-open={kbOpen ? '1' : '0'}
       data-kb-tight={kbTight ? '1' : '0'}
     >
-      <div class="pf-backdrop" aria-hidden="true" />
+      <div class="pf-backdrop" aria-hidden="true">
+        <div class="pf-rays" />
+        <div class="pf-reef-floor" />
+        <div class="pf-reef-coral is-left" />
+        <div class="pf-reef-coral is-right" />
+        <div class="pf-bubbles">
+          {ARENA_BUBBLES.map((b, idx) => (
+            <span
+              key={idx}
+              class="pf-bubble"
+              style={{ left: b.left, '--b-dur': b.dur, '--b-delay': b.delay } as Record<string, string>}
+            />
+          ))}
+        </div>
+      </div>
+      <div class="pf-crt" aria-hidden="true" />
       <div class={`pf-danger-vignette is-${snapshot.dangerStage}`} aria-hidden="true" />
 
       <div class="pf-shell">
@@ -2282,6 +2408,9 @@ export default function PufferPartyStage({
                   class={`pf-seat-card${p.id === myPlayerId ? ' is-me' : ''}${!p.connected ? ' is-dc' : ''}`}
                 >
                   <div class="pf-seat-top">
+                    <span class="pf-pill-buddy">
+                      <TierSprite tier={getBuddyTier(p.id, p.isBot)} size={18} />
+                    </span>
                     <strong>{p.name}</strong>
                     {p.id === snapshot.hostId && <span class="pf-badge pf-badge-host">HOST</span>}
                     {p.isBot && <span class="pf-badge pf-badge-bot">{(p.botStyle || 'varsity').toUpperCase()}</span>}
@@ -2413,8 +2542,12 @@ export default function PufferPartyStage({
         ) : (
           /* Active Hot-Potato / Simultaneous Blitz Arena */
           <div class="pf-arena">
-            {/* Compact Responsive Seat Strip (supports 2..24 players cleanly!) */}
-            <div class={`pf-seat-strip${snapshot.players.length > 8 ? ' is-many' : ''}`} role="list" aria-label="Players in match">
+            {/* Compact Responsive Seat Strip (ring arc for 2..8 players, compact grid up to 24!) */}
+            <div
+              class={`pf-seat-strip${snapshot.players.length > 8 ? ' is-many' : ' is-ring-arc'}`}
+              role="list"
+              aria-label="Players in match"
+            >
               {snapshot.players.map((p) => {
                 const isTurn = !isBlitz && p.id === snapshot.turnPlayerId && p.alive && snapshot.phase === 'turn';
                 const typing = !isBlitz ? liveTypingByPlayer[p.id] || '' : '';
@@ -2425,8 +2558,14 @@ export default function PufferPartyStage({
                     class={`pf-player-pill${isTurn ? ' is-turn' : ''}${p.safeThisRound ? ' is-safe' : ''}${!p.alive ? ' is-out' : ''}${p.id === myPlayerId && mode !== 'pass' ? ' is-self' : ''}`}
                   >
                     <div class="pf-pill-row">
+                      <span class="pf-pill-buddy">
+                        <TierSprite tier={getBuddyTier(p.id, p.isBot)} size={18} glow={isTurn} />
+                      </span>
                       <span class="pf-pill-name">{p.name}</span>
-                      <span class="pf-pill-hearts" aria-label={`${p.hearts} hearts`}>
+                      <span
+                        class={`pf-pill-hearts${heartPopIds[p.id] ? ' is-pop' : ''}`}
+                        aria-label={`${p.hearts} hearts`}
+                      >
                         {p.alive
                           ? '♥'.repeat(p.hearts) + '♡'.repeat(Math.max(0, rules.startingHearts - p.hearts))
                           : '💀'}
@@ -2459,7 +2598,7 @@ export default function PufferPartyStage({
 
             {/* Active Prompt Card + Center Pufferfish + Blitz Clock */}
             <div class="pf-center-stage">
-              <div class="pf-prompt-banner">
+              <div class={`pf-prompt-banner${catBannerAnim ? ' is-newcat' : ''}`}>
                 <div class="pf-prompt-meta">
                   <span>
                     {snapshot.currentPrompt.badge}
@@ -2501,12 +2640,27 @@ export default function PufferPartyStage({
                     {isBlitz ? 'BLITZ ROUND IN 3... 2... 🐡' : 'GET READY! 🐡'}
                   </div>
                 ) : (
-                  <PufferMascot
-                    stage={snapshot.dangerStage}
-                    size={kbOpen ? 64 : 108}
-                    suddenDeath={snapshot.suddenDeathActive}
-                    isTyping={Boolean(guessText || activeTypingText)}
-                  />
+                  <div class="pf-puffer-rig">
+                    {warmStandby && mode === 'bots' && (
+                      <span class="pf-zzz" aria-hidden="true">
+                        z z z
+                      </span>
+                    )}
+                    {hitAnimSeq > 0 && <span key={hitAnimSeq} class="pf-shockwave" aria-hidden="true" />}
+                    {floatingPop && (
+                      <span key={floatingPop.seq} class="pf-rise-pop">
+                        {floatingPop.text}
+                      </span>
+                    )}
+                    <PufferMascot
+                      stage={snapshot.dangerStage}
+                      size={kbOpen ? 64 : 112}
+                      suddenDeath={snapshot.suddenDeathActive}
+                      isTyping={Boolean(guessText || activeTypingText)}
+                      class={hitAnimSeq > 0 ? 'is-hit' : ''}
+                    />
+                    <div class="pf-puffer-shadow" aria-hidden="true" />
+                  </div>
                 )}
 
                 <div class={`pf-turn-callout is-${snapshot.dangerStage}`}>
@@ -2635,7 +2789,7 @@ export default function PufferPartyStage({
             </div>
 
             {/* Answer Input Dock */}
-            <div class="pf-dock">
+            <div class={`pf-dock${rejectJolt ? ' is-rejected' : ''}`}>
               {feedback.text && (
                 <div class={`pf-feedback is-${feedback.kind}`} role="status">
                   {feedback.text}
