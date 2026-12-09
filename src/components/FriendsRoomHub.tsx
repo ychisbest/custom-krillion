@@ -86,10 +86,15 @@ export default function FriendsRoomHub() {
           </button>
         </form>
         <div class="pf-friends-cta-bar">
-          <span>Want simultaneous 2–8 player real-time hot potato instead of async leaderboards?</span>
-          <a href="/puffer-party/" class="btn-cyan ck-btn-compact" data-track-click="friends_to_puffer">
-            LAUNCH LIVE PUFFER PARTY →
-          </a>
+          <span>Want simultaneous all-play Blitz or online Quick Match instead of async leaderboards?</span>
+          <div class="pf-hub-quick-row">
+            <a href="/p/?quickmatch=1" class="btn-cyan ck-btn-compact" data-track-click="friends_to_puffer">
+              ⚡ QUICK MATCH ONLINE →
+            </a>
+            <a href="/p/?mode=live&builder=1" class="btn-quiet ck-btn-compact">
+              🔒 HOST CUSTOM LIVE ROOM →
+            </a>
+          </div>
         </div>
         {joinErr && (
           <p class="ck-error-msg" role="alert">

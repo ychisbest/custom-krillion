@@ -12,6 +12,7 @@ import {
   normalizeImportedDiveJson,
 } from '../src/lib/codec.ts';
 import { normalizeGuess } from '../src/lib/matcher.ts';
+import { containsBlockedContent } from '../src/lib/moderation.ts';
 import { extractDirtyShortCode } from '../src/lib/shareHelpers.ts';
 import { renderDynamicOgPng, renderPufferOgPng } from './ogPng.ts';
 import { PufferRoom, type PufferRoomMeta } from './pufferRoom.ts';
@@ -40,9 +41,27 @@ interface DiveRow {
 }
 
 const CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
-const BLOCKED_TERMS_RE = /\b(porn|xxx|nigger|faggot|kys|child\s*porn)\b/i;
 const BOT_UA_RE = /bot|crawl|spider|headless|lighthouse|pingdom|curl|python|wget|uptime|slurp|bingpreview|ahrefs|semrush|discordbot|twitterbot|facebookexternalhit|whatsapp|telegrambot|slackbot|applebot|imessage/i;
 const ALLOWED_ORIGIN_RE = /^https:\/\/(?:www\.)?customkrillion\.com$|^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/i;
+
+const MEMORY_RATE_BUCKETS = new Map<string, { count: number; resetAtMs: number }>();
+
+function checkMemoryRateLimit(key: string, maxRequests: number, windowMs: number): boolean {
+  const nowMs = Date.now();
+  if (MEMORY_RATE_BUCKETS.size > 4000) {
+    for (const [k, v] of MEMORY_RATE_BUCKETS) {
+      if (nowMs >= v.resetAtMs) MEMORY_RATE_BUCKETS.delete(k);
+    }
+  }
+  const cur = MEMORY_RATE_BUCKETS.get(key);
+  if (!cur || nowMs >= cur.resetAtMs) {
+    MEMORY_RATE_BUCKETS.set(key, { count: 1, resetAtMs: nowMs + windowMs });
+    return true;
+  }
+  if (cur.count >= maxRequests) return false;
+  cur.count += 1;
+  return true;
+}
 
 const MIRROR_EVENTS = new Set([
   'page_view',
@@ -59,6 +78,7 @@ const MIRROR_EVENTS = new Set([
   'puffer_finish',
   'puffer_room_create',
   'puffer_room_join',
+  'puffer_matchmake',
   'puffer_override',
 ]);
 
@@ -313,12 +333,12 @@ interface RawScoreInput {
 /** Sanitizes leaderboard submission or seedScore fields identically across dive creation and score posting. */
 function sanitizeScorePayload(raw: RawScoreInput, fallbackName = 'Diver') {
   const cleanName = String(raw.playerName || fallbackName).trim().slice(0, 20);
-  const safeName = BLOCKED_TERMS_RE.test(cleanName) ? fallbackName : cleanName || fallbackName;
+  const safeName = containsBlockedContent(cleanName, false) ? fallbackName : cleanName || fallbackName;
   const depth = Math.max(0, Math.min(20_000, Math.trunc(Number(raw.depth) || 0)));
   const score = Math.max(0, Math.min(5_000, Math.trunc(Number(raw.score) || 0)));
   const gridText = String(raw.gridText || '').slice(0, 80);
   const rawFunny = String(raw.funnyMiss || '').trim().slice(0, 32);
-  const funnyMiss = BLOCKED_TERMS_RE.test(rawFunny) ? '' : rawFunny;
+  const funnyMiss = containsBlockedContent(rawFunny, false) ? '' : rawFunny;
   return { safeName, depth, score, gridText, funnyMiss };
 }
 
@@ -971,6 +991,17 @@ export default {
       return Response.redirect(`${url.origin}/reel-studio/`, 301);
     }
 
+    // 0a. AdSense UGC Isolation: redirect /puffer-party*/?dive=* directly to noindex ad-free /p/?dive=*
+    if (
+      (pathname === '/puffer-party' ||
+        pathname === '/puffer-party/' ||
+        pathname === '/puffer-party/classroom' ||
+        pathname === '/puffer-party/classroom/') &&
+      url.searchParams.has('dive')
+    ) {
+      return shortRedirectResponse(`${url.origin}/p/${url.search}`);
+    }
+
     // 0b. Anti-Link-Blocking Short Code Entry (/c/:code & /c/) — STRICT NOINDEX, FOLLOW
     const codeRedirectMatch = pathname.match(/^\/c\/([A-Za-z0-9_-]{4,16})\/?$/);
     if (codeRedirectMatch && (request.method === 'GET' || request.method === 'HEAD')) {
@@ -1010,10 +1041,23 @@ export default {
       });
     }
 
-    // 1a. Dynamic Puffer Party Room OG Card PNG (/og/puffer-:code.png)
+    // 1a. Dynamic Puffer Party Room OG Card PNG (/og/puffer-:code.png) with 60s edge cache
     const pufferOgMatch = pathname.match(/^\/og\/puffer-([A-Za-z0-9_-]{4,16})\.png$/);
     if (pufferOgMatch && (request.method === 'GET' || request.method === 'HEAD')) {
       const code = pufferOgMatch[1].toLowerCase();
+      const cache = getEdgeCache();
+      const cacheKey = new Request(url.toString(), { method: 'GET' });
+      if (cache) {
+        try {
+          const cached = await cache.match(cacheKey);
+          if (cached) {
+            return request.method === 'HEAD'
+              ? new Response(null, { status: cached.status, headers: cached.headers })
+              : cached;
+          }
+        } catch {}
+      }
+
       let title = 'Custom Puffer Party Live Arena';
       let host = 'Host';
       let humanCount = 1;
@@ -1049,14 +1093,22 @@ export default {
         phase,
       });
 
-      return new Response(request.method === 'HEAD' ? null : (pngBytes as unknown as BodyInit), {
+      const ogHeaders = {
+        'Content-Type': 'image/png',
+        'Cache-Control': 'public, max-age=60',
+        'X-Robots-Tag': 'noindex, noimageindex',
+      };
+      const fullRes = new Response(pngBytes as unknown as BodyInit, {
         status: 200,
-        headers: {
-          'Content-Type': 'image/png',
-          'Cache-Control': 'public, max-age=60',
-          'X-Robots-Tag': 'noindex, noimageindex',
-        },
+        headers: ogHeaders,
       });
+      if (cache) {
+        try {
+          ctx.waitUntil(cache.put(cacheKey, fullRes.clone()));
+        } catch {}
+      }
+
+      return request.method === 'HEAD' ? new Response(null, { status: 200, headers: ogHeaders }) : fullRes;
     }
 
     // 1. Dynamic OG Card PNG (/og/:code.png) — Crawler-compatible PNG with Edge Cache
@@ -1189,15 +1241,105 @@ export default {
         );
       }
 
+      // Puffer Party Online Matchmaking (/api/puffer/matchmake)
+      if (pathname === '/api/puffer/matchmake') {
+        if (!env.PUFFER_ROOM) {
+          return jsonResp({ ok: false, error: 'Live Puffer matchmaking is unavailable.' }, 503);
+        }
+
+        if (request.method === 'GET') {
+          const diveCodeParam = sanitizeCodeParam(url.searchParams.get('diveCode')) || '';
+          const qKeyParam = (url.searchParams.get('queueKey') || '').trim().slice(0, 48);
+          const cache = getEdgeCache();
+          const cacheKey = new Request(
+            `https://cache.internal/v1/mm-status?q=${encodeURIComponent(qKeyParam)}&d=${encodeURIComponent(diveCodeParam)}`,
+            { method: 'GET' }
+          );
+          if (cache) {
+            try {
+              const cached = await cache.match(cacheKey);
+              if (cached) {
+                return new Response(cached.body, {
+                  status: 200,
+                  headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+                });
+              }
+            } catch {}
+          }
+
+          const stub = env.PUFFER_ROOM.get(env.PUFFER_ROOM.idFromName('__matchmaker_v1__'));
+          const statusRes = await stub.fetch(
+            `https://puffer.internal/mm/status?queueKey=${encodeURIComponent(qKeyParam)}&diveCode=${encodeURIComponent(diveCodeParam)}`
+          );
+          const statusText = await statusRes.text();
+          if (cache && statusRes.ok) {
+            try {
+              ctx.waitUntil(
+                cache.put(
+                  cacheKey,
+                  new Response(statusText, {
+                    status: 200,
+                    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=5' },
+                  })
+                )
+              );
+            } catch {}
+          }
+          return new Response(statusText, {
+            status: statusRes.status,
+            headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+          });
+        }
+
+        if (request.method === 'POST') {
+          const origin = (request.headers.get('Origin') || '').trim();
+          if (origin && !ALLOWED_ORIGIN_RE.test(origin)) {
+            return jsonResp({ ok: false, error: 'Origin rejected' }, 403);
+          }
+
+          const body = (await request.json().catch(() => ({}))) as {
+            scope?: 'public' | 'dive';
+            gameStyle?: 'classic' | 'blitz';
+            diveCode?: string;
+            globalOnly?: boolean;
+            playerName?: string;
+          };
+
+          const stub = env.PUFFER_ROOM.get(env.PUFFER_ROOM.idFromName('__matchmaker_v1__'));
+          const mmRes = await stub.fetch('https://puffer.internal/mm/matchmake', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              scope: body.scope === 'dive' ? 'dive' : 'public',
+              gameStyle: body.gameStyle === 'classic' ? 'classic' : 'blitz',
+              diveCode: sanitizeCodeParam(body.diveCode) || undefined,
+              globalOnly: Boolean(body.globalOnly),
+              playerName: String(body.playerName || 'Diver').slice(0, 20),
+              ipKey: getClientIp(request),
+            }),
+          });
+          const mmData = (await mmRes.json().catch(() => ({ ok: false, error: 'Matchmaking error' }))) as Record<string, unknown>;
+          if (!mmRes.ok || !mmData.ok) {
+            return jsonResp(mmData, mmRes.status);
+          }
+          return jsonResp({
+            ...mmData,
+            roomUrl: `/p/${String(mmData.code || '')}/`,
+          });
+        }
+
+        return jsonResp({ ok: false, error: 'Method not allowed' }, 405);
+      }
+
       // Puffer Party Multiplayer DO Endpoints (/api/puffer/*)
       if (pathname === '/api/puffer/rooms' && request.method === 'POST') {
         if (!env.PUFFER_ROOM) {
           return jsonResp({ ok: false, error: 'Live Puffer rooms are unavailable in this runtime.' }, 503);
         }
         const ip = getClientIp(request);
-        const allowed = await checkRateLimit(env.DB, 'create_puffer', ip, 40);
+        const allowed = checkMemoryRateLimit(`puffer_room:${ip}`, 60, 3600_000);
         if (!allowed) {
-          return jsonResp({ ok: false, error: 'Room rate limit reached (max 40/hour).' }, 429);
+          return jsonResp({ ok: false, error: 'Room rate limit reached (max 60/hour).' }, 429);
         }
 
         const body = (await request.json().catch(() => ({}))) as {
@@ -1220,49 +1362,64 @@ export default {
           if (!diveRow) {
             return jsonResp({ ok: false, error: 'Linked /d/ quiz not found.' }, 404);
           }
-          const normalized = normalizeImportedDiveJson(JSON.parse(diveRow.config_json));
+          const normalized = normalizeImportedDiveJson(JSON.parse(diveRow.config_json), {
+            allowOpenPrompts: true,
+          });
           if (!normalized) {
             return jsonResp({ ok: false, error: 'Linked quiz has no playable rounds.' }, 400);
           }
           customDiveCode = requestedDiveCode;
-          customPacks = diveConfigToPufferPacks(normalized, requestedDiveCode);
+          customPacks = diveConfigToPufferPacks(normalized, requestedDiveCode, true);
           if (!resolvedTitle) resolvedTitle = `${normalized.title} · Puffer Party`.slice(0, 60);
         } else if (body.customDeck) {
-          const normalized = normalizeImportedDiveJson(body.customDeck);
+          const normalized = normalizeImportedDiveJson(body.customDeck, { allowOpenPrompts: true });
           if (normalized) {
-            customPacks = diveConfigToPufferPacks(normalized);
+            customPacks = diveConfigToPufferPacks(normalized, undefined, true);
             if (!resolvedTitle) resolvedTitle = normalized.title.slice(0, 60);
           }
         }
 
-        let code = randomChars(6);
-        for (let attempt = 0; attempt < 4; attempt += 1) {
-          const checkStub = env.PUFFER_ROOM.get(env.PUFFER_ROOM.idFromName(code));
-          const checkRes = await checkStub.fetch(`https://puffer.internal/meta?code=${code}`);
-          const checkJson = (await checkRes.json().catch(() => ({ exists: false }))) as { exists?: boolean };
-          if (!checkJson.exists) break;
-          code = randomChars(6);
+        const isCustomDeck = Boolean(customDiveCode || customPacks);
+        const defaultBots = isCustomDeck ? 0 : 1;
+
+        let initData: Record<string, unknown> | null = null;
+        let finalCode = randomChars(6);
+
+        for (let attempt = 0; attempt < 5; attempt += 1) {
+          const code = randomChars(6);
+          const stub = env.PUFFER_ROOM.get(env.PUFFER_ROOM.idFromName(code));
+          const initRes = await stub.fetch('https://puffer.internal/init', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              code,
+              hostName: body.hostName || 'Host',
+              title: resolvedTitle,
+              customDiveCode,
+              isCustomDeck,
+              reserveHostSeat: true,
+              failIfExists: true,
+              packIds: Array.isArray(body.packIds) ? body.packIds : undefined,
+              customPacks,
+              rules: body.rules,
+              initialBots: typeof body.initialBots === 'number' ? body.initialBots : defaultBots,
+            }),
+          });
+          if (initRes.status === 409) continue;
+          if (initRes.ok) {
+            initData = (await initRes.json()) as Record<string, unknown>;
+            finalCode = code;
+            break;
+          }
         }
 
-        const stub = env.PUFFER_ROOM.get(env.PUFFER_ROOM.idFromName(code));
-        const initRes = await stub.fetch('https://puffer.internal/init', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            code,
-            hostName: body.hostName || 'Host',
-            title: resolvedTitle,
-            customDiveCode,
-            packIds: Array.isArray(body.packIds) ? body.packIds : undefined,
-            customPacks,
-            rules: body.rules,
-            initialBots: typeof body.initialBots === 'number' ? body.initialBots : 1,
-          }),
-        });
-        const initData = (await initRes.json()) as Record<string, unknown>;
+        if (!initData) {
+          return jsonResp({ ok: false, error: 'Could not allocate room code. Retry.' }, 503);
+        }
+
         return jsonResp({
           ...initData,
-          roomUrl: `/p/${code}/`,
+          roomUrl: `/p/${finalCode}/`,
         });
       }
 
@@ -1322,7 +1479,7 @@ export default {
           return jsonResp({ ok: false, error: 'Dive requires a title and at least 1 valid prompt with answers.' }, 400);
         }
 
-        if (BLOCKED_TERMS_RE.test(normalized.title) || BLOCKED_TERMS_RE.test(normalized.creatorName || '')) {
+        if (containsBlockedContent(normalized.title, false) || containsBlockedContent(normalized.creatorName || '', false)) {
           return jsonResp({ ok: false, error: 'Title contains blocked terms.' }, 400);
         }
 
@@ -1480,6 +1637,9 @@ export default {
           if (!normalized) {
             return jsonResp({ ok: false, error: 'Invalid dive configuration' }, 400);
           }
+          if (containsBlockedContent(normalized.title, false) || containsBlockedContent(normalized.creatorName || '', false)) {
+            return jsonResp({ ok: false, error: 'Title contains blocked terms.' }, 400);
+          }
 
           const configJson = JSON.stringify(normalized);
           if (configJson.length > MAX_DIVE_CONFIG_JSON_CHARS) {
@@ -1592,7 +1752,7 @@ export default {
             const pIdx = Math.max(0, Math.min(29, Math.trunc(Number(item.promptIdx) || 0)));
             const rawWord = String(item.word || '').trim().slice(0, 48);
             const norm = normalizeGuess(rawWord, true);
-            if (!norm || norm.length < 2 || BLOCKED_TERMS_RE.test(rawWord)) continue;
+            if (!norm || (norm.length < 2 && !/[^\u0000-\u024f]/.test(norm)) || containsBlockedContent(rawWord, false)) continue;
             missedStmts.push(
               env.DB.prepare(
                 `INSERT INTO missed_answers (dive_id, prompt_idx, word, display_word, hits)
@@ -1778,10 +1938,12 @@ export default {
 
         const roomTitle = meta?.exists ? meta.title : `Puffer Party Room ${code.toUpperCase()}`;
         const hostName = meta?.exists ? meta.hostName : 'Host';
-        const seatText = meta?.exists ? `${meta.humanCount + meta.botCount}/8 seats` : 'Join live';
+        const maxCap = meta?.maxPlayers || 8;
+        const seatText = meta?.exists ? `${meta.humanCount + meta.botCount}/${maxCap} seats` : 'Join live';
+        const modeLabel = meta?.gameStyle === 'blitz' ? 'Simultaneous Blitz — everyone answers together' : 'Pass the swelling pufferfish before it explodes';
         const pageTitle = escapeHtml(`${roomTitle} – Puffer Party Room ${code.toUpperCase()}`);
         const pageDesc = escapeHtml(
-          `${hostName} invited you to Puffer Party (${seatText})! Pass the swelling pufferfish before it explodes. Room ${code.toUpperCase()}.`
+          `${hostName} invited you to Puffer Party (${seatText})! ${modeLabel}. Room ${code.toUpperCase()}.`
         );
         const ogImg = `${url.origin}/og/puffer-${encodeURIComponent(code)}.png`;
 

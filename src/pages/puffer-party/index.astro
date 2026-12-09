@@ -7,18 +7,22 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 
 const title = 'Puffer Party Online – Play Custom Categories, Friends Rooms & AI Bots';
 const description =
-  'Play Custom Puffer Party free in your browser: pass the swelling pufferfish before it explodes! Battle 3 AI bots in 5 seconds, host private 2–8 player live rooms, or play your own /d/ custom quiz decks.';
+  'Play Custom Puffer Party free in your browser: jump into Simultaneous Blitz online Quick Match, host 2–24 player live custom quiz rooms, battle AI bots, or pass on one screen.';
 
 const totalPackAnswers = PUFFER_PACKS.reduce((sum, p) => sum + p.answers.length, 0);
 
 const faqs = [
   {
     q: 'How do you play Custom Puffer Party online?',
-    a: 'Start playing immediately at the top of the page against three AI bots, switch to Pass & Play for couch/projector sessions, or click Host Live Room to open a private 2–8 player room with a shareable 6-character /p/ invite code. Each turn, type an unused answer matching the category prompt before the hidden 10–28 second puffer fuse explodes.',
+    a: 'Start playing immediately at the top of the page against three AI bots, tap Quick Match to join online Simultaneous Blitz or Classic matchmaking with live players, switch to Pass & Play on one screen, or host a private 2–24 player room with a shareable /p/ invite code.',
   },
   {
-    q: 'Can we load our own custom categories or existing /d/ Krillion quizzes into Puffer Party?',
-    a: 'Yes! Open Deck & Rules in the stage above to toggle any of our 10 high-capacity built-in categories, enter a Quick Custom Topic, or paste any published 6-character /d/ quiz code from the Custom Krillion Maker.',
+    q: 'What is the difference between Simultaneous Blitz and Classic Turn-Pass?',
+    a: 'In Classic mode, one player holds the hidden swelling pufferfish fuse until they pass clockwise. In Simultaneous Blitz, everyone at the table types answers at the exact same time before the shared wave fuse explodes — keeping large 24-seat friend groups and classrooms 100% active.',
+  },
+  {
+    q: 'Can we load multi-round custom decks, /d/ quizzes, or guest prompts?',
+    a: 'Yes! Open Deck & Customize above to launch the Multi-Round Custom Deck Studio (up to 20 rounds with optional Open Party Topics requiring zero preset answer lists), pull or mix any saved /d/ quiz code, or let guests toss custom prompts directly into the lobby.',
   },
   {
     q: 'How does the Extra-Heart Rarity Meter work?',
@@ -102,10 +106,10 @@ const jsonLd = [
       <h1 class="ck-shared-h1">Custom Puffer Party: Hot-Potato Word Battles With Custom Decks &amp; Live Rooms</h1>
       <p>
         Tired of public word-bomb lobbies packed with random bots, repetitive default prompts, or school firewall
-        blocks? <strong>Custom Puffer Party</strong> puts an instant multiplayer &amp; solo hot-potato arena directly on
-        CustomKrillion.com. Type an answer right above to ignite the puffer against three adaptive AI bots in under five
-        seconds, switch to local Pass &amp; Play on one screen, or launch a private real-time WebSocket room for 2–8
-        friends in Discord, WhatsApp, or classroom Chromebooks.
+        blocks? <strong>Custom Puffer Party</strong> puts instant online matchmaking, Simultaneous Blitz all-play battles,
+        and private 2–24 seat custom arenas directly on CustomKrillion.com. Tap <strong>Quick Match</strong> for live
+        public games, open the <strong>Multi-Round Custom Deck Studio</strong> for personalized parties or classes, or
+        paste any <code>/d/</code> quiz code to play together in real time.
       </p>
       <p class="ck-notice-inline">
         <strong>Unofficial community custom mode:</strong> Custom Puffer Party is an original pixel-ocean browser game on
@@ -134,10 +138,16 @@ const jsonLd = [
               <td>5-second warmup, solo rarity practice, no queue wait</td>
             </tr>
             <tr>
-              <th>Private Live Room (/p/:code/)</th>
-              <td>2–8 Friends (+ Optional AI Bot Backfill)</td>
-              <td>Playlists, Global Filter &amp; /d/ Creator Decks</td>
-              <td>Discord voice nights, dorm rivalries, live 200ms typing</td>
+              <th>Online Quick Match (/p/)</th>
+              <td>2–8 Players (Auto-Matched + AI Backfill)</td>
+              <td>Curated High-Capacity Public Packs</td>
+              <td>Instant stranger Blitz or Classic games in 6 seconds</td>
+            </tr>
+            <tr>
+              <th>Private Custom Live Room (/p/:code/)</th>
+              <td>2–24 Friends &amp; Classmates</td>
+              <td>Multi-Round Custom Studio, Open Topics &amp; /d/ Decks</td>
+              <td>Parties, Discord voice nights, classroom Simultaneous Blitz</td>
             </tr>
             <tr>
               <th>Couch &amp; Classroom Pass &amp; Play</th>

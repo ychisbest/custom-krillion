@@ -20,7 +20,7 @@ export function partitionPromptsForPublish(prompts: PromptConfig[]): PublishProm
   for (let i = 0; i < prompts.length; i++) {
     const p = prompts[i];
     const hasQuestion = Boolean(p.prompt.trim());
-    const hasAnswers = p.answers.length > 0;
+    const hasAnswers = p.answers.length > 0 || Boolean(p.openJudge);
     if (hasQuestion && hasAnswers) {
       validPrompts.push(p);
     } else {
@@ -43,7 +43,7 @@ export function partitionPromptsForPublish(prompts: PromptConfig[]): PublishProm
 
 export function describeIncompletePrompt(p: PromptConfig): string {
   const hasQuestion = Boolean(p.prompt.trim());
-  const hasAnswers = p.answers.length > 0;
+  const hasAnswers = p.answers.length > 0 || Boolean(p.openJudge);
   if (!hasQuestion && !hasAnswers) return 'a prompt question and at least 1 answer';
   if (!hasQuestion) return 'a prompt question';
   if (!hasAnswers) return 'at least 1 answer';
@@ -124,10 +124,11 @@ export function decodeDiveFallbackPayload(encoded: string): DiveConfig | null {
  */
 export function normalizeImportedDiveJson(
   raw: unknown,
-  options?: { allowEmptyDraft?: boolean }
+  options?: { allowEmptyDraft?: boolean; allowOpenPrompts?: boolean }
 ): DiveConfig | null {
   if (!raw || typeof raw !== 'object') return null;
   const allowEmptyDraft = Boolean(options?.allowEmptyDraft);
+  const allowOpenPrompts = Boolean(options?.allowOpenPrompts);
   const obj = raw as Record<string, unknown>;
 
   const rawPrompts = Array.isArray(obj.prompts)
@@ -196,11 +197,13 @@ export function normalizeImportedDiveJson(
       }
     }
 
-    if (answers.length > 0 || allowEmptyDraft) {
+    const isOpenJudge = Boolean(p.openJudge);
+    if (answers.length > 0 || allowEmptyDraft || ((allowOpenPrompts || isOpenJudge) && promptText.length > 0)) {
       prompts.push({
         id: String(p.id || `p-${i + 1}`),
         prompt: promptText.slice(0, 140),
         matchMode: p.matchMode === 'strict' ? 'strict' : 'smart',
+        ...(isOpenJudge || (allowOpenPrompts && answers.length === 0) ? { openJudge: true } : {}),
         answers: answers.slice(0, 250),
       });
     }

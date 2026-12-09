@@ -10,7 +10,8 @@ import {
   formatVoiceOverSafeStatus,
   saveOwnedDive,
 } from '../lib/clipboard.ts';
-import { matchGuessAgainstAnswers } from '../lib/matcher.ts';
+import { matchGuessAgainstAnswers, normalizeGuess, type MatchOutcome } from '../lib/matcher.ts';
+import { containsBlockedContent } from '../lib/moderation.ts';
 import { getPrefs, subscribePrefs, type ClientPrefs } from '../lib/prefs.ts';
 import {
   TIER_META,
@@ -215,6 +216,19 @@ export default function DivePlayer({
   const playCountRef = useRef<number>(0);
   const statsSeqRef = useRef(0);
   const playerMode = compact ? 'preview' : diveCode ? 'shared' : 'demo';
+  const [liveMatchCount, setLiveMatchCount] = useState<number>(0);
+
+  useEffect(() => {
+    if (playerMode !== 'shared' || !diveCode) return;
+    fetch(`/api/puffer/matchmake?diveCode=${encodeURIComponent(diveCode)}`)
+      .then((r) => r.json() as Promise<{ ok?: boolean; activeHumans?: number }>)
+      .then((d) => {
+        if (d?.ok && typeof d.activeHumans === 'number') {
+          setLiveMatchCount(d.activeHumans);
+        }
+      })
+      .catch(() => {});
+  }, [diveCode, playerMode]);
 
   function scheduleTimeout(fn: () => void, ms: number): number {
     const id = window.setTimeout(fn, ms);
@@ -779,7 +793,22 @@ export default function DivePlayer({
     if (!trimmed) return;
 
     const mode = activePrompt.matchMode || dive.defaultMatchMode || 'smart';
-    const outcome = matchGuessAgainstAnswers(trimmed, activePrompt.answers, mode);
+    let outcome: MatchOutcome;
+    if (activePrompt.openJudge || activePrompt.answers.length === 0) {
+      const norm = normalizeGuess(trimmed, true);
+      const validOpen =
+        (norm.length >= 2 || /[^\u0000-\u024f]/.test(norm)) && !containsBlockedContent(trimmed, false);
+      outcome = validOpen
+        ? {
+            matched: true,
+            entry: { text: trimmed.slice(0, 48), tier: 'schooler' },
+            matchKind: 'exact',
+            distance: 0,
+          }
+        : { matched: false, entry: null, matchKind: 'none', distance: 99 };
+    } else {
+      outcome = matchGuessAgainstAnswers(trimmed, activePrompt.answers, mode);
+    }
 
     if (outcome.matched && outcome.entry) {
       if (blurTimerRef.current !== null) {
@@ -1703,6 +1732,25 @@ export default function DivePlayer({
                       ? '▼ PLAY 5-ROUND DIVE ▼'
                       : '▼ BEGIN DESCENT ▼'}
                 </button>
+                {playerMode === 'shared' && diveCode && (
+                  <div class="ds-live-cta-row">
+                    <a
+                      href={`/p/?dive=${encodeURIComponent(diveCode)}&automatch=1`}
+                      class="btn-cyan ck-btn-compact"
+                      data-track-click="intro_open_puffer_automatch"
+                    >
+                      ⚡ PLAY LIVE TOGETHER
+                      {liveMatchCount > 0 && <span class="ds-live-badge-count">{liveMatchCount} LIVE</span>}
+                    </a>
+                    <a
+                      href={`/p/?dive=${encodeURIComponent(diveCode)}&autolive=1`}
+                      class="btn-quiet ck-btn-compact"
+                      data-track-click="intro_open_puffer_private"
+                    >
+                      🔒 PRIVATE ROOM
+                    </a>
+                  </div>
+                )}
               </div>
 
               <div class="ds-intro-meta">
@@ -2188,13 +2236,39 @@ export default function DivePlayer({
                   <button type="button" class="btn-quiet" onClick={startDive}>
                     DIVE AGAIN ⟲
                   </button>
-                  <a
-                    href={diveCode ? `/puffer-party/?dive=${encodeURIComponent(diveCode)}` : '/puffer-party/'}
-                    class="btn-quiet"
-                    data-track-click="done_open_puffer"
-                  >
-                    PUFFER PARTY →
-                  </a>
+                  {diveCode ? (
+                    <>
+                      <a
+                        href={`/p/?dive=${encodeURIComponent(diveCode)}&automatch=1`}
+                        class="btn-cyan"
+                        data-track-click="done_open_puffer"
+                      >
+                        ⚡ PLAY THIS QUIZ LIVE WITH FRIENDS →
+                        {liveMatchCount > 0 && <span class="ds-live-badge-count">{liveMatchCount} LIVE</span>}
+                      </a>
+                      <a
+                        href={`/p/?dive=${encodeURIComponent(diveCode)}&autolive=1`}
+                        class="btn-quiet"
+                        data-track-click="done_open_puffer_private"
+                      >
+                        🔒 PRIVATE ROOM
+                      </a>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      class="btn-quiet"
+                      data-track-click="done_open_puffer"
+                      onClick={() => {
+                        try {
+                          window.sessionStorage.setItem('ck_pending_puffer_dive', JSON.stringify(dive));
+                        } catch {}
+                        window.location.href = '/p/?dive=session&autolive=1';
+                      }}
+                    >
+                      ⚡ PLAY IN LIVE PUFFER PARTY →
+                    </button>
+                  )}
                 </div>
               </div>
 

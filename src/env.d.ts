@@ -18,6 +18,9 @@ interface PufferInitialMeta {
   humanCount?: number;
   botCount?: number;
   maxPlayers?: number;
+  gameStyle?: 'classic' | 'blitz';
+  isPublicMatch?: boolean;
+  isMatchmade?: boolean;
   promptCount?: number;
   customDiveCode?: string | null;
 }

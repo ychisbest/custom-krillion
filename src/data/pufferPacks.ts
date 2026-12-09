@@ -9,6 +9,9 @@ export interface PufferCategoryPack {
   badge: string;
   classroomSafe: boolean;
   globalFriendly: boolean;
+  openJudge?: boolean;
+  authorId?: string;
+  authorName?: string;
   description: string;
   answers: AnswerEntry[];
 }
@@ -1778,21 +1781,36 @@ export function getPufferPacksByIds(ids?: string[], globalOnly = false): PufferC
   return selected.length > 0 ? selected : pool;
 }
 
-export function diveConfigToPufferPacks(dive: DiveConfig, sourceCode?: string): PufferCategoryPack[] {
+export function diveConfigToPufferPacks(
+  dive: DiveConfig,
+  sourceCode?: string,
+  allowOpenPrompts = true
+): PufferCategoryPack[] {
   if (!dive || !Array.isArray(dive.prompts) || dive.prompts.length === 0) {
     return getPufferPacksByIds(DEFAULT_PUFFER_PACK_IDS);
   }
-  return dive.prompts
-    .filter((p) => p.prompt.trim().length > 0 && p.answers.length > 0)
-    .map((p, idx) => ({
+  const filtered = dive.prompts.filter(
+    (p) => p.prompt.trim().length > 0 && (p.answers.length > 0 || (allowOpenPrompts && (p.openJudge || p.answers.length === 0)))
+  );
+  if (filtered.length === 0) {
+    return getPufferPacksByIds(DEFAULT_PUFFER_PACK_IDS);
+  }
+  return filtered.map((p, idx) => {
+    const uniqueAnswers = buildUniqueAnswers(p.answers);
+    const isOpen = Boolean(p.openJudge) || uniqueAnswers.length === 0;
+    return {
       id: sourceCode ? `custom-${sourceCode}-${idx + 1}` : `custom-${p.id || idx + 1}`,
       title: dive.title || `Custom Deck ${idx + 1}`,
       shortLabel: `Round ${idx + 1}`,
       prompt: p.prompt.trim(),
-      badge: sourceCode ? `/d/${sourceCode.toUpperCase()}/` : 'Custom Quiz Deck',
+      badge: sourceCode ? `/d/${sourceCode.toUpperCase()}/` : isOpen ? 'Open Party Topic' : 'Custom Quiz Deck',
       classroomSafe: true,
       globalFriendly: true,
-      description: `Custom Krillion deck round ${idx + 1} (${p.answers.length} creator answers)`,
-      answers: buildUniqueAnswers(p.answers),
-    }));
+      ...(isOpen ? { openJudge: true } : {}),
+      description: isOpen
+        ? `Custom open topic round ${idx + 1}`
+        : `Custom Krillion deck round ${idx + 1} (${uniqueAnswers.length} creator answers)`,
+      answers: uniqueAnswers,
+    };
+  });
 }

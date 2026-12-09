@@ -9,8 +9,35 @@
     "binding": "ASSETS",
     "not_found_handling": "404-page",
     "html_handling": "auto-trailing-slash",
-    "run_worker_first": ["/api/*", "/d/*", "/c", "/c/*", "/og/*", "/templates/tiktok-reel*"]
+    "run_worker_first": [
+      "/api/*",
+      "/d/*",
+      "/p",
+      "/p/*",
+      "/c",
+      "/c/*",
+      "/og/*",
+      "/templates/tiktok-reel*",
+      "/puffer-party",
+      "/puffer-party/",
+      "/puffer-party/classroom",
+      "/puffer-party/classroom/"
+    ]
   },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "PUFFER_ROOM",
+        "class_name": "PufferRoom"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["PufferRoom"]
+    }
+  ],
   "d1_databases": [
     {
       "binding": "DB",

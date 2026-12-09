@@ -103,6 +103,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const errorBannerRef = useRef<HTMLDivElement | null>(null);
   const firstEditAtRef = useRef<number | null>(null);
+  const openLiveAfterPublishRef = useRef<boolean>(false);
 
   function markFirstEdit(field: string) {
     if (firstEditAtRef.current === null) {
@@ -827,6 +828,11 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
           });
           setHasDirtyEdits(false);
           setDirtyPromptIds({});
+          if (openLiveAfterPublishRef.current) {
+            openLiveAfterPublishRef.current = false;
+            window.location.href = `/p/?dive=${encodeURIComponent(editingDiveId)}&autolive=1`;
+            return;
+          }
           await openMakerShareModal(nextPublishedUrl);
           setPublishing(false);
           return;
@@ -886,12 +892,25 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
         try {
           sessionStorage.removeItem('ck_last_lineage');
         } catch {}
+        if (openLiveAfterPublishRef.current) {
+          openLiveAfterPublishRef.current = false;
+          window.location.href = `/p/?dive=${encodeURIComponent(data.id)}&autolive=1`;
+          return;
+        }
         await openMakerShareModal(nextPublishedUrl);
         setPublishing(false);
         return;
       }
       throw new Error(data.error || `HTTP ${res.status}`);
     } catch (err) {
+      if (openLiveAfterPublishRef.current) {
+        openLiveAfterPublishRef.current = false;
+        try {
+          window.sessionStorage.setItem('ck_pending_puffer_dive', JSON.stringify(targetConfig));
+        } catch {}
+        window.location.href = '/p/?dive=session&autolive=1';
+        return;
+      }
       const fallbackReason = (err instanceof Error ? err.message : 'Server unavailable').slice(0, 100);
       const encoded = encodeDiveFallbackPayload(targetConfig);
       const nextPublishedUrl = `${origin}/d/#payload=${encoded}`;
@@ -935,6 +954,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
 
       setIncompleteRoundIndices(audit.invalidIndices);
       setPublishError(msg);
+      openLiveAfterPublishRef.current = false;
       trackEvent('maker_publish_error', {
         reason: 'empty_round',
         invalid_count: audit.invalidIndices.length,
@@ -1854,6 +1874,17 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                 ? `UPDATE /d/${editingDiveId}/`
                 : 'PUBLISH & GET SHORT LINK'}
           </button>
+          <button
+            type="button"
+            class="btn-cyan"
+            disabled={publishing}
+            onClick={(e) => {
+              openLiveAfterPublishRef.current = true;
+              void handlePublish(e);
+            }}
+          >
+            🐡 PUBLISH &amp; HOST LIVE
+          </button>
         </div>
 
         {publishError && (() => {
@@ -2034,13 +2065,22 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
               {publishStorage === 'fallback_hash' ? 'OPEN PLAYABLE LINK →' : 'PLAY & SET #1 TARGET →'}
             </a>
             {publishStorage === 'd1' && editingDiveId && (
-              <a
-                href={`/puffer-party/?dive=${encodeURIComponent(editingDiveId)}`}
-                class="btn-quiet ck-btn-compact"
-                data-track-click="maker_open_puffer"
-              >
-                PLAY IN PUFFER PARTY →
-              </a>
+              <>
+                <a
+                  href={`/p/?dive=${encodeURIComponent(editingDiveId)}&automatch=1`}
+                  class="btn-cyan ck-btn-compact"
+                  data-track-click="maker_open_puffer"
+                >
+                  ⚡ AUTO-MATCH LIVE →
+                </a>
+                <a
+                  href={`/p/?dive=${encodeURIComponent(editingDiveId)}&autolive=1`}
+                  class="btn-quiet ck-btn-compact"
+                  data-track-click="maker_open_puffer_private"
+                >
+                  🔒 PRIVATE LIVE ROOM →
+                </a>
+              </>
             )}
             <a
               href={

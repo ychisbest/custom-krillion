@@ -29,8 +29,34 @@ const UK_TO_US: Record<string, string> = {
 
 const LEADING_ARTICLE_RE = /^(?:the|a|an)\s+/i;
 
+const LATIN_FOLD_MAP: Record<string, string> = {
+  ł: 'l',
+  Ł: 'L',
+  ø: 'o',
+  Ø: 'O',
+  æ: 'ae',
+  Æ: 'AE',
+  œ: 'oe',
+  Œ: 'OE',
+  ß: 'ss',
+  ð: 'd',
+  Ð: 'D',
+  þ: 'th',
+  Þ: 'TH',
+  đ: 'd',
+  Đ: 'D',
+  ı: 'i',
+  ŋ: 'ng',
+};
+
+const LATIN_FOLD_RE = /[łŁøØæÆœŒßðÐþÞđĐıŋ]/g;
+
 export function stripAccents(input: string): string {
-  return input.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return String(input || '')
+    .replace(LATIN_FOLD_RE, (ch) => LATIN_FOLD_MAP[ch] || ch)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .normalize('NFC');
 }
 
 export function singularizeToken(token: string): string {
@@ -74,11 +100,12 @@ export function normalizeGuess(raw: string, withSingular = true): string {
   let s = stripAccents(String(raw || '').trim().toLowerCase());
   s = s.replace(/&/g, ' and ');
   s = s.replace(/['’`]/g, '');
-  s = s.replace(/[^a-z0-9\s]/g, ' ');
+  s = s.replace(/[^\p{L}\p{N}\s]/gu, ' ');
   s = s.replace(/\s+/g, ' ').trim();
   s = s.replace(LEADING_ARTICLE_RE, '').trim();
   if (!s) return '';
   const tokens = s.split(' ').map((tok) => {
+    if (!/^[a-z0-9]+$/.test(tok)) return tok;
     const mapped = UK_TO_US[tok] || tok;
     return withSingular ? singularizeToken(mapped) : mapped;
   });
@@ -253,8 +280,12 @@ export function matchPufferGuess(
     }
   }
 
-  // Pass 3: 4-letter hardened Damerau-Levenshtein + Phonetic matching
-  const guessPhonetic = phoneticKey(guessSing);
+  // Pass 3: 4-letter & non-Latin hardened Damerau-Levenshtein + Phonetic matching
+  const isNonLatin = /[^\u0000-\u024f]/.test(guessSing);
+  if (isNonLatin && guessSing.length < 5) {
+    return { status: 'miss', entry: null, matchKind: 'none', canonical: guessSing, distance: 99 };
+  }
+  const guessPhonetic = isNonLatin ? '' : phoneticKey(guessSing);
   const guessSortedChars = guessSing.split('').sort().join('');
   let bestEntry: AnswerEntry | null = null;
   let bestCanon = '';
@@ -270,6 +301,8 @@ export function matchPufferGuess(
     for (const cand of candidates) {
       const target = normalizeGuess(cand, true);
       if (!target || target.length <= 3) continue;
+      const targetNonLatin = /[^\u0000-\u024f]/.test(target);
+      if (isNonLatin !== targetNonLatin) continue;
 
       if (/\d/.test(guessSing) || /\d/.test(target)) {
         if (guessSing.replace(/\D+/g, '') !== target.replace(/\D+/g, '')) continue;
@@ -279,7 +312,12 @@ export function matchPufferGuess(
       const minLen = Math.min(guessSing.length, target.length);
       let dist = 99;
 
-      if (guessSing.length === 4 || target.length === 4) {
+      if (isNonLatin) {
+        if (minLen < 5 || Math.abs(guessSing.length - target.length) > 1) continue;
+        if (guessSing[0] !== target[0]) continue;
+        dist = damerauLevenshtein(guessSing, target);
+        if (dist !== 1) continue;
+      } else if (guessSing.length === 4 || target.length === 4) {
         // Strict 4-letter guard: only 4<->4 adjacent transposition (identical multiset)
         if (guessSing.length !== 4 || target.length !== 4) continue;
         if (guessSortedChars !== target.split('').sort().join('')) continue;
@@ -394,7 +432,12 @@ export function matchGuessAgainstAnswers(
     return { matched: false, entry: null, matchKind: 'none', distance: 99 };
   }
 
-  const guessPhonetic = phoneticKey(guessSing);
+  const isNonLatin = /[^\u0000-\u024f]/.test(guessSing);
+  if (isNonLatin && guessSing.length < 5) {
+    return { matched: false, entry: null, matchKind: 'none', distance: 99 };
+  }
+
+  const guessPhonetic = isNonLatin ? '' : phoneticKey(guessSing);
   let bestEntry: AnswerEntry | null = null;
   let bestDist = 99;
 
@@ -403,6 +446,19 @@ export function matchGuessAgainstAnswers(
     for (const cand of candidates) {
       const target = normalizeGuess(cand, true);
       if (!target || target.length <= 3) continue;
+      const targetNonLatin = /[^\u0000-\u024f]/.test(target);
+      if (isNonLatin !== targetNonLatin) continue;
+
+      if (isNonLatin) {
+        if (Math.min(guessSing.length, target.length) < 5) continue;
+        if (Math.abs(guessSing.length - target.length) > 1 || guessSing[0] !== target[0]) continue;
+        const d = damerauLevenshtein(guessSing, target);
+        if (d === 1 && d < bestDist) {
+          bestDist = d;
+          bestEntry = entry;
+        }
+        continue;
+      }
 
       const maxLen = Math.max(guessSing.length, target.length);
       const minLen = Math.min(guessSing.length, target.length);

@@ -9,7 +9,7 @@ import {
 import { trackEvent } from '../lib/analytics.ts';
 import { abyssalAudio } from '../lib/audio.ts';
 import { renderPufferCardPng } from '../lib/canvasCard.ts';
-import { copyTextSafe, formatVoiceOverSafeStatus } from '../lib/clipboard.ts';
+import { copyTextSafe, formatVoiceOverSafeStatus, getOwnedDives, saveOwnedDive } from '../lib/clipboard.ts';
 import { normalizeImportedDiveJson } from '../lib/codec.ts';
 import { parseBulkAnswers } from '../lib/matcher.ts';
 import {
@@ -26,14 +26,16 @@ import {
   submitTurnGuess,
   syncFuseDangerStage,
   toPublicRoomSnapshot,
+  type CustomJudgeMode,
   type FuseSpeedPreset,
   type PublicPufferSnapshot,
+  type PufferGameStyle,
   type PufferPlayer,
   type PufferRoomPhase,
   type PufferRoomState,
   type PufferRules,
 } from '../lib/pufferEngine.ts';
-import { TIER_META, type DiveConfig, type RarityTier } from '../lib/types.ts';
+import { TIER_META, type DiveConfig, type OwnedDiveRecord, type RarityTier } from '../lib/types.ts';
 import { Icon } from './Icons.tsx';
 import { PufferMascot, TierSprite } from './PixelSprites.tsx';
 
@@ -46,8 +48,32 @@ interface Props {
   classroomPreset?: boolean;
 }
 
+interface CustomRoundDraft {
+  id: string;
+  prompt: string;
+  openJudge: boolean;
+  answersText: string;
+}
+
 const LAST_PLAYER_NAME_KEY = 'ck_last_player_name';
 const PUFFER_TOKEN_PREFIX = 'ck_puffer_tok_';
+const PENDING_PUFFER_DIVE_KEY = 'ck_pending_puffer_dive';
+
+const STARTER_CUSTOM_ROUNDS: CustomRoundDraft[] = [
+  {
+    id: 'round-1',
+    prompt: 'Name an inside joke or favorite group hangout spot',
+    openJudge: false,
+    answersText:
+      'Pizza, plankton\nLate Night Tacos, schooler\nRooftop Diner, rare\nHidden Pier | krillion | Where we watched the meteor shower',
+  },
+  {
+    id: 'round-2',
+    prompt: 'Something someone in our group says every week (Open Party Topic)',
+    openJudge: true,
+    answersText: '',
+  },
+];
 
 function loadSavedName(fallback = 'Diver'): string {
   if (typeof window === 'undefined') return fallback;
@@ -91,6 +117,48 @@ function makePassPlayers(names: string[], hearts: 1 | 2 | 3): PufferPlayer[] {
     extraHeartsEarned: 0,
     bestTier: null,
     bestWord: null,
+  }));
+}
+
+function draftsToDiveConfig(title: string, drafts: CustomRoundDraft[]): DiveConfig | null {
+  const prompts = drafts
+    .map((d, idx) => {
+      const cleanPrompt = d.prompt.trim().slice(0, 120);
+      if (!cleanPrompt) return null;
+      const answers = d.openJudge ? [] : parseBulkAnswers(d.answersText).slice(0, 150);
+      const isOpen = d.openJudge || answers.length === 0;
+      return {
+        id: d.id || `round-${idx + 1}`,
+        prompt: cleanPrompt,
+        matchMode: 'puffer' as const,
+        ...(isOpen ? { openJudge: true } : {}),
+        answers,
+      };
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null);
+
+  if (prompts.length === 0) return null;
+  return {
+    title: sanitizePufferName(title || prompts[0].prompt, 'Custom Krillion Deck', 60),
+    timerSeconds: 25,
+    defaultMatchMode: 'smart',
+    prompts,
+  };
+}
+
+function diveConfigToDrafts(dive: DiveConfig): CustomRoundDraft[] {
+  return dive.prompts.slice(0, 20).map((pr, idx) => ({
+    id: pr.id || `round-${idx + 1}`,
+    prompt: pr.prompt,
+    openJudge: Boolean(pr.openJudge) || pr.answers.length === 0,
+    answersText: pr.answers
+      .map((a) => {
+        const parts = [a.text, a.tier];
+        if (a.note) parts.push(a.note);
+        if (a.aliases?.length) parts.push(a.aliases.join(';'));
+        return parts.join(' | ');
+      })
+      .join('\n'),
   }));
 }
 
@@ -141,8 +209,8 @@ export default function PufferPartyStage({
     return toPublicRoomSnapshot(room);
   });
 
-  // Live multiplayer DO WebSocket state
-  const [roomCode, setRoomCode] = useState<string>(initialRoomCode);
+  // Live multiplayer DO WebSocket state (start roomCode empty so SSR /p/ shell hydrates cleanly before switching to /p/:code/)
+  const [roomCode, setRoomCode] = useState<string>('');
   const [liveMeta, setLiveMeta] = useState<PufferInitialMeta | null>(() =>
     typeof window !== 'undefined' ? window.__INITIAL_PUFFER_META__ || null : null
   );
@@ -152,33 +220,51 @@ export default function PufferPartyStage({
   const [wsStatus, setWsStatus] = useState<'idle' | 'connecting' | 'open' | 'closed' | 'error'>('idle');
   const [liveError, setLiveError] = useState<string>('');
   const [creatingRoom, setCreatingRoom] = useState<boolean>(false);
+  const [isMatchmaking, setIsMatchmaking] = useState<boolean>(false);
+  const [matchmakeNote, setMatchmakeNote] = useState<string>('');
   const wsRef = useRef<WebSocket | null>(null);
   const tokenRef = useRef<string>('');
   const lastTypingSentMsRef = useRef<number>(0);
 
-  // Arena interaction UI state
+  // Arena & Blitz HUD interaction UI state
   const [guessText, setGuessText] = useState<string>('');
   const [feedback, setFeedback] = useState<{ kind: 'idle' | 'hit' | 'dup' | 'miss' | 'boom' | 'heart'; text: string }>({
     kind: 'idle',
     text: '',
   });
+  const [noteToast, setNoteToast] = useState<{ word: string; note: string; seq: number } | null>(null);
   const [liveTypingByPlayer, setLiveTypingByPlayer] = useState<Record<string, string>>({});
   const [floatingTaunt, setFloatingTaunt] = useState<{ playerName: string; text: string; seq: number } | null>(null);
   const [passRevealBanner, setPassRevealBanner] = useState<string>('');
+  const [blindWaveHits, setBlindWaveHits] = useState<{ waveSeq: number; words: string[] }>({
+    waveSeq: 0,
+    words: [],
+  });
+  const [clockNowMs, setClockNowMs] = useState<number>(() => Date.now());
+
+  // Multi-Round Custom Deck Studio & Crowd Prompts
   const [showDeckDrawer, setShowDeckDrawer] = useState<boolean>(false);
   const [showCustomBuilder, setShowCustomBuilder] = useState<boolean>(false);
-  const [customPromptInput, setCustomPromptInput] = useState<string>('Name an inside joke or favorite hangout spot');
-  const [customAnswersInput, setCustomAnswersInput] = useState<string>(
-    'Pizza, plankton\nLate Night Tacos, schooler\nRooftop Diner, rare\nHidden Pier | krillion | Where we watched the meteor shower'
-  );
+  const [ownedDives, setOwnedDives] = useState<OwnedDiveRecord[]>([]);
+  const [customDeckTitle, setCustomDeckTitle] = useState<string>('Our Custom Party Deck');
+  const [customRounds, setCustomRounds] = useState<CustomRoundDraft[]>(STARTER_CUSTOM_ROUNDS);
+  const [savingPermanentDive, setSavingPermanentDive] = useState<boolean>(false);
+  const [customStatusMsg, setCustomStatusMsg] = useState<string>('');
+  const [joinDiveCodeInput, setJoinDiveCodeInput] = useState<string>('');
+  const [liveCodeInput, setLiveCodeInput] = useState<string>('');
+
+  // Guest Crowd Prompt Form (Lobby / Finished)
+  const [showCrowdForm, setShowCrowdForm] = useState<boolean>(false);
+  const [crowdPromptText, setCrowdPromptText] = useState<string>('');
+  const [crowdAnswersText, setCrowdAnswersText] = useState<string>('');
+  const [crowdOpenJudge, setCrowdOpenJudge] = useState<boolean>(true);
+
   const [inviteCopied, setInviteCopied] = useState<boolean>(false);
   const [inviteCopyStatus, setInviteCopyStatus] = useState<string>('');
   const [cardPreviewUrl, setCardPreviewUrl] = useState<string>('');
   const [cardStatus, setCardStatus] = useState<string>('');
-  const [joinDiveCodeInput, setJoinDiveCodeInput] = useState<string>('');
-  const [liveCodeInput, setLiveCodeInput] = useState<string>('');
 
-  // Mobile keyboard & visualViewport resilience (matching DivePlayer.tsx)
+  // Mobile keyboard & visualViewport resilience
   const stageRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const inputFocusedRef = useRef<boolean>(false);
@@ -196,7 +282,6 @@ export default function PufferPartyStage({
   const modeRef = useRef<LocalOrLiveMode>(mode);
   modeRef.current = mode;
 
-  // Helpers to build active packs
   function resolveActivePacks(
     nextPackIds = selectedPackIds,
     nextRules = rules,
@@ -204,7 +289,7 @@ export default function PufferPartyStage({
     nextDiveCode = customDiveCode
   ): PufferCategoryPack[] {
     if (nextDive) {
-      return diveConfigToPufferPacks(nextDive, nextDiveCode || undefined);
+      return diveConfigToPufferPacks(nextDive, nextDiveCode || undefined, true);
     }
     return getPufferPacksByIds(nextPackIds, nextRules.globalOnly);
   }
@@ -231,6 +316,7 @@ export default function PufferPartyStage({
       code: 'local1',
       title: nextDive?.title || (packs.length === 1 ? packs[0].title : 'Custom Puffer Party'),
       customDiveCode: nextDiveCode || null,
+      isCustomDeck: Boolean(nextDive),
       hostId: 'p1',
       hostName: hostLabel,
       packs,
@@ -257,6 +343,7 @@ export default function PufferPartyStage({
     setSnapshot(toPublicRoomSnapshot(room));
     setLiveTypingByPlayer({});
     setFeedback({ kind: 'idle', text: '' });
+    setBlindWaveHits({ waveSeq: 0, words: [] });
     setGuessText('');
     setCardPreviewUrl('');
     setPassRevealBanner('');
@@ -315,6 +402,7 @@ export default function PufferPartyStage({
           const snap = msg.snapshot as PublicPufferSnapshot;
           setSnapshot(snap);
           setRules(snap.rules);
+          prevPhaseRef.current = snap.phase;
         }
         trackEvent('puffer_room_join', { mode: 'live', room_code: code });
         return;
@@ -322,11 +410,22 @@ export default function PufferPartyStage({
 
       if (msg.type === 'snapshot' && msg.snapshot) {
         const snap = msg.snapshot as PublicPufferSnapshot;
+        const wasPhase = prevPhaseRef.current;
         setSnapshot(snap);
         setRules(snap.rules);
-        if (snap.phase === 'turn' && prevPhaseRef.current !== 'turn') {
+        if (snap.phase === 'turn' && wasPhase !== 'turn') {
           setLiveTypingByPlayer({});
           setGuessText('');
+          setBlindWaveHits({ waveSeq: snap.turnSeq, words: [] });
+          setFeedback({ kind: 'idle', text: '' });
+        }
+        if (snap.phase === 'finished' && wasPhase !== 'finished') {
+          trackEvent('puffer_finish', {
+            mode: 'live',
+            style: snap.rules.gameStyle,
+            words: snap.totalWordsPlayed,
+            longest_rally: snap.longestRally,
+          });
         }
         prevPhaseRef.current = snap.phase;
         return;
@@ -346,6 +445,14 @@ export default function PufferPartyStage({
         return;
       }
 
+      if (msg.type === 'crowd_prompt') {
+        setFeedback({
+          kind: 'hit',
+          text: `${String(msg.byPlayerName || 'Guest')} tossed round: “${String(msg.prompt || '')}”`,
+        });
+        return;
+      }
+
       if (msg.type === 'turn_event') {
         const kind = String(msg.kind || '');
         if (kind === 'hit' && msg.item) {
@@ -354,15 +461,39 @@ export default function PufferPartyStage({
             tier: RarityTier;
             playerName: string;
             gainedHeart?: boolean;
+            overdrive?: boolean;
+            note?: string;
             chargeAdded: number;
+            waveSeq?: number;
           };
           setLiveTypingByPlayer({});
           abyssalAudio.playPufferPass(item.tier, Boolean(item.gainedHeart));
+          if (msg.blindLocked) {
+            setBlindWaveHits((prev) => ({
+              waveSeq: item.waveSeq || prev.waveSeq,
+              words: [...prev.words, item.word],
+            }));
+          }
+          if (item.note) {
+            const toastSeq = Date.now();
+            setNoteToast({ word: item.word, note: item.note, seq: toastSeq });
+            window.setTimeout(() => {
+              setNoteToast((prev) => (prev?.seq === toastSeq ? null : prev));
+            }, 3800);
+          }
+          const suffix = item.gainedHeart ? ' · +1 HEART!' : item.overdrive ? ' · ⚡ OVERDRIVE' : '';
           setFeedback({
             kind: item.gainedHeart ? 'heart' : 'hit',
-            text: item.gainedHeart
-              ? `${item.playerName}: "${item.word}" (+${item.chargeAdded}% · +1 HEART!)`
-              : `${item.playerName}: "${item.word}" (${TIER_META[item.tier].shortLabel} · +${item.chargeAdded}%)`,
+            text: msg.squadClear
+              ? `🎉 PERFECT SQUAD CLEAR! ${item.playerName} played "${item.word}"`
+              : `${item.playerName}: "${item.word}" (${TIER_META[item.tier].shortLabel} · +${item.chargeAdded}%${suffix})`,
+          });
+        } else if (kind === 'locked') {
+          const tier = (msg.tier as RarityTier) || 'schooler';
+          abyssalAudio.playHit(tier);
+          setFeedback({
+            kind: msg.gainedHeart ? 'heart' : 'hit',
+            text: `🔒 ${String(msg.playerName || 'Player')} locked an answer! (${TIER_META[tier].shortLabel})`,
           });
         } else if (kind === 'duplicate') {
           abyssalAudio.playPufferDuplicate();
@@ -374,7 +505,9 @@ export default function PufferPartyStage({
           abyssalAudio.playNoEcho();
           setFeedback({
             kind: 'miss',
-            text: `NO ECHO — "${String(msg.word || '')}" not in pack (Host can Accept Anyway)`,
+            text: msg.disputeAdded
+              ? `NO ECHO — "${String(msg.word || '')}" flagged for host/room accept`
+              : `NO ECHO — "${String(msg.word || '')}" not in pack`,
           });
         }
         return;
@@ -386,7 +519,9 @@ export default function PufferPartyStage({
           abyssalAudio.playPufferPass('schooler', false);
           setFeedback({
             kind: 'hit',
-            text: `ACCEPTED BY ROOM: "${item.word}" passed turn!`,
+            text: msg.retroactiveSave
+              ? `RESCUED! "${item.word}" refunded -1♥!`
+              : `ACCEPTED BY ROOM: "${item.word}" locked in!`,
           });
         } else if (msg.voted) {
           setFeedback({
@@ -394,6 +529,12 @@ export default function PufferPartyStage({
             text: `Vote recorded (${msg.voteCount}/${msg.neededVotes} needed to accept)`,
           });
         }
+        return;
+      }
+
+      if (msg.type === 'veto_event') {
+        abyssalAudio.playNoEcho();
+        setFeedback({ kind: 'miss', text: 'Host vetoed that answer from the round.' });
         return;
       }
 
@@ -425,8 +566,135 @@ export default function PufferPartyStage({
     });
   }
 
-  // Initial hydrate: saved name, ?dive=, ?packs=, or live /p/:code/ reconnect
+  async function handleQuickMatch(
+    scope: 'public' | 'dive' = 'public',
+    targetStyle: PufferGameStyle = rules.gameStyle || 'blitz',
+    diveCodeOverride?: string,
+    nameOverride?: string
+  ) {
+    if (isMatchmaking || creatingRoom) return;
+    setIsMatchmaking(true);
+    setLiveError('');
+    try {
+      const cleanName = sanitizePufferName(nameOverride || joinName || 'Diver', 'Diver');
+      savePlayerName(cleanName);
+      const diveTarget = scope === 'dive' ? diveCodeOverride || customDiveCode || undefined : undefined;
+      const res = await fetch('/api/puffer/matchmake', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          scope,
+          gameStyle: targetStyle,
+          diveCode: diveTarget,
+          globalOnly: rules.globalOnly,
+          playerName: cleanName,
+        }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        code?: string;
+        sessionToken?: string;
+        roomUrl?: string;
+        roomNumber?: number;
+        error?: string;
+      };
+      if (!data.ok || !data.code || !data.sessionToken) {
+        setLiveError(data.error || 'Matchmaking unavailable right now.');
+        return;
+      }
+      trackEvent('puffer_matchmake', { scope, style: targetStyle, room_num: data.roomNumber || 1 });
+      if (data.roomNumber && data.roomNumber > 1) {
+        setMatchmakeNote(`Assigned to overflow Arena #${data.roomNumber}!`);
+      }
+      try {
+        window.sessionStorage.setItem(`${PUFFER_TOKEN_PREFIX}${data.code}`, data.sessionToken);
+      } catch {}
+      const targetUrl = data.roomUrl || `/p/${encodeURIComponent(data.code)}/`;
+      if (window.location.pathname === targetUrl) {
+        setRoomCode(data.code);
+        setMode('live');
+        connectWebSocket(data.code, data.sessionToken, cleanName);
+      } else {
+        window.location.href = targetUrl;
+      }
+    } catch {
+      setLiveError('Network error finding an online match.');
+    } finally {
+      setIsMatchmaking(false);
+    }
+  }
+
+  async function handleHostLiveRoom(opts?: {
+    diveCodeOverride?: string;
+    customDeckOverride?: DiveConfig;
+    gameStyleOverride?: PufferGameStyle;
+    hostNameOverride?: string;
+  }) {
+    if (creatingRoom || isMatchmaking) return;
+    setCreatingRoom(true);
+    setLiveError('');
+    try {
+      const cleanName = sanitizePufferName(opts?.hostNameOverride || joinName || 'Host', 'Host');
+      savePlayerName(cleanName);
+      const effectiveDiveCode = opts?.diveCodeOverride ?? customDiveCode;
+      const effectiveDeck = opts?.customDeckOverride ?? customDiveConfig;
+      const nextRules = opts?.gameStyleOverride
+        ? sanitizePufferRules({
+            ...rules,
+            gameStyle: opts.gameStyleOverride,
+            maxPlayers: opts.gameStyleOverride === 'blitz' && effectiveDeck ? 24 : rules.maxPlayers,
+          })
+        : rules;
+
+      const res = await fetch('/api/puffer/rooms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          hostName: cleanName,
+          title: effectiveDeck?.title || deckLabel,
+          diveCode: effectiveDiveCode || undefined,
+          customDeck: effectiveDeck && !effectiveDiveCode ? effectiveDeck : undefined,
+          packIds: effectiveDeck ? undefined : selectedPackIds,
+          rules: nextRules,
+          initialBots: effectiveDeck || effectiveDiveCode ? 0 : 1,
+        }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        code?: string;
+        sessionToken?: string;
+        roomUrl?: string;
+        error?: string;
+      };
+      if (!data.ok || !data.code || !data.sessionToken) {
+        setLiveError(data.error || 'Could not create live room.');
+        return;
+      }
+      trackEvent('puffer_room_create', {
+        has_custom_dive: Boolean(effectiveDiveCode || effectiveDeck),
+        style: nextRules.gameStyle,
+      });
+      try {
+        window.sessionStorage.setItem(`${PUFFER_TOKEN_PREFIX}${data.code}`, data.sessionToken);
+      } catch {}
+      window.location.href = data.roomUrl || `/p/${encodeURIComponent(data.code)}/`;
+    } catch {
+      setLiveError('Network error creating room.');
+    } finally {
+      setCreatingRoom(false);
+    }
+  }
+
+  // Initial hydrate: AdSense guard, saved dives, deep-link queries, or live /p/:code/ reconnect
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+
+    // Client-side AdSense safety belt: never render custom /d/ UGC on AdSense-enabled /puffer-party*
+    if (window.location.pathname.startsWith('/puffer-party') && params.has('dive')) {
+      window.location.replace(`/p/${window.location.search}`);
+      return;
+    }
+
     const saved = loadSavedName('');
     if (saved) {
       setJoinName(saved);
@@ -439,9 +707,20 @@ export default function PufferPartyStage({
       }
     }
 
-    const params = new URLSearchParams(window.location.search);
+    setOwnedDives(getOwnedDives());
+
     const diveParam = (params.get('dive') || '').trim().toLowerCase();
     const packsParam = (params.get('packs') || '').trim();
+    const styleParam = params.get('style') === 'classic' ? 'classic' : params.get('style') === 'blitz' ? 'blitz' : null;
+    const isQuickMatchParam = params.get('quickmatch') === '1';
+    const isAutoMatchParam = params.get('automatch') === '1';
+    const isAutoLiveParam = params.get('autolive') === '1';
+    const isBuilderParam = params.get('builder') === '1';
+
+    if (isBuilderParam) {
+      setShowDeckDrawer(true);
+      setShowCustomBuilder(true);
+    }
 
     if (initialRoomCode) {
       setMode('live');
@@ -466,15 +745,61 @@ export default function PufferPartyStage({
       };
     }
 
+    if (isQuickMatchParam) {
+      const targetStyle = styleParam || 'blitz';
+      setRules((prev) => sanitizePufferRules({ ...prev, gameStyle: targetStyle }));
+      void handleQuickMatch('public', targetStyle, undefined, saved || 'Diver');
+      return () => {
+        wsRef.current?.close();
+      };
+    }
+
+    if (diveParam === 'session' && isAutoLiveParam) {
+      try {
+        const raw = window.sessionStorage.getItem(PENDING_PUFFER_DIVE_KEY);
+        if (raw) {
+          window.sessionStorage.removeItem(PENDING_PUFFER_DIVE_KEY);
+          const normalized = normalizeImportedDiveJson(JSON.parse(raw), { allowOpenPrompts: true });
+          if (normalized) {
+            setCustomDiveConfig(normalized);
+            setCustomDeckTitle(normalized.title);
+            setCustomRounds(diveConfigToDrafts(normalized));
+            void handleHostLiveRoom({
+              customDeckOverride: normalized,
+              gameStyleOverride: styleParam || 'blitz',
+              hostNameOverride: saved || 'Host',
+            });
+            return;
+          }
+        }
+      } catch {}
+    }
+
     if (diveParam && /^[a-z0-9_-]{4,16}$/.test(diveParam)) {
+      if (isAutoMatchParam) {
+        const targetStyle = styleParam || 'blitz';
+        void handleQuickMatch('dive', targetStyle, diveParam, saved || 'Diver');
+        return;
+      }
+      if (isAutoLiveParam) {
+        void handleHostLiveRoom({
+          diveCodeOverride: diveParam,
+          gameStyleOverride: styleParam || 'blitz',
+          hostNameOverride: saved || 'Host',
+        });
+        return;
+      }
+
       fetch(`/api/dives/${encodeURIComponent(diveParam)}`)
         .then((r) => r.json() as Promise<{ ok?: boolean; dive?: { title: string; config: unknown } }>)
         .then((data) => {
           if (!data?.ok || !data.dive?.config) return;
-          const normalized = normalizeImportedDiveJson(data.dive.config);
+          const normalized = normalizeImportedDiveJson(data.dive.config, { allowOpenPrompts: true });
           if (!normalized) return;
           setCustomDiveConfig(normalized);
           setCustomDiveCode(diveParam);
+          setCustomDeckTitle(normalized.title);
+          setCustomRounds(diveConfigToDrafts(normalized));
           setDeckLabel(`Custom Deck: ${normalized.title}`);
           rebuildLocalMatch({
             targetMode: 'bots',
@@ -507,7 +832,21 @@ export default function PufferPartyStage({
     };
   }, []);
 
-  // Keyboard visualViewport guard (ensures mobile soft keyboard never hides prompt, puffer, or input)
+  // Poll/refresh visible Blitz countdown bars & lobby autoStart countdown smoothly
+  useEffect(() => {
+    const needsFastTick =
+      snapshot.phase === 'turn' && snapshot.rules.gameStyle === 'blitz' && snapshot.roundEndsAtMs > 0;
+    const needsLobbyTick =
+      (snapshot.phase === 'lobby' && snapshot.autoStartAtMs > 0) ||
+      (snapshot.phase === 'finished' && snapshot.autoRematchAtMs > 0);
+    if (!needsFastTick && !needsLobbyTick) return;
+
+    setClockNowMs(Date.now());
+    const id = window.setInterval(() => setClockNowMs(Date.now()), needsFastTick ? 100 : 350);
+    return () => window.clearInterval(id);
+  }, [snapshot.phase, snapshot.rules.gameStyle, snapshot.roundEndsAtMs, snapshot.autoStartAtMs, snapshot.autoRematchAtMs]);
+
+  // Keyboard visualViewport guard
   useEffect(() => {
     const stageEl = stageRef.current;
     const clearKb = () => {
@@ -582,7 +921,7 @@ export default function PufferPartyStage({
     }
   }, [snapshot.dangerStage]);
 
-  // Local client-side tick for 'bots' & 'pass' modes
+  // Local client-side tick for 'bots' & 'pass' modes (supports BOTH Classic and Blitz)
   useEffect(() => {
     if (mode === 'live') return;
 
@@ -596,15 +935,18 @@ export default function PufferPartyStage({
 
       if (room.phase === 'countdown' && nowMs >= room.countdownEndsAtMs) {
         beginTurnFromCountdown(room, nowMs);
+        setBlindWaveHits({ waveSeq: room.turnSeq, words: [] });
         updated = true;
       } else if (room.phase === 'exploding' && nowMs >= room.explodingEndsAtMs) {
         advanceAfterExplosion(room, nowMs, Math.random, modeRef.current === 'bots');
         setPassRevealBanner('');
         setFeedback({ kind: 'idle', text: '' });
+        setBlindWaveHits({ waveSeq: room.turnSeq, words: [] });
         updated = true;
         if ((room.phase as PufferRoomPhase) === 'finished') {
           trackEvent('puffer_finish', {
             mode: modeRef.current,
+            style: room.rules.gameStyle,
             words: room.totalWordsPlayed,
             longest_rally: room.longestRally,
           });
@@ -634,6 +976,7 @@ export default function PufferPartyStage({
           if ((room.phase as PufferRoomPhase) === 'finished') {
             trackEvent('puffer_finish', {
               mode: modeRef.current,
+              style: room.rules.gameStyle,
               words: room.totalWordsPlayed,
               longest_rally: room.longestRally,
             });
@@ -641,7 +984,28 @@ export default function PufferPartyStage({
           return;
         }
 
-        if (room.botPlan && room.botPlan.turnSeq === room.turnSeq) {
+        if (room.rules.gameStyle === 'blitz') {
+          const due = room.botPlans.filter((pl) => pl.turnSeq === room.turnSeq && nowMs >= pl.submitAtMs);
+          if (due.length > 0) {
+            room.botPlans = room.botPlans.filter((pl) => pl.turnSeq !== room.turnSeq || nowMs < pl.submitAtMs);
+            for (const plan of due) {
+              if (room.phase !== 'turn') break;
+              const bot = room.players.find((p) => p.id === plan.botId && p.isBot && p.alive && !p.safeThisRound);
+              if (!bot) continue;
+              const outcome = submitTurnGuess(room, plan.botId, plan.targetWord, nowMs, room.turnSeq);
+              if (outcome.kind === 'hit') {
+                abyssalAudio.playPufferPass(outcome.item.tier, Boolean(outcome.item.gainedHeart));
+                setFeedback({
+                  kind: outcome.item.gainedHeart ? 'heart' : 'hit',
+                  text: outcome.blindLocked
+                    ? `🔒 ${outcome.item.playerName} locked an answer!`
+                    : `${outcome.item.playerName} played "${outcome.item.word}" (${TIER_META[outcome.item.tier].shortLabel})`,
+                });
+                updated = true;
+              }
+            }
+          }
+        } else if (room.botPlan && room.botPlan.turnSeq === room.turnSeq) {
           const plan = room.botPlan;
           let idx = plan.dispatchedPreviewIdx ?? 0;
           let nextTxt = '';
@@ -678,18 +1042,34 @@ export default function PufferPartyStage({
   }, [mode]);
 
   const activePlayer = snapshot.players.find((p) => p.id === snapshot.turnPlayerId) || snapshot.players[0];
+  const mePlayer = snapshot.players.find((p) => p.id === myPlayerId);
   const isHost = myPlayerId === snapshot.hostId;
-  const isMyTurn =
-    snapshot.phase === 'turn' &&
-    (mode === 'pass'
-      ? !activePlayer?.isBot
-      : snapshot.turnPlayerId === myPlayerId);
+  const isConnectedLiveRoom = mode === 'live' && Boolean(roomCode);
+  const isBlitz = snapshot.rules.gameStyle === 'blitz';
+  const isBlindRound = isBlitz && snapshot.waveClaimMode === 'independent_blind';
+
+  const isMyTurn = (() => {
+    if (snapshot.phase !== 'turn') return false;
+    if (mode === 'pass') return Boolean(activePlayer && !activePlayer.isBot);
+    if (isBlitz) {
+      if (!mePlayer || !mePlayer.alive || mePlayer.spectator) return false;
+      if (isBlindRound && mePlayer.safeThisRound) return false;
+      return true;
+    }
+    return snapshot.turnPlayerId === myPlayerId;
+  })();
 
   function handleGuessInput(val: string) {
     setGuessText(val);
-    if (mode === 'live' && isMyTurn && wsRef.current?.readyState === WebSocket.OPEN) {
+    if (
+      mode === 'live' &&
+      !isBlitz &&
+      !snapshot.isPublicMatch &&
+      isMyTurn &&
+      wsRef.current?.readyState === WebSocket.OPEN
+    ) {
       const now = Date.now();
-      if (now - lastTypingSentMsRef.current >= 160) {
+      if (now - lastTypingSentMsRef.current >= 320) {
         lastTypingSentMsRef.current = now;
         wsRef.current.send(JSON.stringify({ type: 'typing', text: val.slice(0, 42) }));
       }
@@ -724,7 +1104,7 @@ export default function PufferPartyStage({
       setWarmStandby(false);
       resetRoomForMatch(room, nowMs, true);
       abyssalAudio.playBegin();
-      trackEvent('puffer_start', { mode, packs: room.prompts.length });
+      trackEvent('puffer_start', { mode, style: room.rules.gameStyle, packs: room.prompts.length });
     }
 
     const responderId = mode === 'pass' ? room.turnPlayerId : 'p1';
@@ -735,13 +1115,24 @@ export default function PufferPartyStage({
       trackEvent('puffer_pass', { mode, tier: outcome.item.tier });
       setGuessText('');
       setLiveTypingByPlayer({});
+      if (outcome.blindLocked) {
+        setBlindWaveHits((prev) => ({
+          waveSeq: room.turnSeq,
+          words: [...prev.words, outcome.item.word],
+        }));
+      }
+      if (outcome.item.note) {
+        setNoteToast({ word: outcome.item.word, note: outcome.item.note, seq: Date.now() });
+      }
       setFeedback({
         kind: outcome.item.gainedHeart ? 'heart' : 'hit',
-        text: outcome.item.gainedHeart
-          ? `"${outcome.item.word}" (+${outcome.item.chargeAdded}% · +1 HEART RESTORED!)`
-          : `"${outcome.item.word}" (${TIER_META[outcome.item.tier].shortLabel} · +${outcome.item.chargeAdded}%)`,
+        text: outcome.squadClear
+          ? `🎉 PERFECT SQUAD CLEAR! "${outcome.item.word}"`
+          : outcome.item.gainedHeart
+            ? `"${outcome.item.word}" (+${outcome.item.chargeAdded}% · +1 HEART RESTORED!)`
+            : `"${outcome.item.word}" (${TIER_META[outcome.item.tier].shortLabel} · +${outcome.item.chargeAdded}%)`,
       });
-      if (mode === 'pass') {
+      if (mode === 'pass' && !isBlitz) {
         const nextP = room.players.find((p) => p.id === room.turnPlayerId);
         setPassRevealBanner(`PASS DEVICE TO ${nextP?.name?.toUpperCase() || 'NEXT PLAYER'}!`);
       }
@@ -763,8 +1154,9 @@ export default function PufferPartyStage({
     inputRef.current?.focus();
   }
 
-  function handleOverrideDispute() {
-    if (!snapshot.pendingDispute) return;
+  function handleOverrideDispute(targetNormWord?: string, disputeTurnSeq?: number) {
+    const seq = disputeTurnSeq ?? snapshot.pendingDispute?.turnSeq;
+    if (!seq) return;
     trackEvent('puffer_override', { mode });
 
     if (mode === 'live') {
@@ -772,7 +1164,8 @@ export default function PufferPartyStage({
         wsRef.current.send(
           JSON.stringify({
             type: 'host_override',
-            turnSeq: snapshot.pendingDispute.turnSeq,
+            turnSeq: seq,
+            ...(targetNormWord ? { targetNormWord } : {}),
           })
         );
       }
@@ -781,59 +1174,16 @@ export default function PufferPartyStage({
 
     const room = localRoomRef.current;
     if (!room) return;
-    const res = applyHostOverride(room, room.hostId, snapshot.pendingDispute.turnSeq, Date.now());
+    const res = applyHostOverride(room, room.hostId, seq, Date.now(), Math.random, targetNormWord);
     if (res.accepted && res.item) {
       abyssalAudio.playPufferPass('schooler', Boolean(res.item.gainedHeart));
       setGuessText('');
       setFeedback({
         kind: 'hit',
-        text: `ACCEPTED ANYWAY: "${res.item.word}" passed the puffer!`,
+        text: `ACCEPTED ANYWAY: "${res.item.word}" locked in!`,
       });
       setSnapshot(toPublicRoomSnapshot(room));
       inputRef.current?.focus();
-    }
-  }
-
-  async function handleHostLiveRoom() {
-    if (creatingRoom) return;
-    setCreatingRoom(true);
-    setLiveError('');
-    try {
-      const cleanName = sanitizePufferName(joinName || 'Host', 'Host');
-      savePlayerName(cleanName);
-      const res = await fetch('/api/puffer/rooms', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          hostName: cleanName,
-          title: customDiveConfig?.title || deckLabel,
-          diveCode: customDiveCode || undefined,
-          customDeck: customDiveConfig && !customDiveCode ? customDiveConfig : undefined,
-          packIds: customDiveConfig ? undefined : selectedPackIds,
-          rules,
-          initialBots: 1,
-        }),
-      });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        code?: string;
-        sessionToken?: string;
-        roomUrl?: string;
-        error?: string;
-      };
-      if (!data.ok || !data.code || !data.sessionToken) {
-        setLiveError(data.error || 'Could not create live room.');
-        return;
-      }
-      trackEvent('puffer_room_create', { has_custom_dive: Boolean(customDiveCode) });
-      try {
-        window.sessionStorage.setItem(`${PUFFER_TOKEN_PREFIX}${data.code}`, data.sessionToken);
-      } catch {}
-      window.location.href = data.roomUrl || `/p/${encodeURIComponent(data.code)}/`;
-    } catch {
-      setLiveError('Network error creating room.');
-    } finally {
-      setCreatingRoom(false);
     }
   }
 
@@ -860,7 +1210,7 @@ export default function PufferPartyStage({
       standby: false,
     });
     abyssalAudio.playBegin();
-    trackEvent('puffer_start', { mode, rematch: true });
+    trackEvent('puffer_start', { mode, style: rules.gameStyle, rematch: true });
   }
 
   function handleSave916Card() {
@@ -904,6 +1254,14 @@ export default function PufferPartyStage({
   }
 
   function togglePack(packId: string) {
+    if (isConnectedLiveRoom && !isHost) {
+      setCustomStatusMsg('Only the room host can change the live room packs.');
+      return;
+    }
+    if (isConnectedLiveRoom && snapshot.phase !== 'lobby' && snapshot.phase !== 'finished') {
+      setCustomStatusMsg('Pack changes apply in the lobby or post-match podium.');
+      return;
+    }
     setCustomDiveConfig(null);
     setCustomDiveCode(null);
     const exists = selectedPackIds.includes(packId);
@@ -914,7 +1272,7 @@ export default function PufferPartyStage({
       : [...selectedPackIds, packId];
     setSelectedPackIds(next);
     setDeckLabel(`${next.length} Selected Pack${next.length > 1 ? 's' : ''}`);
-    if (mode === 'live' && isHost) {
+    if (isConnectedLiveRoom) {
       sendHostAction('set_packs', { packIds: next });
     } else if (mode !== 'live') {
       rebuildLocalMatch({ targetMode: mode, packIds: next, dive: null, diveCode: null, standby: mode === 'bots' });
@@ -922,66 +1280,238 @@ export default function PufferPartyStage({
   }
 
   function updateRule<K extends keyof PufferRules>(key: K, val: PufferRules[K]) {
-    const next = sanitizePufferRules({ ...rules, [key]: val });
+    if (isConnectedLiveRoom && !isHost) {
+      setCustomStatusMsg('Only the room host can update table rules.');
+      return;
+    }
+    if (isConnectedLiveRoom && snapshot.phase !== 'lobby' && snapshot.phase !== 'finished') {
+      setCustomStatusMsg('Table rules can be changed in the lobby or post-match podium.');
+      return;
+    }
+    const patch: Partial<PufferRules> = { [key]: val };
+    // Auto-unlock 24 seats for private custom Blitz rooms
+    if (key === 'gameStyle' && val === 'blitz' && !snapshot.isPublicMatch && rules.maxPlayers <= 8) {
+      patch.maxPlayers = 24;
+    }
+    const next = sanitizePufferRules({ ...rules, ...patch });
     setRules(next);
-    if (mode === 'live' && isHost) {
+    if (isConnectedLiveRoom) {
       sendHostAction('update_rules', { rules: next });
     } else if (mode !== 'live') {
       rebuildLocalMatch({ targetMode: mode, nextRules: next, standby: mode === 'bots' });
     }
   }
 
-  function applyQuickCustomPrompt(e: Event) {
-    e.preventDefault();
-    const answers = parseBulkAnswers(customAnswersInput);
-    if (!customPromptInput.trim() || answers.length === 0) return;
-    const quickDive: DiveConfig = {
-      title: customPromptInput.trim().slice(0, 56),
-      timerSeconds: 25,
-      defaultMatchMode: 'smart',
-      prompts: [
-        {
-          id: 'quick-1',
-          prompt: customPromptInput.trim().slice(0, 140),
-          matchMode: 'puffer',
-          answers,
-        },
-      ],
-    };
-    setCustomDiveConfig(quickDive);
+  function applyCustomDeckAction(launchLive: boolean) {
+    const built = draftsToDiveConfig(customDeckTitle, customRounds);
+    if (!built) {
+      setCustomStatusMsg('Add at least 1 round prompt before playing.');
+      return;
+    }
+    setCustomStatusMsg('');
+    setCustomDiveConfig(built);
     setCustomDiveCode(null);
-    setDeckLabel(`Custom: ${quickDive.title}`);
+    setDeckLabel(`Custom: ${built.title}`);
+
+    if (isConnectedLiveRoom) {
+      if (!isHost) {
+        setCustomStatusMsg('Only the room host can replace the deck (guests can toss prompts in the lobby).');
+        return;
+      }
+      if (snapshot.phase !== 'lobby' && snapshot.phase !== 'finished') {
+        setCustomStatusMsg('Finish the current wave first — custom decks sync in the lobby or podium.');
+        return;
+      }
+      sendHostAction('set_custom_deck', {
+        title: built.title,
+        prompts: built.prompts,
+      });
+      setCustomStatusMsg('Synced custom deck to everyone in room ✓');
+      setShowDeckDrawer(false);
+      return;
+    }
+
+    if (launchLive) {
+      void handleHostLiveRoom({
+        customDeckOverride: built,
+        gameStyleOverride: rules.gameStyle,
+      });
+      return;
+    }
+
     setShowCustomBuilder(false);
     setShowDeckDrawer(false);
+    const targetLocal = mode === 'live' ? 'bots' : mode;
+    if (mode === 'live') setMode('bots');
     rebuildLocalMatch({
-      targetMode: mode === 'live' ? 'bots' : mode,
-      dive: quickDive,
+      targetMode: targetLocal,
+      dive: built,
       diveCode: null,
       standby: false,
     });
-    if (mode === 'live') setMode('bots');
   }
 
-  async function handleLoadDiveByCode(e: Event) {
-    e.preventDefault();
-    const raw = joinDiveCodeInput.trim();
+  async function handleSavePermanentCustomDive() {
+    const built = draftsToDiveConfig(customDeckTitle, customRounds);
+    if (!built) {
+      setCustomStatusMsg('Add at least 1 round prompt first.');
+      return;
+    }
+    if (savingPermanentDive) return;
+    setSavingPermanentDive(true);
+    setCustomStatusMsg('');
+    try {
+      const res = await fetch('/api/dives', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          config: {
+            ...built,
+            creatorName: sanitizePufferName(joinName || 'Diver', 'Diver'),
+          },
+          shareChannel: 'puffer_party',
+        }),
+      });
+      const data = (await res.json()) as { ok?: boolean; id?: string; editToken?: string; error?: string };
+      if (!data.ok || !data.id) {
+        setCustomStatusMsg(data.error || 'Could not save quiz link.');
+        return;
+      }
+      if (data.editToken) {
+        saveOwnedDive({
+          id: data.id,
+          title: built.title,
+          editToken: data.editToken,
+          createdAt: new Date().toISOString(),
+        });
+        setOwnedDives(getOwnedDives());
+      }
+      setCustomDiveConfig(built);
+      setCustomDiveCode(data.id);
+      setDeckLabel(`Quiz /d/${data.id.toUpperCase()}/`);
+
+      if (isConnectedLiveRoom && isHost && (snapshot.phase === 'lobby' || snapshot.phase === 'finished')) {
+        sendHostAction('set_custom_deck', {
+          title: built.title,
+          prompts: built.prompts,
+          diveCode: data.id,
+        });
+      }
+      const link = `${window.location.origin}/d/${data.id}/`;
+      await copyTextSafe(link);
+      setCustomStatusMsg(`Saved permanent quiz /d/${data.id.toUpperCase()}/ & copied URL ✓`);
+    } catch {
+      setCustomStatusMsg('Network error saving quiz.');
+    } finally {
+      setSavingPermanentDive(false);
+    }
+  }
+
+  async function handleLoadDiveByCode(codeRaw: string, loadMode: 'replace' | 'mix' = 'replace') {
+    const raw = codeRaw.trim();
     const match = raw.match(/\/(?:d|c)\/([A-Za-z0-9_-]{4,16})/i) || raw.match(/^([A-Za-z0-9_-]{4,16})$/);
-    if (!match) return;
+    if (!match) {
+      setCustomStatusMsg('Enter a valid 6-character /d/CODE/ quiz code.');
+      return;
+    }
     const code = match[1].toLowerCase();
+    setCustomStatusMsg('');
+
+    if (isConnectedLiveRoom) {
+      if (!isHost) {
+        setCustomStatusMsg('Only the room host can load a /d/ quiz into the live room.');
+        return;
+      }
+      if (snapshot.phase !== 'lobby' && snapshot.phase !== 'finished') {
+        setCustomStatusMsg('Quiz decks can be swapped in the lobby or post-match podium.');
+        return;
+      }
+      sendHostAction('load_dive_code', { diveCode: code, mode: loadMode });
+      setCustomStatusMsg(`Loaded /d/${code.toUpperCase()}/ into room ✓`);
+      return;
+    }
+
     try {
       const res = await fetch(`/api/dives/${encodeURIComponent(code)}`);
       const data = (await res.json()) as { ok?: boolean; dive?: { config: unknown } };
-      if (!data.ok || !data.dive?.config) return;
-      const normalized = normalizeImportedDiveJson(data.dive.config);
-      if (!normalized) return;
-      setCustomDiveConfig(normalized);
-      setCustomDiveCode(code);
-      setDeckLabel(`Quiz /d/${code.toUpperCase()}/`);
-      setShowDeckDrawer(false);
-      if (mode !== 'live') {
-        rebuildLocalMatch({ targetMode: mode, dive: normalized, diveCode: code, standby: mode === 'bots' });
+      if (!data.ok || !data.dive?.config) {
+        setCustomStatusMsg(`Quiz /d/${code.toUpperCase()}/ was not found.`);
+        return;
       }
-    } catch {}
+      const normalized = normalizeImportedDiveJson(data.dive.config, { allowOpenPrompts: true });
+      if (!normalized) return;
+
+      if (loadMode === 'mix' && customDiveConfig) {
+        const merged: DiveConfig = {
+          ...customDiveConfig,
+          prompts: [...customDiveConfig.prompts, ...normalized.prompts].slice(0, 20),
+        };
+        setCustomDiveConfig(merged);
+        setCustomRounds(diveConfigToDrafts(merged));
+        setDeckLabel(`Mixed Deck (${merged.prompts.length} Rounds)`);
+        if (mode !== 'live') {
+          rebuildLocalMatch({ targetMode: mode, dive: merged, diveCode: code, standby: true });
+        } else {
+          setCustomStatusMsg(`Mixed /d/${code.toUpperCase()}/ (${merged.prompts.length} rounds) — ready to host!`);
+        }
+      } else {
+        setCustomDiveConfig(normalized);
+        setCustomDiveCode(code);
+        setCustomDeckTitle(normalized.title);
+        setCustomRounds(diveConfigToDrafts(normalized));
+        setDeckLabel(`Quiz /d/${code.toUpperCase()}/`);
+        setShowDeckDrawer(false);
+        if (mode !== 'live') {
+          rebuildLocalMatch({
+            targetMode: mode,
+            dive: normalized,
+            diveCode: code,
+            standby: mode === 'bots',
+          });
+        } else {
+          setCustomStatusMsg(`Loaded /d/${code.toUpperCase()}/ (${normalized.title}) — choose Auto-Match or Host below ✓`);
+        }
+      }
+    } catch {
+      setCustomStatusMsg('Failed to load quiz deck.');
+    }
+  }
+
+  function handleSendCrowdPrompt(e: Event) {
+    e.preventDefault();
+    const cleanPrompt = crowdPromptText.trim();
+    if (cleanPrompt.length < 3) return;
+
+    if (mode === 'live') {
+      if (wsRef.current?.readyState !== WebSocket.OPEN) return;
+      wsRef.current.send(
+        JSON.stringify({
+          type: 'crowd_submit_prompt',
+          prompt: cleanPrompt,
+          openJudge: crowdOpenJudge,
+          answersText: crowdOpenJudge ? '' : crowdAnswersText,
+        })
+      );
+      setCrowdPromptText('');
+      setCrowdAnswersText('');
+      setShowCrowdForm(false);
+      return;
+    }
+
+    // Local preview crowd toss
+    const nextRounds = [
+      ...customRounds,
+      {
+        id: `crowd-${Date.now()}`,
+        prompt: cleanPrompt,
+        openJudge: crowdOpenJudge,
+        answersText: crowdAnswersText,
+      },
+    ].slice(0, 20);
+    setCustomRounds(nextRounds);
+    setCrowdPromptText('');
+    setCrowdAnswersText('');
+    setShowCrowdForm(false);
   }
 
   function switchLocalMode(next: 'bots' | 'pass') {
@@ -1017,10 +1547,25 @@ export default function PufferPartyStage({
     window.location.href = `/p/${encodeURIComponent(match[1].toLowerCase())}/`;
   }
 
+  const blitzMsRemaining =
+    isBlitz && snapshot.roundEndsAtMs > 0 ? Math.max(0, snapshot.roundEndsAtMs - clockNowMs) : 0;
+  const blitzSecLabel = (blitzMsRemaining / 1000).toFixed(1);
+  const autoStartSec =
+    snapshot.autoStartAtMs > 0 ? Math.max(0, Math.ceil((snapshot.autoStartAtMs - clockNowMs) / 1000)) : 0;
+  const autoRematchSec =
+    snapshot.autoRematchAtMs > 0 ? Math.max(0, Math.ceil((snapshot.autoRematchAtMs - clockNowMs) / 1000)) : 0;
+
+  const disputeQueue =
+    snapshot.pendingDisputes && snapshot.pendingDisputes.length > 0
+      ? snapshot.pendingDisputes
+      : snapshot.pendingDispute
+        ? [snapshot.pendingDispute]
+        : [];
+
   return (
     <div
       ref={stageRef}
-      class={`pf-stage${kbOpen ? ' is-kb-open' : ''}${kbTight ? ' is-kb-tight' : ''}`}
+      class={`pf-stage${kbOpen ? ' is-kb-open' : ''}${kbTight ? ' is-kb-tight' : ''}${isBlitz ? ' is-blitz' : ''}`}
       data-phase={snapshot.phase}
       data-danger={snapshot.dangerStage}
       data-kb-open={kbOpen ? '1' : '0'}
@@ -1030,48 +1575,86 @@ export default function PufferPartyStage({
       <div class={`pf-danger-vignette is-${snapshot.dangerStage}`} aria-hidden="true" />
 
       <div class="pf-shell">
-        {/* Top Mode & Controls Ribbon */}
+        {/* Top Mode & Matchmaking Controls Ribbon */}
         <div class="pf-topbar">
           <div class="pf-mode-pills" role="group" aria-label="Game Mode">
+            <button
+              type="button"
+              class={`pf-mode-pill pf-mode-match${snapshot.isMatchmade ? ' is-active' : ''}`}
+              disabled={isMatchmaking || creatingRoom}
+              onClick={() => handleQuickMatch('public', rules.gameStyle || 'blitz')}
+            >
+              {isMatchmaking ? 'MATCHING...' : '⚡ QUICK MATCH'}
+            </button>
+            <button
+              type="button"
+              class={`pf-mode-pill pf-mode-live${mode === 'live' && !snapshot.isMatchmade ? ' is-active' : ''}`}
+              disabled={creatingRoom || isMatchmaking}
+              onClick={() => {
+                if (mode === 'live' && roomCode) {
+                  void handleCopyInvite();
+                } else {
+                  void handleHostLiveRoom();
+                }
+              }}
+            >
+              {creatingRoom
+                ? 'CREATING...'
+                : mode === 'live' && roomCode
+                  ? inviteCopied
+                    ? 'INVITE COPIED ✓'
+                    : `🔗 INVITE ${roomCode.toUpperCase()}`
+                  : '🔒 PRIVATE ROOM'}
+            </button>
             <button
               type="button"
               class={`pf-mode-pill${mode === 'bots' ? ' is-active' : ''}`}
               onClick={() => switchLocalMode('bots')}
             >
-              VS AI BOTS
+              🤖 VS BOTS
             </button>
             <button
               type="button"
               class={`pf-mode-pill${mode === 'pass' ? ' is-active' : ''}`}
               onClick={() => switchLocalMode('pass')}
             >
-              PASS &amp; PLAY
-            </button>
-            <button
-              type="button"
-              class={`pf-mode-pill pf-mode-live${mode === 'live' ? ' is-active' : ''}`}
-              disabled={creatingRoom}
-              onClick={handleHostLiveRoom}
-            >
-              {creatingRoom ? 'CREATING ROOM...' : mode === 'live' ? `LIVE ROOM ${roomCode.toUpperCase()}` : 'HOST LIVE ROOM'}
+              📱 PASS &amp; PLAY
             </button>
           </div>
 
           <div class="pf-topbar-tools">
+            <div class="pf-style-toggle" role="group" aria-label="Round Pacing Style">
+              <button
+                type="button"
+                class={`pf-mini-chip${rules.gameStyle === 'blitz' ? ' is-selected' : ''}`}
+                onClick={() => updateRule('gameStyle', 'blitz')}
+                title="Everyone answers at once before the shared wave fuse blows!"
+              >
+                ⚡ BLITZ
+              </button>
+              <button
+                type="button"
+                class={`pf-mini-chip${rules.gameStyle === 'classic' ? ' is-selected' : ''}`}
+                onClick={() => updateRule('gameStyle', 'classic')}
+                title="Classic hot-potato pass one player at a time"
+              >
+                🐡 CLASSIC
+              </button>
+            </div>
             <button
               type="button"
               class="btn-quiet ck-btn-compact pf-deck-toggle"
               aria-expanded={showDeckDrawer ? 'true' : 'false'}
               onClick={() => setShowDeckDrawer((s) => !s)}
             >
-              <Icon name="sliders" size={14} /> DECK &amp; RULES
+              <Icon name="sliders" size={14} /> DECK &amp; CUSTOMIZE
             </button>
           </div>
         </div>
 
-        {/* Collapsible Deck / Custom Quiz / Rules Drawer */}
+        {/* Collapsible Deck / Multi-Round Custom Studio / Rules Drawer */}
         {showDeckDrawer && (
-          <div class="pf-drawer ck-pixel-panel" role="region" aria-label="Deck and Party Rules">
+          <div class="pf-drawer ck-pixel-panel" role="region" aria-label="Deck, Custom Builder and Party Rules">
             <div class="pf-drawer-grid">
               <div class="pf-drawer-col">
                 <div class="pf-drawer-title">1. PACK PLAYLIST &amp; GLOBAL FILTER</div>
@@ -1085,7 +1668,7 @@ export default function PufferPartyStage({
                 </label>
                 <div class="pf-pack-chips">
                   {PUFFER_PACKS.filter((p) => !rules.globalOnly || p.globalFriendly).map((pack) => {
-                    const selected = !customDiveConfig && selectedPackIds.includes(pack.id);
+                    const selected = !customDiveConfig && !snapshot.isCustomDeck && selectedPackIds.includes(pack.id);
                     return (
                       <button
                         key={pack.id}
@@ -1102,7 +1685,7 @@ export default function PufferPartyStage({
               </div>
 
               <div class="pf-drawer-col">
-                <div class="pf-drawer-title">2. FUSE, HEARTS &amp; SPELLING</div>
+                <div class="pf-drawer-title">2. PACE, JUDGE MODE &amp; TABLE RULES</div>
                 <div class="pf-rule-row">
                   <span>Hearts:</span>
                   {([1, 2, 3] as const).map((h) => (
@@ -1115,9 +1698,7 @@ export default function PufferPartyStage({
                       {h}♥
                     </button>
                   ))}
-                </div>
-                <div class="pf-rule-row">
-                  <span>Fuse:</span>
+                  <span style={{ marginLeft: '6px' }}>Fuse:</span>
                   {(['chill', 'standard', 'chaos'] as FuseSpeedPreset[]).map((spd) => (
                     <button
                       key={spd}
@@ -1129,26 +1710,59 @@ export default function PufferPartyStage({
                     </button>
                   ))}
                 </div>
-                <div class="pf-rule-row">
-                  <span>Sudden Death:</span>
-                  {([0, 120, 180] as const).map((sd) => (
-                    <button
-                      key={sd}
-                      type="button"
-                      class={`pf-mini-chip${rules.suddenDeathSec === sd ? ' is-selected' : ''}`}
-                      onClick={() => updateRule('suddenDeathSec', sd)}
-                    >
-                      {sd === 0 ? 'OFF' : `${sd / 60}M`}
-                    </button>
-                  ))}
-                </div>
+                {!snapshot.isPublicMatch && (
+                  <>
+                    <div class="pf-rule-row">
+                      <span>Custom Judge:</span>
+                      {(
+                        [
+                          ['host_or_vote', 'HOST / VOTE'],
+                          ['trust_open', 'OPEN TRUST'],
+                          ['strict_list', 'STRICT LIST'],
+                        ] as Array<[CustomJudgeMode, string]>
+                      ).map(([jm, lbl]) => (
+                        <button
+                          key={jm}
+                          type="button"
+                          class={`pf-mini-chip${rules.customJudgeMode === jm ? ' is-selected' : ''}`}
+                          onClick={() => updateRule('customJudgeMode', jm)}
+                        >
+                          {lbl}
+                        </button>
+                      ))}
+                    </div>
+                    <div class="pf-rule-row">
+                      <span>Max Seats:</span>
+                      {([8, 16, 24] as const).map((cap) => (
+                        <button
+                          key={cap}
+                          type="button"
+                          class={`pf-mini-chip${rules.maxPlayers === cap ? ' is-selected' : ''}`}
+                          onClick={() => updateRule('maxPlayers', cap)}
+                        >
+                          {cap}
+                        </button>
+                      ))}
+                    </div>
+                    <label class="pf-check-row">
+                      <input
+                        type="checkbox"
+                        checked={rules.allowCrowdPrompts}
+                        onChange={(e) =>
+                          updateRule('allowCrowdPrompts', (e.currentTarget as HTMLInputElement).checked)
+                        }
+                      />
+                      <span>Allow guests to toss custom round prompts in lobby</span>
+                    </label>
+                  </>
+                )}
                 <label class="pf-check-row">
                   <input
                     type="checkbox"
                     checked={rules.strictSpelling}
                     onChange={(e) => updateRule('strictSpelling', (e.currentTarget as HTMLInputElement).checked)}
                   />
-                  <span>Strict Spelling (no fuzzy autocorrect)</span>
+                  <span>Strict Spelling (disable fuzzy autocorrect)</span>
                 </label>
               </div>
             </div>
@@ -1157,7 +1771,7 @@ export default function PufferPartyStage({
               {mode === 'pass' && (
                 <div class="pf-inline-form">
                   <label for={`${uid}-pass-names`} class="pf-inline-lbl">
-                    Pass Players (comma-separated):
+                    Pass Players:
                   </label>
                   <input
                     id={`${uid}-pass-names`}
@@ -1176,7 +1790,25 @@ export default function PufferPartyStage({
                 </div>
               )}
 
-              <form class="pf-inline-form" onSubmit={handleLoadDiveByCode}>
+              {/* My Saved /d/ Quizzes Quick Pick */}
+              {ownedDives.length > 0 && (
+                <div class="pf-owned-dives">
+                  <span class="pf-inline-lbl">My Saved Quizzes:</span>
+                  {ownedDives.slice(0, 6).map((od) => (
+                    <button
+                      key={od.id}
+                      type="button"
+                      class="pf-mini-chip"
+                      onClick={() => handleLoadDiveByCode(od.id, 'replace')}
+                      title={`Load /d/${od.id}/`}
+                    >
+                      /{od.id.toUpperCase()}/ · {od.title.slice(0, 18)}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div class="pf-inline-form">
                 <label for={`${uid}-load-dive`} class="pf-inline-lbl">
                   Pull /d/ Quiz Code:
                 </label>
@@ -1185,41 +1817,168 @@ export default function PufferPartyStage({
                   type="text"
                   value={joinDiveCodeInput}
                   onInput={(e) => setJoinDiveCodeInput((e.currentTarget as HTMLInputElement).value)}
-                  placeholder="e.g. d7pu3f"
+                  placeholder="e.g. cakp8c"
                   class="ck-pixel-input pf-compact-input"
                 />
-                <button type="submit" class="btn-cyan ck-btn-compact">
-                  LOAD QUIZ DECK
+                <button
+                  type="button"
+                  class="btn-cyan ck-btn-compact"
+                  onClick={() => handleLoadDiveByCode(joinDiveCodeInput, 'replace')}
+                >
+                  REPLACE DECK
                 </button>
                 <button
                   type="button"
                   class="btn-quiet ck-btn-compact"
+                  onClick={() => handleLoadDiveByCode(joinDiveCodeInput, 'mix')}
+                >
+                  + MIX IN
+                </button>
+                <button
+                  type="button"
+                  class="btn-descend ck-btn-compact"
                   onClick={() => setShowCustomBuilder((v) => !v)}
                 >
-                  {showCustomBuilder ? 'HIDE QUICK CUSTOM' : '+ QUICK CUSTOM TOPIC'}
+                  {showCustomBuilder ? 'HIDE MULTI-ROUND STUDIO' : '✨ OPEN CUSTOM DECK STUDIO'}
                 </button>
-              </form>
+              </div>
 
               {showCustomBuilder && (
-                <form class="pf-quick-custom-form" onSubmit={applyQuickCustomPrompt}>
-                  <input
-                    type="text"
-                    value={customPromptInput}
-                    onInput={(e) => setCustomPromptInput((e.currentTarget as HTMLInputElement).value)}
-                    placeholder="Custom prompt question..."
-                    class="ck-pixel-input"
-                  />
-                  <textarea
-                    rows={4}
-                    value={customAnswersInput}
-                    onInput={(e) => setCustomAnswersInput((e.currentTarget as HTMLTextAreaElement).value)}
-                    placeholder="One answer per line: Answer, tier"
-                    class="ck-bulk-textarea"
-                  />
-                  <button type="submit" class="btn-descend ck-btn-compact">
-                    PLAY CUSTOM TOPIC NOW →
-                  </button>
-                </form>
+                <div class="pf-custom-studio">
+                  <div class="pf-studio-head">
+                    <input
+                      type="text"
+                      value={customDeckTitle}
+                      maxLength={60}
+                      onInput={(e) => setCustomDeckTitle((e.currentTarget as HTMLInputElement).value)}
+                      placeholder="Custom Deck Title..."
+                      class="ck-pixel-input pf-studio-title-input"
+                    />
+                    <button
+                      type="button"
+                      class="btn-quiet ck-btn-compact"
+                      disabled={customRounds.length >= 20}
+                      onClick={() =>
+                        setCustomRounds((prev) => [
+                          ...prev,
+                          {
+                            id: `round-${prev.length + 1}-${Date.now().toString(36).slice(-3)}`,
+                            prompt: '',
+                            openJudge: false,
+                            answersText: '',
+                          },
+                        ])
+                      }
+                    >
+                      + ADD ROUND ({customRounds.length}/20)
+                    </button>
+                  </div>
+
+                  <div class="pf-studio-rounds">
+                    {customRounds.map((rd, idx) => (
+                      <div key={rd.id} class="pf-studio-round-card">
+                        <div class="pf-studio-round-top">
+                          <strong>Round {idx + 1}</strong>
+                          <label class="pf-check-row pf-check-compact">
+                            <input
+                              type="checkbox"
+                              checked={rd.openJudge}
+                              onChange={(e) => {
+                                const checked = (e.currentTarget as HTMLInputElement).checked;
+                                setCustomRounds((prev) =>
+                                  prev.map((x, i) => (i === idx ? { ...x, openJudge: checked } : x))
+                                );
+                              }}
+                            />
+                            <span>Open Party Topic (no answer list needed)</span>
+                          </label>
+                          {customRounds.length > 1 && (
+                            <button
+                              type="button"
+                              class="pf-seat-kick"
+                              onClick={() => setCustomRounds((prev) => prev.filter((_, i) => i !== idx))}
+                            >
+                              × REMOVE
+                            </button>
+                          )}
+                        </div>
+                        <input
+                          type="text"
+                          value={rd.prompt}
+                          maxLength={120}
+                          onInput={(e) => {
+                            const val = (e.currentTarget as HTMLInputElement).value;
+                            setCustomRounds((prev) =>
+                              prev.map((x, i) => (i === idx ? { ...x, prompt: val } : x))
+                            );
+                          }}
+                          placeholder="Type round prompt question (e.g. Name something Alex always forgets)..."
+                          class="ck-pixel-input"
+                        />
+                        {!rd.openJudge && (
+                          <textarea
+                            rows={3}
+                            value={rd.answersText}
+                            onInput={(e) => {
+                              const val = (e.currentTarget as HTMLTextAreaElement).value;
+                              setCustomRounds((prev) =>
+                                prev.map((x, i) => (i === idx ? { ...x, answersText: val } : x))
+                              );
+                            }}
+                            placeholder="Optional/graded answers (1 per line): Word | tier | optional fun note"
+                            class="ck-bulk-textarea"
+                          />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  <div class="pf-studio-actions">
+                    {isConnectedLiveRoom ? (
+                      isHost && (
+                        <button
+                          type="button"
+                          class="btn-descend ck-btn-compact"
+                          onClick={() => applyCustomDeckAction(false)}
+                        >
+                          SYNC DECK TO LIVE ROOM ✓
+                        </button>
+                      )
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          class="btn-cyan ck-btn-compact"
+                          disabled={creatingRoom}
+                          onClick={() => applyCustomDeckAction(true)}
+                        >
+                          {creatingRoom ? 'CREATING...' : '🔒 HOST PRIVATE LIVE ROOM'}
+                        </button>
+                        <button
+                          type="button"
+                          class="btn-descend ck-btn-compact"
+                          onClick={() => applyCustomDeckAction(false)}
+                        >
+                          🤖 PLAY VS BOTS NOW →
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      class="btn-quiet ck-btn-compact"
+                      disabled={savingPermanentDive}
+                      onClick={handleSavePermanentCustomDive}
+                    >
+                      {savingPermanentDive ? 'SAVING...' : '💾 SAVE PERMANENT /D/ LINK'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {customStatusMsg && (
+                <p class="ck-copy-tip-inline" role="status">
+                  {customStatusMsg}
+                </p>
               )}
             </div>
           </div>
@@ -1227,13 +1986,65 @@ export default function PufferPartyStage({
 
         {/* Bare /p/ Entry Hub OR Wait-to-Join / Connecting Card on /p/:code/ */}
         {needsLiveRoomHub ? (
-          <div class="pf-join-card ck-pixel-panel">
-            <span class="ck-section-kicker">LIVE MULTIPLAYER ARENA · 2–8 PLAYERS</span>
-            <h2 class="pf-join-title">Host or Join a Private Puffer Party Room</h2>
+          <div key="live-hub" class="pf-join-card ck-pixel-panel">
+            {(customDiveCode || customDiveConfig) && (
+              <div class="pf-custom-hub-banner" role="region" aria-label="Loaded custom quiz launch options">
+                <span class="ck-section-kicker">
+                  {customDiveCode
+                    ? `LOADED CUSTOM QUIZ /D/${customDiveCode.toUpperCase()}/`
+                    : 'LOADED CUSTOM DECK'}
+                  {customDiveConfig ? ` · ${customDiveConfig.prompts.length} ROUNDS` : ''}
+                </span>
+                <h3 class="pf-custom-hub-title">{customDiveConfig?.title || deckLabel}</h3>
+                <div class="pf-hub-quick-row">
+                  {customDiveCode && (
+                    <button
+                      type="button"
+                      class="btn-descend"
+                      disabled={isMatchmaking || creatingRoom}
+                      onClick={() => handleQuickMatch('dive', rules.gameStyle || 'blitz', customDiveCode)}
+                    >
+                      {isMatchmaking ? 'MATCHING...' : '⚡ PLAY THIS QUIZ LIVE TOGETHER (AUTO-MATCH) →'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    class="btn-cyan"
+                    disabled={creatingRoom || isMatchmaking}
+                    onClick={() => handleHostLiveRoom()}
+                  >
+                    {creatingRoom ? 'CREATING...' : '🔒 HOST PRIVATE ROOM WITH THIS QUIZ →'}
+                  </button>
+                  <button type="button" class="btn-quiet" onClick={() => switchLocalMode('bots')}>
+                    🤖 PLAY THIS QUIZ VS AI BOTS
+                  </button>
+                </div>
+              </div>
+            )}
+            <span class="ck-section-kicker">LIVE ONLINE MULTIPLAYER · PUBLIC QUICK MATCH &amp; 24-SEAT CUSTOM ROOMS</span>
+            <h2 class="pf-join-title">Match Online Instantly or Host Your Own Custom Arena</h2>
             <p class="pf-join-meta">
-              Paste a 6-character room code or <code>/p/</code> link from Discord or iMessage, or launch a fresh live
-              room in one tap.
+              Jump into Simultaneous Blitz Quick Match with live players &amp; AI rivals, or enter a 6-character
+              room code from your group chat.
             </p>
+            <div class="pf-hub-quick-row">
+              <button
+                type="button"
+                class="btn-descend"
+                disabled={isMatchmaking}
+                onClick={() => handleQuickMatch('public', 'blitz')}
+              >
+                {isMatchmaking ? 'FINDING ARENA...' : '⚡ QUICK MATCH (BLITZ ALL-PLAY) →'}
+              </button>
+              <button
+                type="button"
+                class="btn-cyan"
+                disabled={isMatchmaking}
+                onClick={() => handleQuickMatch('public', 'classic')}
+              >
+                🐡 QUICK MATCH (CLASSIC PASS)
+              </button>
+            </div>
             <form class="pf-join-form" onSubmit={handleNavigateLiveCode}>
               <label for={`${uid}-live-code`} class="visually-hidden">
                 6-character room code or /p/ link
@@ -1257,33 +2068,51 @@ export default function PufferPartyStage({
             <div class="pf-lobby-footer">
               <button
                 type="button"
-                class="btn-descend"
+                class="btn-quiet"
                 disabled={creatingRoom}
-                onClick={handleHostLiveRoom}
+                onClick={() => handleHostLiveRoom()}
               >
-                {creatingRoom ? 'CREATING ROOM...' : 'CREATE NEW PRIVATE ROOM →'}
+                {creatingRoom ? 'CREATING ROOM...' : '🔒 HOST PRIVATE CUSTOM ROOM →'}
+              </button>
+              <button
+                type="button"
+                class="btn-quiet"
+                onClick={() => {
+                  setShowDeckDrawer(true);
+                  setShowCustomBuilder(true);
+                }}
+              >
+                ✨ OPEN CUSTOM DECK STUDIO
               </button>
               <button type="button" class="btn-quiet" onClick={() => switchLocalMode('bots')}>
-                Or play vs AI Bots
+                Play vs AI Bots
               </button>
             </div>
             {liveError && <p class="ck-error-msg">{liveError}</p>}
           </div>
         ) : connectingOrFailedLive ? (
-          <div class="pf-join-card ck-pixel-panel">
+          <div key="live-connecting" class="pf-join-card ck-pixel-panel">
             <span class="ck-section-kicker">LIVE PUFFER PARTY · ROOM {roomCode.toUpperCase()}</span>
             <h2 class="pf-join-title">
               {wsStatus === 'connecting' ? 'Connecting to Live Room...' : 'Unable to Reconnect to Room'}
             </h2>
             <p class="pf-join-meta">
               {wsStatus === 'connecting'
-                ? 'Syncing player seats, hearts, and hidden fuse via Cloudflare edge WebSockets...'
+                ? 'Syncing player seats, hearts, and wave clock via Cloudflare edge WebSockets...'
                 : liveError || 'This room may have expired after 10 minutes of inactivity.'}
             </p>
             {wsStatus !== 'connecting' && (
               <div class="pf-lobby-footer">
-                <button type="button" class="btn-descend" disabled={creatingRoom} onClick={handleHostLiveRoom}>
-                  {creatingRoom ? 'CREATING ROOM...' : 'HOST NEW LIVE ROOM →'}
+                <button
+                  type="button"
+                  class="btn-descend"
+                  disabled={isMatchmaking}
+                  onClick={() => handleQuickMatch('public', 'blitz')}
+                >
+                  ⚡ QUICK MATCH ONLINE →
+                </button>
+                <button type="button" class="btn-cyan" disabled={creatingRoom} onClick={() => handleHostLiveRoom()}>
+                  {creatingRoom ? 'CREATING...' : 'HOST NEW PRIVATE ROOM'}
                 </button>
                 <button type="button" class="btn-quiet" onClick={() => switchLocalMode('bots')}>
                   Play vs AI Bots
@@ -1292,13 +2121,15 @@ export default function PufferPartyStage({
             )}
           </div>
         ) : waitingForJoin ? (
-          <div class="pf-join-card ck-pixel-panel">
+          <div key="live-join" class="pf-join-card ck-pixel-panel">
             <span class="ck-section-kicker">LIVE PUFFER PARTY INVITE · ROOM {roomCode.toUpperCase()}</span>
-            <h2 class="pf-join-title">{liveMeta?.title || 'Join Private Puffer Party'}</h2>
+            <h2 class="pf-join-title">{liveMeta?.title || 'Join Live Puffer Party'}</h2>
             <p class="pf-join-meta">
               Hosted by <strong>{liveMeta?.hostName || 'Host'}</strong> ·{' '}
               {liveMeta?.exists
-                ? `${(liveMeta.humanCount || 0) + (liveMeta.botCount || 0)}/8 seats active`
+                ? `${(liveMeta.humanCount || 0) + (liveMeta.botCount || 0)}/${liveMeta.maxPlayers || 8} seats active · ${
+                    liveMeta.gameStyle === 'blitz' ? '⚡ Simultaneous Blitz' : '🐡 Classic Pass'
+                  }`
                 : 'Live multiplayer room'}
             </p>
             <form class="pf-join-form" onSubmit={handleJoinExistingLiveRoom}>
@@ -1329,9 +2160,21 @@ export default function PufferPartyStage({
             <div class="pf-lobby-head">
               <div>
                 <span class="ck-section-kicker">
-                  PRIVATE DO ROOM · CODE {snapshot.code.toUpperCase()} · {wsStatus === 'open' ? 'LIVE CONNECTED' : wsStatus.toUpperCase()}
+                  {snapshot.isPublicMatch
+                    ? 'PUBLIC ONLINE MATCHMAKING'
+                    : snapshot.customDiveCode
+                      ? `CUSTOM QUIZ /D/${snapshot.customDiveCode.toUpperCase()}/`
+                      : 'PRIVATE CUSTOM ROOM'}{' '}
+                  · {snapshot.code.toUpperCase()} ·{' '}
+                  {snapshot.rules.gameStyle === 'blitz' ? '⚡ BLITZ ALL-PLAY' : '🐡 CLASSIC PASS'} ·{' '}
+                  {wsStatus === 'open' ? 'LIVE' : wsStatus.toUpperCase()}
                 </span>
                 <h2 class="pf-join-title">{snapshot.title}</h2>
+                {snapshot.isMatchmade && autoStartSec > 0 && (
+                  <p class="pf-autostart-banner">
+                    ⏱ Matchmaking ready — auto-starting in <strong>{autoStartSec}s</strong> (or host can start now!)
+                  </p>
+                )}
               </div>
               <div class="pf-invite-actions">
                 <button
@@ -1342,12 +2185,97 @@ export default function PufferPartyStage({
                 >
                   {inviteCopied ? 'INVITE COPIED ✓' : 'COPY INVITE LINK'}
                 </button>
+                {isHost && !snapshot.isPublicMatch && (
+                  <button
+                    type="button"
+                    class="btn-quiet ck-btn-compact"
+                    onClick={() => {
+                      setShowDeckDrawer(true);
+                      setShowCustomBuilder(true);
+                    }}
+                  >
+                    ✨ EDIT CUSTOM DECK
+                  </button>
+                )}
               </div>
             </div>
             {inviteCopyStatus && <p class="ck-copy-tip-inline" role="status">{inviteCopyStatus}</p>}
             {liveError && <p class="ck-error-msg">{liveError}</p>}
 
-            <div class="pf-seat-ring">
+            {/* Queued Custom / Pack Prompts Preview + Guest Crowd Toss */}
+            <div class="pf-lobby-rounds">
+              <div class="pf-lobby-rounds-head">
+                <strong>Queued Rounds ({snapshot.lobbyPrompts?.length || 1})</strong>
+                {!snapshot.isPublicMatch && snapshot.rules.allowCrowdPrompts && (
+                  <button
+                    type="button"
+                    class="pf-mini-chip is-selected"
+                    onClick={() => setShowCrowdForm((v) => !v)}
+                  >
+                    {showCrowdForm ? 'Cancel' : '➕ Toss a Custom Prompt'}
+                  </button>
+                )}
+              </div>
+              <div class="pf-lobby-prompt-pills">
+                {(snapshot.lobbyPrompts || []).map((pr, idx) => (
+                  <div key={pr.id} class="pf-lobby-prompt-pill">
+                    <span>
+                      <strong>R{idx + 1}:</strong> {pr.prompt}
+                    </span>
+                    <small>
+                      {pr.openJudge ? 'Open Topic' : `${pr.totalAnswers} ans`}
+                      {pr.authorName ? ` · by ${pr.authorName}` : ''}
+                    </small>
+                    {isHost && !snapshot.isPublicMatch && (snapshot.lobbyPrompts?.length || 0) > 1 && (
+                      <button
+                        type="button"
+                        class="pf-pill-del"
+                        aria-label={`Remove round ${idx + 1}`}
+                        onClick={() => sendHostAction('remove_prompt', { promptId: pr.id })}
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {showCrowdForm && !snapshot.isPublicMatch && snapshot.rules.allowCrowdPrompts && (
+                <form class="pf-crowd-form" onSubmit={handleSendCrowdPrompt}>
+                  <input
+                    type="text"
+                    value={crowdPromptText}
+                    maxLength={120}
+                    onInput={(e) => setCrowdPromptText((e.currentTarget as HTMLInputElement).value)}
+                    placeholder="Toss a round question for the group (e.g. Best 2am diner order)..."
+                    class="ck-pixel-input"
+                  />
+                  <label class="pf-check-row pf-check-compact">
+                    <input
+                      type="checkbox"
+                      checked={crowdOpenJudge}
+                      onChange={(e) => setCrowdOpenJudge((e.currentTarget as HTMLInputElement).checked)}
+                    />
+                    <span>Open Party Topic (any clean answer works)</span>
+                  </label>
+                  {!crowdOpenJudge && (
+                    <textarea
+                      rows={2}
+                      value={crowdAnswersText}
+                      onInput={(e) => setCrowdAnswersText((e.currentTarget as HTMLTextAreaElement).value)}
+                      placeholder="Optional starter answers, one per line..."
+                      class="ck-bulk-textarea"
+                    />
+                  )}
+                  <button type="submit" class="btn-cyan ck-btn-compact">
+                    ADD ROUND TO ROOM →
+                  </button>
+                </form>
+              )}
+            </div>
+
+            {/* Player Seat Ring (supports up to 24 players cleanly!) */}
+            <div class={`pf-seat-ring${snapshot.rules.maxPlayers > 8 ? ' is-compact-grid' : ''}`}>
               {snapshot.players.map((p) => (
                 <div
                   key={p.id}
@@ -1357,7 +2285,7 @@ export default function PufferPartyStage({
                     <strong>{p.name}</strong>
                     {p.id === snapshot.hostId && <span class="pf-badge pf-badge-host">HOST</span>}
                     {p.isBot && <span class="pf-badge pf-badge-bot">{(p.botStyle || 'varsity').toUpperCase()}</span>}
-                    {!p.connected && <span class="pf-badge pf-badge-dc">OFFLINE</span>}
+                    {!p.connected && <span class="pf-badge pf-badge-dc">JOINING</span>}
                   </div>
                   <div class="pf-seat-hearts">
                     {'♥'.repeat(p.hearts)} · {rules.fuseSpeed.toUpperCase()}
@@ -1366,7 +2294,9 @@ export default function PufferPartyStage({
                     <button
                       type="button"
                       class="pf-seat-kick"
-                      onClick={() => sendHostAction(p.isBot ? 'remove_bot' : 'kick_player', p.isBot ? { botId: p.id } : { targetId: p.id })}
+                      onClick={() =>
+                        sendHostAction(p.isBot ? 'remove_bot' : 'kick_player', p.isBot ? { botId: p.id } : { targetId: p.id })
+                      }
                     >
                       REMOVE
                     </button>
@@ -1381,7 +2311,7 @@ export default function PufferPartyStage({
                   <button
                     type="button"
                     class="btn-quiet ck-btn-compact"
-                    disabled={snapshot.players.length >= 8}
+                    disabled={snapshot.players.length >= Math.min(8, snapshot.rules.maxPlayers)}
                     onClick={() => sendHostAction('add_bot')}
                   >
                     + ADD AI BOT
@@ -1391,11 +2321,16 @@ export default function PufferPartyStage({
                     class="btn-descend"
                     onClick={() => sendHostAction('start_match')}
                   >
-                    START PUFFER PARTY ({snapshot.players.length} PLAYERS) →
+                    START {snapshot.rules.gameStyle === 'blitz' ? 'BLITZ' : 'PARTY'} ({snapshot.players.length}/
+                    {snapshot.rules.maxPlayers} SEATS) →
                   </button>
                 </>
               ) : (
-                <p class="pf-wait-copy">Waiting for host to start the match... Share the invite link with up to 8 players!</p>
+                <p class="pf-wait-copy">
+                  {snapshot.isMatchmade && autoStartSec > 0
+                    ? `Match auto-starting in ${autoStartSec}s — get ready to type fast!`
+                    : `Waiting for ${snapshot.players.find((p) => p.id === snapshot.hostId)?.name || 'host'} to start (${snapshot.players.length}/${snapshot.rules.maxPlayers} seats)...`}
+                </p>
               )}
             </div>
           </div>
@@ -1410,9 +2345,10 @@ export default function PufferPartyStage({
                 👑 {snapshot.summary?.winnerName || 'Survivor'} Outlasted the Puffer!
               </h2>
               <p>
-                {snapshot.summary?.longestRally || snapshot.longestRally} longest pass streak ·{' '}
-                {snapshot.summary?.totalWordsPlayed || snapshot.totalWordsPlayed} words cleared ·{' '}
+                {snapshot.summary?.longestRally || snapshot.longestRally} longest rally ·{' '}
+                {snapshot.summary?.totalWordsPlayed || snapshot.totalWordsPlayed} answers played ·{' '}
                 {snapshot.summary?.durationSec || 0}s battle
+                {snapshot.isMatchmade && autoRematchSec > 0 ? ` · Next match in ${autoRematchSec}s` : ''}
               </p>
             </div>
 
@@ -1424,17 +2360,16 @@ export default function PufferPartyStage({
               </div>
               <div class="pf-stat-box is-clutch">
                 <span>🟨 COLDEST CLUTCH ANSWER</span>
-                <strong>
-                  {snapshot.customDiveCode
-                    ? TIER_META[snapshot.summary?.clutchTier || 'schooler'].label
-                    : snapshot.summary?.clutchWord || '—'}
-                </strong>
-                <small>by {snapshot.summary?.clutchPlayerName || 'Player'}</small>
+                <strong>{snapshot.summary?.clutchWord || '—'}</strong>
+                <small>
+                  by {snapshot.summary?.clutchPlayerName || 'Player'}
+                  {snapshot.summary?.clutchTier ? ` (${TIER_META[snapshot.summary.clutchTier].shortLabel})` : ''}
+                </small>
               </div>
             </div>
 
             <div class="pf-podium-actions">
-              {(!mode || mode !== 'live' || isHost) && (
+              {(mode !== 'live' || isHost) && (
                 <button type="button" class="btn-descend" onClick={handleRematch}>
                   PLAY REMATCH ⟲
                 </button>
@@ -1443,12 +2378,22 @@ export default function PufferPartyStage({
                 SAVE 9:16 PARTY CARD
               </button>
               {mode !== 'live' ? (
-                <button type="button" class="btn-quiet" onClick={handleHostLiveRoom}>
-                  HOST LIVE ROOM →
+                <button type="button" class="btn-quiet" onClick={() => handleHostLiveRoom()}>
+                  HOST PRIVATE LIVE ROOM →
                 </button>
               ) : (
                 <button type="button" class="btn-quiet" onClick={handleCopyInvite}>
                   {inviteCopied ? 'COPIED ✓' : 'COPY ROOM INVITE'}
+                </button>
+              )}
+              {snapshot.isCustomDeck && !snapshot.customDiveCode && mode === 'live' && isHost && (
+                <button
+                  type="button"
+                  class="btn-quiet"
+                  disabled={savingPermanentDive}
+                  onClick={handleSavePermanentCustomDive}
+                >
+                  {savingPermanentDive ? 'SAVING...' : '💾 SAVE PERMANENT /D/ LINK'}
                 </button>
               )}
               <a
@@ -1458,6 +2403,7 @@ export default function PufferPartyStage({
                 CUSTOMIZE IN MAKER →
               </a>
             </div>
+            {matchmakeNote && <p class="ck-copy-tip-inline">{matchmakeNote}</p>}
             {cardStatus && (
               <p class="ck-copy-tip-inline" role="status" data-card-ready={cardPreviewUrl ? '1' : '0'}>
                 {cardStatus}
@@ -1465,27 +2411,40 @@ export default function PufferPartyStage({
             )}
           </div>
         ) : (
-          /* Active Hot-Potato Arena (Turn / Countdown / Exploding) */
+          /* Active Hot-Potato / Simultaneous Blitz Arena */
           <div class="pf-arena">
-            {/* Compact Seat Ring */}
-            <div class="pf-seat-strip" role="list" aria-label="Players in match">
+            {/* Compact Responsive Seat Strip (supports 2..24 players cleanly!) */}
+            <div class={`pf-seat-strip${snapshot.players.length > 8 ? ' is-many' : ''}`} role="list" aria-label="Players in match">
               {snapshot.players.map((p) => {
-                const isTurn = p.id === snapshot.turnPlayerId && p.alive && snapshot.phase === 'turn';
-                const typing = liveTypingByPlayer[p.id] || '';
+                const isTurn = !isBlitz && p.id === snapshot.turnPlayerId && p.alive && snapshot.phase === 'turn';
+                const typing = !isBlitz ? liveTypingByPlayer[p.id] || '' : '';
                 return (
                   <div
                     key={p.id}
                     role="listitem"
-                    class={`pf-player-pill${isTurn ? ' is-turn' : ''}${!p.alive ? ' is-out' : ''}${p.id === myPlayerId && mode !== 'pass' ? ' is-self' : ''}`}
+                    class={`pf-player-pill${isTurn ? ' is-turn' : ''}${p.safeThisRound ? ' is-safe' : ''}${!p.alive ? ' is-out' : ''}${p.id === myPlayerId && mode !== 'pass' ? ' is-self' : ''}`}
                   >
                     <div class="pf-pill-row">
                       <span class="pf-pill-name">{p.name}</span>
                       <span class="pf-pill-hearts" aria-label={`${p.hearts} hearts`}>
-                        {p.alive ? '♥'.repeat(p.hearts) + '♡'.repeat(Math.max(0, rules.startingHearts - p.hearts)) : '💀'}
+                        {p.alive
+                          ? '♥'.repeat(p.hearts) + '♡'.repeat(Math.max(0, rules.startingHearts - p.hearts))
+                          : '💀'}
                       </span>
                     </div>
-                    <div class="pf-charge-track" title={`Extra-Heart Meter: ${p.heartCharge}%`}>
-                      <div class="pf-charge-fill" style={{ width: `${Math.min(100, p.heartCharge)}%` }} />
+                    <div class="pf-pill-subrow">
+                      <div class="pf-charge-track" title={`Extra-Heart Meter: ${p.heartCharge}%`}>
+                        <div class="pf-charge-fill" style={{ width: `${Math.min(100, p.heartCharge)}%` }} />
+                      </div>
+                      {isBlitz && p.alive && (
+                        <span class={`pf-safe-badge${p.safeThisRound ? ' is-locked' : ''}`}>
+                          {p.safeThisRound
+                            ? (p.roundWordsCount || 1) > 1
+                              ? `⚡ ×${p.roundWordsCount}`
+                              : '✓ SAFE'
+                            : 'OPEN'}
+                        </span>
+                      )}
                     </div>
                     {isTurn && typing && (
                       <div class="pf-live-bubble">
@@ -1498,27 +2457,53 @@ export default function PufferPartyStage({
               })}
             </div>
 
-            {/* Active Prompt Card + Center Pufferfish */}
+            {/* Active Prompt Card + Center Pufferfish + Blitz Clock */}
             <div class="pf-center-stage">
               <div class="pf-prompt-banner">
                 <div class="pf-prompt-meta">
-                  <span>{snapshot.currentPrompt.badge}</span>
                   <span>
-                    RALLY {snapshot.rallyCount} · {snapshot.currentPrompt.remainingAnswers} LEFT
+                    {snapshot.currentPrompt.badge}
+                    {snapshot.currentPrompt.authorName ? ` · by ${snapshot.currentPrompt.authorName}` : ''}
+                  </span>
+                  <span>
+                    {isBlitz
+                      ? `${snapshot.safeCount}/${snapshot.aliveCount} SAFE`
+                      : `RALLY ${snapshot.rallyCount}`}
+                    {!snapshot.currentPrompt.openJudge && snapshot.currentPrompt.totalAnswers > 0
+                      ? ` · ${snapshot.currentPrompt.remainingAnswers} LEFT`
+                      : ' · 🎉 OPEN TOPIC'}
                     {snapshot.suddenDeathActive ? ' · ⚡ SUDDEN DEATH' : ''}
                   </span>
                 </div>
                 <h2 class="pf-prompt-heading">{snapshot.currentPrompt.prompt}</h2>
+                {isBlitz && (
+                  <div class="pf-blitz-wave-bar">
+                    <span class="pf-wave-mode-chip">
+                      {snapshot.waveClaimMode === 'independent_blind'
+                        ? '🔒 BLIND ROUND — NO SPOILERS'
+                        : snapshot.waveClaimMode === 'trust_open'
+                          ? '🎉 OPEN PARTY TOPIC — ANY CLEAN ANSWER'
+                          : '⚡ SHARED RACE — FIRST TAKES IT'}
+                    </span>
+                    {snapshot.phase === 'turn' && snapshot.roundEndsAtMs > 0 && (
+                      <span class={`pf-blitz-clock is-${snapshot.dangerStage}`}>
+                        ⏱ {blitzSecLabel}s
+                      </span>
+                    )}
+                  </div>
+                )}
                 {passRevealBanner && <div class="pf-pass-handoff">{passRevealBanner}</div>}
               </div>
 
               <div class="pf-puffer-center">
                 {snapshot.phase === 'countdown' ? (
-                  <div class="pf-countdown-badge">GET READY! 🐡</div>
+                  <div class="pf-countdown-badge">
+                    {isBlitz ? 'BLITZ ROUND IN 3... 2... 🐡' : 'GET READY! 🐡'}
+                  </div>
                 ) : (
                   <PufferMascot
                     stage={snapshot.dangerStage}
-                    size={kbOpen ? 68 : 114}
+                    size={kbOpen ? 64 : 108}
                     suddenDeath={snapshot.suddenDeathActive}
                     isTyping={Boolean(guessText || activeTypingText)}
                   />
@@ -1526,12 +2511,35 @@ export default function PufferPartyStage({
 
                 <div class={`pf-turn-callout is-${snapshot.dangerStage}`}>
                   {snapshot.phase === 'exploding' && snapshot.lastExplosion ? (
-                    <span>
-                      💥 BOOM on <strong>{snapshot.lastExplosion.victimName}</strong>! (
-                      {snapshot.lastExplosion.heartsRemaining}♥ left)
-                    </span>
+                    snapshot.lastExplosion.squadClear ? (
+                      <span>🎉 <strong>PERFECT SQUAD CLEAR!</strong> Next wave coming up...</span>
+                    ) : (
+                      <span>
+                        💥 BOOM on <strong>{snapshot.lastExplosion.victimName}</strong>! (
+                        {snapshot.lastExplosion.heartsRemaining}♥ left)
+                      </span>
+                    )
                   ) : warmStandby && mode === 'bots' ? (
-                    <span>🎯 YOUR TURN — Type any answer &amp; press Enter to ignite the puffer!</span>
+                    <span>🎯 Type any answer &amp; press Enter to ignite the puffer!</span>
+                  ) : isBlitz ? (
+                    mePlayer?.safeThisRound ? (
+                      isBlindRound ? (
+                        <span>
+                          🔒 <strong>LOCKED IN!</strong> Blind answers revealed at 0.0s ({snapshot.safeCount}/
+                          {snapshot.aliveCount} safe)
+                        </span>
+                      ) : (
+                        <span>
+                          ✓ <strong>SAFE THIS WAVE!</strong> Keep typing extra unique words for ⚡ Overdrive hearts!
+                        </span>
+                      )
+                    ) : mePlayer?.alive === false ? (
+                      <span>👀 Eliminated — cheering from the deep!</span>
+                    ) : (
+                      <span>
+                        ⚡ <strong>EVERYONE TYPE AT ONCE!</strong> Lock in an answer before <strong>{blitzSecLabel}s</strong>!
+                      </span>
+                    )
                   ) : isMyTurn ? (
                     <span>
                       🔥 <strong>YOUR TURN ({activePlayer?.name})</strong> — Answer fast before it blows!
@@ -1544,12 +2552,22 @@ export default function PufferPartyStage({
                   )}
                 </div>
 
-                {/* Missed Gems & Quick Taunts */}
+                {/* Missed Gems & Note Toast & Taunts */}
+                {noteToast && (
+                  <div class="pf-note-toast" key={noteToast.seq}>
+                    💬 <strong>{noteToast.word}:</strong> “{noteToast.note}”
+                  </div>
+                )}
+
                 {snapshot.phase === 'exploding' && snapshot.lastExplosion?.missedGems?.length ? (
                   <div class="pf-missed-gems">
                     Rare picks you could’ve used:{' '}
                     {snapshot.lastExplosion.missedGems.map((g) => (
-                      <span key={g.text} class="pf-gem-pill" style={{ borderColor: TIER_META[g.tier].color, color: TIER_META[g.tier].color }}>
+                      <span
+                        key={g.text}
+                        class="pf-gem-pill"
+                        style={{ borderColor: TIER_META[g.tier].color, color: TIER_META[g.tier].color }}
+                      >
                         {g.text}
                       </span>
                     ))}
@@ -1563,28 +2581,53 @@ export default function PufferPartyStage({
                 )}
               </div>
 
-              {/* Host Override / Dispute Pill */}
-              {snapshot.pendingDispute && snapshot.phase === 'turn' && (
-                <div class="pf-dispute-bar">
-                  <span>
-                    Unlisted guess: <strong>“{snapshot.pendingDispute.rawWord}”</strong>
-                  </span>
-                  <button type="button" class="pf-override-btn" onClick={handleOverrideDispute}>
-                    {isHost || mode !== 'live'
-                      ? `ACCEPT “${snapshot.pendingDispute.rawWord}” ANYWAY ✓`
-                      : `VOTE ACCEPT (${snapshot.pendingDispute.votes.length}) ✓`}
-                  </button>
+              {/* Host Override / Batch Dispute Rescue Pills (live in both 'turn' and 2.2s 'exploding' recap!) */}
+              {disputeQueue.length > 0 && (snapshot.phase === 'turn' || snapshot.phase === 'exploding') && (
+                <div class="pf-dispute-queue">
+                  {disputeQueue.map((d) => (
+                    <div key={`${d.turnSeq}-${d.normalizedWord}`} class="pf-dispute-bar">
+                      <span>
+                        Unlisted guess ({d.playerName}): <strong>“{d.rawWord}”</strong>
+                      </span>
+                      <button
+                        type="button"
+                        class="pf-override-btn"
+                        onClick={() => handleOverrideDispute(d.normalizedWord, d.turnSeq)}
+                      >
+                        {isHost || mode !== 'live'
+                          ? `ACCEPT “${d.rawWord}” ✓`
+                          : `VOTE ACCEPT (${d.votes.length}) ✓`}
+                      </button>
+                    </div>
+                  ))}
                 </div>
               )}
 
-              {/* Recent Cleared Words & Tier Feed */}
-              {!kbOpen && snapshot.recentWords.length > 0 && (
+              {/* Your Private Blind Locks + Recent Cleared Words Strip */}
+              {!kbOpen && (blindWaveHits.words.length > 0 || snapshot.recentWords.length > 0) && (
                 <div class="pf-recent-strip" aria-label="Recently played words">
+                  {isBlindRound &&
+                    blindWaveHits.waveSeq === snapshot.turnSeq &&
+                    blindWaveHits.words.map((bw, idx) => (
+                      <span key={`blind-${idx}`} class="pf-word-pill is-my-blind">
+                        🔒 <strong>{bw}</strong> <small>Your secret lock</small>
+                      </span>
+                    ))}
                   {snapshot.recentWords.slice(-5).map((w) => (
                     <span key={w.seq} class="pf-word-pill" style={{ borderColor: TIER_META[w.tier].border }}>
                       <TierSprite tier={w.tier} size={14} />
                       <strong>{w.word}</strong>
                       <small>{w.playerName}</small>
+                      {mode === 'live' && isHost && isBlitz && snapshot.phase === 'turn' && w.waveSeq === snapshot.turnSeq && (
+                        <button
+                          type="button"
+                          class="pf-pill-del"
+                          aria-label={`Veto ${w.word}`}
+                          onClick={() => sendHostAction('veto_word', { seq: w.seq })}
+                        >
+                          ×
+                        </button>
+                      )}
                     </span>
                   ))}
                 </div>
@@ -1621,11 +2664,17 @@ export default function PufferPartyStage({
                   }}
                   onInput={(e) => handleGuessInput((e.currentTarget as HTMLInputElement).value)}
                   placeholder={
-                    isMyTurn
-                      ? warmStandby
-                        ? 'Type a word to start...'
-                        : 'Type word & hit Enter...'
-                      : `Wait for ${activePlayer?.name || 'next'}...`
+                    isBlitz
+                      ? mePlayer?.safeThisRound
+                        ? isBlindRound
+                          ? '🔒 Answer locked! Waiting for wave reveal...'
+                          : '✓ SAFE! Keep typing for +Heart Overdrive...'
+                        : 'Type fast & hit Enter!'
+                      : isMyTurn
+                        ? warmStandby
+                          ? 'Type a word to start...'
+                          : 'Type word & hit Enter...'
+                        : `Wait for ${activePlayer?.name || 'next'}...`
                   }
                   autocomplete="off"
                   autocorrect="off"
@@ -1639,7 +2688,7 @@ export default function PufferPartyStage({
                   class="btn-descend pf-pass-btn"
                   disabled={snapshot.phase !== 'turn' || !isMyTurn}
                 >
-                  PASS 🐡
+                  {isBlitz ? 'LOCK IN ⚡' : 'PASS 🐡'}
                 </button>
               </form>
 
@@ -1659,15 +2708,9 @@ export default function PufferPartyStage({
                       {t}
                     </button>
                   ))}
-                  {isHost && (
-                    <button
-                      type="button"
-                      class="pf-taunt-chip pf-copy-chip"
-                      onClick={handleCopyInvite}
-                    >
-                      {inviteCopied ? 'LINK COPIED ✓' : `INVITE /P/${roomCode.toUpperCase()}`}
-                    </button>
-                  )}
+                  <button type="button" class="pf-taunt-chip pf-copy-chip" onClick={handleCopyInvite}>
+                    {inviteCopied ? 'LINK COPIED ✓' : `INVITE /P/${roomCode.toUpperCase()}`}
+                  </button>
                 </div>
               )}
             </div>

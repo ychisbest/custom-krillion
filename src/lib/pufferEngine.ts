@@ -1,11 +1,15 @@
 import { getPufferPacksByIds, type PufferCategoryPack } from '../data/pufferPacks.ts';
 import { matchPufferGuess, normalizeGuess } from './matcher.ts';
+import { containsBlockedContent } from './moderation.ts';
 import { TIER_ORDER, type AnswerEntry, type RarityTier } from './types.ts';
 
 export type FuseSpeedPreset = 'chill' | 'standard' | 'chaos';
 export type DangerStage = 'calm' | 'swelling' | 'critical' | 'exploded';
 export type PufferRoomPhase = 'lobby' | 'countdown' | 'turn' | 'exploding' | 'finished';
 export type BotPersonality = 'chill' | 'varsity' | 'shark';
+export type PufferGameStyle = 'classic' | 'blitz';
+export type CustomJudgeMode = 'host_or_vote' | 'trust_open' | 'strict_list';
+export type BlitzWaveClaimMode = 'shared_unique' | 'independent_blind' | 'trust_open';
 
 export const QUICK_TAUNTS = [
   'STOLEN!',
@@ -47,7 +51,32 @@ export function getFuseTimingRange(speed: FuseSpeedPreset, suddenDeath: boolean)
     : { minMs: 10_000, maxMs: 28_000, floorMs: 8_000 };
 }
 
+export function getBlitzWaveRange(speed: FuseSpeedPreset, suddenDeath: boolean): FuseTimingRange {
+  const mult = suddenDeath ? 0.75 : 1;
+  if (speed === 'chill') {
+    return {
+      minMs: Math.round(19_000 * mult),
+      maxMs: Math.round(23_000 * mult),
+      floorMs: 4_500,
+    };
+  }
+  if (speed === 'chaos') {
+    return {
+      minMs: Math.round(9_500 * mult),
+      maxMs: Math.round(12_500 * mult),
+      floorMs: 2_800,
+    };
+  }
+  return {
+    minMs: Math.round(14_000 * mult),
+    maxMs: Math.round(17_000 * mult),
+    floorMs: 3_500,
+  };
+}
+
 export interface PufferRules {
+  gameStyle: PufferGameStyle;
+  maxPlayers: number;
   startingHearts: 1 | 2 | 3;
   maxHearts: number;
   fuseSpeed: FuseSpeedPreset;
@@ -55,9 +84,13 @@ export interface PufferRules {
   strictSpelling: boolean;
   globalOnly: boolean;
   rotateOnExplosion: boolean;
+  allowCrowdPrompts: boolean;
+  customJudgeMode: CustomJudgeMode;
 }
 
 export const DEFAULT_PUFFER_RULES: PufferRules = {
+  gameStyle: 'classic',
+  maxPlayers: 8,
   startingHearts: 2,
   maxHearts: 3,
   fuseSpeed: 'standard',
@@ -65,6 +98,8 @@ export const DEFAULT_PUFFER_RULES: PufferRules = {
   strictSpelling: false,
   globalOnly: false,
   rotateOnExplosion: true,
+  allowCrowdPrompts: true,
+  customJudgeMode: 'host_or_vote',
 };
 
 export interface PufferPlayer {
@@ -72,6 +107,8 @@ export interface PufferPlayer {
   name: string;
   isBot: boolean;
   botStyle?: BotPersonality;
+  replaceableBot?: boolean;
+  spectator?: boolean;
   connected: boolean;
   disconnectedAtMs: number | null;
   hearts: number;
@@ -83,12 +120,19 @@ export interface PufferPlayer {
   extraHeartsEarned: number;
   bestTier: RarityTier | null;
   bestWord: string | null;
+  bestWordWaveSeq?: number;
+  safeThisRound?: boolean;
+  roundWordsCount?: number;
+  roundCanonicals?: string[];
 }
 
 export interface PufferPromptState {
   id: string;
   prompt: string;
   badge: string;
+  openJudge?: boolean;
+  authorId?: string;
+  authorName?: string;
   answers: AnswerEntry[];
   usedCanonicals: string[];
   dynamicAnswers: AnswerEntry[];
@@ -96,6 +140,7 @@ export interface PufferPromptState {
 
 export interface PlayedWordItem {
   seq: number;
+  waveSeq?: number;
   playerId: string;
   playerName: string;
   word: string;
@@ -104,6 +149,8 @@ export interface PlayedWordItem {
   fuzzyCorrected: boolean;
   hostAccepted?: boolean;
   gainedHeart?: boolean;
+  overdrive?: boolean;
+  note?: string;
   chargeAdded: number;
   tsMs: number;
 }
@@ -112,6 +159,7 @@ export interface PendingDispute {
   turnSeq: number;
   playerId: string;
   playerName: string;
+  playerIds?: string[];
   rawWord: string;
   normalizedWord: string;
   votes: string[];
@@ -134,9 +182,18 @@ export interface BotTurnPlan {
   submitAtMs: number;
 }
 
+export interface PufferExplosionVictim {
+  id: string;
+  name: string;
+  heartsRemaining: number;
+  eliminated: boolean;
+}
+
 export interface PufferExplosionSummary {
   victimId: string;
   victimName: string;
+  victims?: PufferExplosionVictim[];
+  squadClear?: boolean;
   prompt: string;
   heartsRemaining: number;
   eliminated: boolean;
@@ -161,6 +218,11 @@ export interface PufferRoomState {
   code: string;
   title: string;
   customDiveCode: string | null;
+  isCustomDeck: boolean;
+  isPublicMatch: boolean;
+  isMatchmade: boolean;
+  queueKey: string | null;
+  packIds: string[];
   hostId: string;
   phase: PufferRoomPhase;
   rules: PufferRules;
@@ -177,14 +239,22 @@ export interface PufferRoomState {
   matchStartedAtMs: number;
   countdownEndsAtMs: number;
   explodingEndsAtMs: number;
+  autoStartAtMs: number;
+  autoRematchAtMs: number;
   suddenDeathActive: boolean;
+  overtimeUsed: boolean;
   dangerStage: DangerStage;
+  waveClaimMode: BlitzWaveClaimMode;
   fuse: PufferFuseInternal | null;
   pendingDispute: PendingDispute | null;
+  pendingDisputes: PendingDispute[];
+  disputeCushionTurnSeq: number;
   lastExplosion: PufferExplosionSummary | null;
   botPlan: BotTurnPlan | null;
+  botPlans: BotTurnPlan[];
   summary: PufferMatchSummary | null;
   lastActivityMs: number;
+  promotedWordsBuffer?: Array<{ promptIdx: number; word: string; displayWord: string }>;
 }
 
 export interface PublicPromptView {
@@ -195,17 +265,34 @@ export interface PublicPromptView {
   totalPrompts: number;
   totalAnswers: number;
   remainingAnswers: number;
+  openJudge: boolean;
+  authorName?: string;
+}
+
+export interface LobbyPromptSummary {
+  id: string;
+  prompt: string;
+  badge: string;
+  totalAnswers: number;
+  openJudge: boolean;
+  authorName?: string;
 }
 
 export interface PublicPufferSnapshot {
   code: string;
   title: string;
   customDiveCode: string | null;
+  isCustomDeck: boolean;
+  isPublicMatch: boolean;
+  isMatchmade: boolean;
+  queueKey: string | null;
+  packIds: string[];
   hostId: string;
   phase: PufferRoomPhase;
   rules: PufferRules;
   players: PufferPlayer[];
   currentPrompt: PublicPromptView;
+  lobbyPrompts: LobbyPromptSummary[];
   turnPlayerId: string;
   turnSeq: number;
   rallyCount: number;
@@ -214,9 +301,16 @@ export interface PublicPufferSnapshot {
   recentWords: PlayedWordItem[];
   countdownEndsAtMs: number;
   explodingEndsAtMs: number;
+  autoStartAtMs: number;
+  autoRematchAtMs: number;
+  roundEndsAtMs: number;
   suddenDeathActive: boolean;
   dangerStage: DangerStage;
+  waveClaimMode: BlitzWaveClaimMode;
+  safeCount: number;
+  aliveCount: number;
   pendingDispute: PendingDispute | null;
+  pendingDisputes: PendingDispute[];
   lastExplosion: PufferExplosionSummary | null;
   summary: PufferMatchSummary | null;
 }
@@ -231,23 +325,36 @@ const BOT_PROFILES: Array<{ name: string; style: BotPersonality }> = [
   { name: 'Pico (Bot)', style: 'chill' },
 ];
 
-export function sanitizePufferName(raw: string, fallback = 'Diver'): string {
+export function sanitizePufferName(raw: string, fallback = 'Diver', maxLen = 18): string {
   const clean = String(raw || '')
     .replace(/[\r\n\t<>]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, 18);
+    .slice(0, maxLen);
   return clean || fallback;
 }
 
 export function sanitizePufferRules(partial?: Partial<PufferRules> | null): PufferRules {
   const p = partial || {};
+  const gameStyle: PufferGameStyle = p.gameStyle === 'blitz' ? 'blitz' : 'classic';
+  const defaultMax = gameStyle === 'blitz' ? 24 : 8;
+  const maxAllowedCap = gameStyle === 'blitz' ? 24 : 8;
+  const rawMax = Number(p.maxPlayers);
+  const maxPlayers = Number.isFinite(rawMax)
+    ? Math.max(2, Math.min(maxAllowedCap, Math.trunc(rawMax)))
+    : defaultMax;
   const startingHearts = p.startingHearts === 1 || p.startingHearts === 3 ? p.startingHearts : 2;
   const fuseSpeed: FuseSpeedPreset =
     p.fuseSpeed === 'chill' || p.fuseSpeed === 'chaos' ? p.fuseSpeed : 'standard';
   const suddenDeathSec: 0 | 120 | 180 =
     p.suddenDeathSec === 0 || p.suddenDeathSec === 120 ? p.suddenDeathSec : 180;
+  const customJudgeMode: CustomJudgeMode =
+    p.customJudgeMode === 'trust_open' || p.customJudgeMode === 'strict_list'
+      ? p.customJudgeMode
+      : 'host_or_vote';
   return {
+    gameStyle,
+    maxPlayers,
     startingHearts,
     maxHearts: 3,
     fuseSpeed,
@@ -255,19 +362,28 @@ export function sanitizePufferRules(partial?: Partial<PufferRules> | null): Puff
     strictSpelling: Boolean(p.strictSpelling),
     globalOnly: Boolean(p.globalOnly),
     rotateOnExplosion: p.rotateOnExplosion !== false,
+    allowCrowdPrompts: p.allowCrowdPrompts !== false,
+    customJudgeMode,
   };
 }
 
 export function packsToPromptStates(packs: PufferCategoryPack[]): PufferPromptState[] {
   const list = packs.length > 0 ? packs : getPufferPacksByIds();
-  return list.map((p) => ({
-    id: p.id,
-    prompt: p.prompt,
-    badge: p.badge,
-    answers: p.answers,
-    usedCanonicals: [],
-    dynamicAnswers: [],
-  }));
+  return list.map((p) => {
+    const uniqueAnswers = p.answers || [];
+    const isOpen = Boolean(p.openJudge) || uniqueAnswers.length === 0;
+    return {
+      id: p.id,
+      prompt: p.prompt,
+      badge: p.badge,
+      ...(isOpen ? { openJudge: true } : {}),
+      ...(p.authorId ? { authorId: p.authorId } : {}),
+      ...(p.authorName ? { authorName: p.authorName } : {}),
+      answers: uniqueAnswers,
+      usedCanonicals: [],
+      dynamicAnswers: [],
+    };
+  });
 }
 
 export function createHiddenFuse(
@@ -294,6 +410,36 @@ export function createHiddenFuse(
     criticalAtMs: explodeAtMs - criticalOffset,
     minFloorMs: range.floorMs,
   };
+}
+
+export function createBlitzWaveFuse(
+  speed: FuseSpeedPreset,
+  suddenDeath: boolean,
+  nowMs: number,
+  rng: () => number = Math.random
+): PufferFuseInternal {
+  const range = getBlitzWaveRange(speed, suddenDeath);
+  const totalMs = Math.round(range.minMs + rng() * (range.maxMs - range.minMs));
+  const explodeAtMs = nowMs + totalMs;
+  const swellingAtMs = nowMs + Math.round(totalMs * 0.52);
+  const criticalAtMs = explodeAtMs - Math.min(4_500, Math.round(totalMs * 0.3));
+  return {
+    startedAtMs: nowMs,
+    explodeAtMs,
+    swellingAtMs,
+    criticalAtMs,
+    minFloorMs: range.floorMs,
+  };
+}
+
+export function createWaveFuseForState(
+  state: PufferRoomState,
+  nowMs: number,
+  rng: () => number = Math.random
+): PufferFuseInternal {
+  return state.rules.gameStyle === 'blitz'
+    ? createBlitzWaveFuse(state.rules.fuseSpeed, state.suddenDeathActive, nowMs, rng)
+    : createHiddenFuse(state.rules.fuseSpeed, state.suddenDeathActive, nowMs, rng);
 }
 
 export function applyFuseFloor(
@@ -340,14 +486,16 @@ function makePlayerRecord(
   id: string,
   name: string,
   hearts: number,
-  options?: { isBot?: boolean; botStyle?: BotPersonality }
+  options?: { isBot?: boolean; botStyle?: BotPersonality; replaceableBot?: boolean; connected?: boolean }
 ): PufferPlayer {
   return {
     id,
     name: sanitizePufferName(name, options?.isBot ? 'Bot' : 'Diver'),
     isBot: Boolean(options?.isBot),
     ...(options?.botStyle ? { botStyle: options.botStyle } : {}),
-    connected: true,
+    ...(options?.replaceableBot ? { replaceableBot: true } : {}),
+    spectator: false,
+    connected: options?.connected ?? true,
     disconnectedAtMs: null,
     hearts,
     heartCharge: 0,
@@ -358,28 +506,84 @@ function makePlayerRecord(
     extraHeartsEarned: 0,
     bestTier: null,
     bestWord: null,
+    safeThisRound: false,
+    roundWordsCount: 0,
+    roundCanonicals: [],
   };
+}
+
+export function getAllPromptAnswers(prompt: PufferPromptState): AnswerEntry[] {
+  return prompt.dynamicAnswers.length > 0 ? [...prompt.answers, ...prompt.dynamicAnswers] : prompt.answers;
+}
+
+export function countRemainingAnswers(prompt: PufferPromptState): number {
+  const used = new Set(prompt.usedCanonicals);
+  let remaining = 0;
+  for (const a of getAllPromptAnswers(prompt)) {
+    const canon = normalizeGuess(a.text, true);
+    if (canon && !used.has(canon)) remaining += 1;
+  }
+  return remaining;
+}
+
+export function computeWaveClaimMode(state: PufferRoomState, prompt: PufferPromptState): BlitzWaveClaimMode {
+  const all = getAllPromptAnswers(prompt);
+  if (all.length === 0 || prompt.openJudge || state.rules.customJudgeMode === 'trust_open') {
+    return 'trust_open';
+  }
+  if (state.rules.gameStyle === 'classic') {
+    return 'shared_unique';
+  }
+  const aliveCount = state.players.filter((p) => p.alive && !p.spectator).length;
+  if (all.length < Math.max(8, aliveCount * 2)) {
+    return 'independent_blind';
+  }
+  return 'shared_unique';
 }
 
 export function createPufferRoomState(opts: {
   code: string;
   title?: string;
   customDiveCode?: string | null;
+  isCustomDeck?: boolean;
+  isPublicMatch?: boolean;
+  isMatchmade?: boolean;
+  queueKey?: string | null;
+  packIds?: string[];
   hostId?: string;
   hostName?: string;
   hostToken?: string;
+  hostConnected?: boolean;
   packs?: PufferCategoryPack[];
   rules?: Partial<PufferRules>;
   initialBots?: number;
+  replaceableBots?: boolean;
+  autoStartAtMs?: number;
   nowMs?: number;
 }): PufferRoomState {
   const nowMs = opts.nowMs ?? Date.now();
-  const rules = sanitizePufferRules(opts.rules);
+  const isPublicMatch = Boolean(opts.isPublicMatch);
+  const rules = sanitizePufferRules(
+    isPublicMatch
+      ? {
+          ...opts.rules,
+          allowCrowdPrompts: false,
+          customJudgeMode: 'strict_list',
+          maxPlayers: Math.min(8, Number(opts.rules?.maxPlayers || 8)),
+        }
+      : opts.rules
+  );
   const packs =
-    opts.packs && opts.packs.length > 0 ? opts.packs : getPufferPacksByIds(undefined, rules.globalOnly);
+    opts.packs && opts.packs.length > 0 ? opts.packs : getPufferPacksByIds(opts.packIds, rules.globalOnly);
   const hostId = opts.hostId || 'p1';
   const hostToken = opts.hostToken || '';
-  const hostPlayer = makePlayerRecord(hostId, opts.hostName || 'Host', rules.startingHearts);
+  const hostConnected = opts.hostConnected ?? true;
+  const hostPlayer = makePlayerRecord(hostId, opts.hostName || 'Host', rules.startingHearts, {
+    connected: hostConnected,
+  });
+  if (!hostConnected) {
+    hostPlayer.disconnectedAtMs = nowMs;
+  }
 
   const players: PufferPlayer[] = [hostPlayer];
   const sessionTokens: Record<string, string> = hostToken ? { [hostId]: hostToken } : {};
@@ -391,20 +595,32 @@ export function createPufferRoomState(opts: {
       makePlayerRecord(`bot-${i + 1}`, profile.name, rules.startingHearts, {
         isBot: true,
         botStyle: profile.style,
+        replaceableBot: Boolean(opts.replaceableBots),
       })
     );
   }
 
+  const prompts = packsToPromptStates(packs);
+  const derivedPackIds =
+    opts.packIds && opts.packIds.length > 0
+      ? [...opts.packIds]
+      : packs.map((p) => p.id).filter((id) => !id.startsWith('custom-'));
+
   return {
     code: opts.code.toLowerCase(),
-    title: sanitizePufferName(opts.title || packs[0]?.title || 'Puffer Party Arena', 'Puffer Party Arena').slice(0, 60),
+    title: sanitizePufferName(opts.title || packs[0]?.title || 'Puffer Party Arena', 'Puffer Party Arena', 60),
     customDiveCode: opts.customDiveCode || null,
+    isCustomDeck: Boolean(opts.isCustomDeck ?? opts.customDiveCode),
+    isPublicMatch,
+    isMatchmade: Boolean(opts.isMatchmade),
+    queueKey: opts.queueKey || null,
+    packIds: derivedPackIds,
     hostId,
     phase: 'lobby',
     rules,
     players,
     sessionTokens,
-    prompts: packsToPromptStates(packs),
+    prompts,
     currentPromptIdx: 0,
     turnPlayerId: hostId,
     turnSeq: 1,
@@ -415,19 +631,30 @@ export function createPufferRoomState(opts: {
     matchStartedAtMs: 0,
     countdownEndsAtMs: 0,
     explodingEndsAtMs: 0,
+    autoStartAtMs: opts.autoStartAtMs || 0,
+    autoRematchAtMs: 0,
     suddenDeathActive: false,
+    overtimeUsed: false,
     dangerStage: 'calm',
+    waveClaimMode: 'shared_unique',
     fuse: null,
     pendingDispute: null,
+    pendingDisputes: [],
+    disputeCushionTurnSeq: 0,
     lastExplosion: null,
     botPlan: null,
+    botPlans: [],
     summary: null,
     lastActivityMs: nowMs,
   };
 }
 
-export function addBotToRoom(state: PufferRoomState, style?: BotPersonality): PufferPlayer | null {
-  if (state.players.length >= 8) return null;
+export function addBotToRoom(
+  state: PufferRoomState,
+  style?: BotPersonality,
+  replaceable = false
+): PufferPlayer | null {
+  if (state.players.length >= Math.min(8, state.rules.maxPlayers)) return null;
   const usedNames = new Set(state.players.map((p) => p.name));
   const picked =
     (style ? BOT_PROFILES.find((b) => b.style === style && !usedNames.has(b.name)) : null) ||
@@ -438,6 +665,7 @@ export function addBotToRoom(state: PufferRoomState, style?: BotPersonality): Pu
   const bot = makePlayerRecord(`bot-${idx}`, picked.name, state.rules.startingHearts, {
     isBot: true,
     botStyle: style || picked.style,
+    replaceableBot: replaceable,
   });
   state.players.push(bot);
   return bot;
@@ -453,11 +681,51 @@ export function removeOneBotFromRoom(state: PufferRoomState, targetBotId?: strin
   return true;
 }
 
-export function resetRoomForMatch(state: PufferRoomState, nowMs: number, skipCountdown = false): boolean {
-  if (state.players.length < 2) return false;
+export function pruneDisconnectedHumans(
+  state: PufferRoomState,
+  nowMs: number,
+  graceMs = 15_000
+): string[] {
+  const removedIds: string[] = [];
+  state.players = state.players.filter((p) => {
+    if (p.isBot || p.connected) return true;
+    if (p.disconnectedAtMs !== null && nowMs - p.disconnectedAtMs >= graceMs) {
+      removedIds.push(p.id);
+      delete state.sessionTokens[p.id];
+      return false;
+    }
+    return true;
+  });
+  if (removedIds.length > 0 && !state.players.some((p) => p.id === state.hostId)) {
+    const nextHost =
+      state.players.find((p) => !p.isBot && p.connected) || state.players.find((p) => !p.isBot);
+    if (nextHost) state.hostId = nextHost.id;
+  }
+  return removedIds;
+}
+
+function clearPerWavePlayerFlags(state: PufferRoomState): void {
+  for (const p of state.players) {
+    p.safeThisRound = false;
+    p.roundWordsCount = 0;
+    p.roundCanonicals = [];
+  }
+}
+
+export function resetRoomForMatch(
+  state: PufferRoomState,
+  nowMs: number,
+  skipCountdown = false,
+  rng: () => number = Math.random
+): boolean {
+  pruneDisconnectedHumans(state, nowMs);
+  if (state.players.length < 2 && !(state.rules.gameStyle === 'blitz' && state.players.length >= 1)) {
+    return false;
+  }
   for (const p of state.players) {
     p.hearts = state.rules.startingHearts;
     p.heartCharge = 0;
+    p.spectator = false;
     p.alive = true;
     p.eliminatedAtMs = null;
     p.wordsPlayed = 0;
@@ -465,6 +733,10 @@ export function resetRoomForMatch(state: PufferRoomState, nowMs: number, skipCou
     p.extraHeartsEarned = 0;
     p.bestTier = null;
     p.bestWord = null;
+    p.bestWordWaveSeq = undefined;
+    p.safeThisRound = false;
+    p.roundWordsCount = 0;
+    p.roundCanonicals = [];
   }
   for (const pr of state.prompts) {
     pr.usedCanonicals = [];
@@ -476,22 +748,35 @@ export function resetRoomForMatch(state: PufferRoomState, nowMs: number, skipCou
   state.playedWords = [];
   state.totalWordsPlayed = 0;
   state.suddenDeathActive = false;
+  state.overtimeUsed = false;
   state.pendingDispute = null;
+  state.pendingDisputes = [];
+  state.disputeCushionTurnSeq = 0;
   state.lastExplosion = null;
   state.summary = null;
   state.botPlan = null;
-  state.turnPlayerId = state.players[0].id;
+  state.botPlans = [];
+  state.autoRematchAtMs = 0;
+  state.autoStartAtMs = 0;
+  state.turnPlayerId = state.players[0]?.id || state.hostId;
   state.lastActivityMs = nowMs;
+
+  const activePrompt = state.prompts[0];
+  state.waveClaimMode = activePrompt ? computeWaveClaimMode(state, activePrompt) : 'shared_unique';
 
   if (skipCountdown) {
     state.phase = 'turn';
     state.matchStartedAtMs = nowMs;
     state.countdownEndsAtMs = nowMs;
     state.explodingEndsAtMs = 0;
-    state.fuse = createHiddenFuse(state.rules.fuseSpeed, false, nowMs);
+    state.fuse = createWaveFuseForState(state, nowMs, rng);
     state.dangerStage = 'calm';
-    const first = state.players[0];
-    state.botPlan = first.isBot ? planBotTurn(state, first, nowMs) : null;
+    if (state.rules.gameStyle === 'blitz') {
+      state.botPlans = planBlitzBots(state, nowMs, rng);
+    } else {
+      const first = state.players[0];
+      state.botPlan = first?.isBot ? planBotTurn(state, first, nowMs, rng) : null;
+    }
   } else {
     state.phase = 'countdown';
     state.countdownEndsAtMs = nowMs + 2_400;
@@ -503,69 +788,117 @@ export function resetRoomForMatch(state: PufferRoomState, nowMs: number, skipCou
   return true;
 }
 
-export function beginTurnFromCountdown(state: PufferRoomState, nowMs: number): void {
+export function beginTurnFromCountdown(
+  state: PufferRoomState,
+  nowMs: number,
+  rng: () => number = Math.random
+): void {
   if (state.phase !== 'countdown') return;
   state.phase = 'turn';
   state.matchStartedAtMs = nowMs;
-  state.fuse = createHiddenFuse(state.rules.fuseSpeed, false, nowMs);
+  clearPerWavePlayerFlags(state);
+  const prompt = state.prompts[state.currentPromptIdx];
+  state.waveClaimMode = prompt ? computeWaveClaimMode(state, prompt) : 'shared_unique';
+  state.fuse = createWaveFuseForState(state, nowMs, rng);
   state.dangerStage = 'calm';
-  const active = state.players.find((p) => p.id === state.turnPlayerId && p.alive) || state.players.find((p) => p.alive);
-  if (active) {
-    state.turnPlayerId = active.id;
-    state.botPlan = active.isBot ? planBotTurn(state, active, nowMs) : null;
+  state.pendingDispute = null;
+  state.pendingDisputes = [];
+
+  if (state.rules.gameStyle === 'blitz') {
+    state.botPlan = null;
+    state.botPlans = planBlitzBots(state, nowMs, rng);
+  } else {
+    state.botPlans = [];
+    const active =
+      state.players.find((p) => p.id === state.turnPlayerId && p.alive) ||
+      state.players.find((p) => p.alive);
+    if (active) {
+      state.turnPlayerId = active.id;
+      state.botPlan = active.isBot ? planBotTurn(state, active, nowMs, rng) : null;
+    }
   }
   state.lastActivityMs = nowMs;
 }
 
-function getAllPromptAnswers(prompt: PufferPromptState): AnswerEntry[] {
-  return prompt.dynamicAnswers.length > 0 ? [...prompt.answers, ...prompt.dynamicAnswers] : prompt.answers;
-}
+function rotatePromptIfNeeded(
+  state: PufferRoomState,
+  reason: 'hit' | 'explosion',
+  lastCanonical?: string
+): boolean {
+  const prompts = state.prompts;
+  if (prompts.length === 0) return false;
 
-function countRemainingAnswers(prompt: PufferPromptState): number {
-  const used = new Set(prompt.usedCanonicals);
-  let remaining = 0;
-  for (const a of getAllPromptAnswers(prompt)) {
-    const canon = normalizeGuess(a.text, true);
-    if (canon && !used.has(canon)) remaining += 1;
+  const cur = prompts[state.currentPromptIdx];
+  const total = getAllPromptAnswers(cur).length;
+  const remaining = countRemainingAnswers(cur);
+
+  // Open-judge (0 pre-listed answers) rotates between waves/explosions, never mid-hit
+  if (total === 0 || cur.openJudge) {
+    if (prompts.length <= 1 || reason === 'hit') return false;
+    state.currentPromptIdx = (state.currentPromptIdx + 1) % prompts.length;
+    return true;
   }
-  return remaining;
-}
 
-function rotatePromptIfNeeded(state: PufferRoomState, reason: 'hit' | 'explosion'): boolean {
-  if (state.prompts.length <= 1) {
-    const only = state.prompts[0];
-    if (only && countRemainingAnswers(only) < 3) {
-      only.usedCanonicals = [];
+  // Independent blind waves reveal all answers at wave end -> advance to next prompt if available
+  if (reason === 'explosion' && state.waveClaimMode === 'independent_blind' && prompts.length > 1) {
+    state.currentPromptIdx = (state.currentPromptIdx + 1) % prompts.length;
+    return true;
+  }
+
+  if (prompts.length <= 1) {
+    // Only reset a 1-prompt deck when 100% exhausted! Never reset on turn 1 when total < 3.
+    if (remaining === 0) {
+      const humanCount = state.players.filter((p) => !p.isBot && p.connected).length;
+      if (humanCount < 2 || state.rules.customJudgeMode === 'strict_list' || state.rules.gameStyle === 'blitz') {
+        cur.usedCanonicals = total >= 2 && lastCanonical ? [lastCanonical] : [];
+      }
     }
     return false;
   }
-  const cur = state.prompts[state.currentPromptIdx];
-  const total = getAllPromptAnswers(cur).length;
-  const remaining = countRemainingAnswers(cur);
-  const lowThreshold = Math.max(4, Math.ceil(total * 0.15));
+
+  // Small custom pools (<=12 answers) only rotate when completely exhausted (lowThreshold = 1)
+  const lowThreshold = total <= 12 ? 1 : Math.max(4, Math.ceil(total * 0.15));
   const shouldRotate =
     reason === 'explosion'
-      ? state.rules.rotateOnExplosion || remaining < 15
+      ? state.rules.rotateOnExplosion || remaining < 15 || remaining === 0
       : remaining < lowThreshold;
 
   if (!shouldRotate) return false;
 
-  state.currentPromptIdx = (state.currentPromptIdx + 1) % state.prompts.length;
-  const nextPrompt = state.prompts[state.currentPromptIdx];
-  if (countRemainingAnswers(nextPrompt) < 4) {
-    nextPrompt.usedCanonicals = [];
+  // Find next prompt that still has unused answers
+  let pickedIdx = -1;
+  for (let step = 1; step <= prompts.length; step++) {
+    const candidateIdx = (state.currentPromptIdx + step) % prompts.length;
+    const cand = prompts[candidateIdx];
+    const candTotal = getAllPromptAnswers(cand).length;
+    if (candTotal === 0 || cand.openJudge || countRemainingAnswers(cand) > 0) {
+      pickedIdx = candidateIdx;
+      break;
+    }
   }
+
+  if (pickedIdx === -1) {
+    // Every prompt in the deck is exhausted -> recycle next prompt while blocking immediate duplicate
+    pickedIdx = (state.currentPromptIdx + 1) % prompts.length;
+    const nextPrompt = prompts[pickedIdx];
+    const humanCount = state.players.filter((p) => !p.isBot && p.connected).length;
+    if (humanCount < 2 || state.rules.customJudgeMode === 'strict_list' || state.rules.gameStyle === 'blitz') {
+      nextPrompt.usedCanonicals = [];
+    }
+  }
+
+  state.currentPromptIdx = pickedIdx;
   return true;
 }
 
-function findNextAlivePlayer(state: PufferRoomState, afterPlayerId: string): PufferPlayer {
-  const alive = state.players.filter((p) => p.alive);
+export function findNextAlivePlayer(state: PufferRoomState, afterPlayerId: string): PufferPlayer {
+  const alive = state.players.filter((p) => p.alive && !p.spectator);
   if (alive.length === 0) return state.players[0];
   const idx = state.players.findIndex((p) => p.id === afterPlayerId);
   const len = state.players.length;
   for (let offset = 1; offset <= len; offset++) {
     const candidate = state.players[(Math.max(0, idx) + offset) % len];
-    if (candidate?.alive) return candidate;
+    if (candidate?.alive && !candidate.spectator) return candidate;
   }
   return alive[0];
 }
@@ -575,17 +908,9 @@ function isBetterTier(candidate: RarityTier, current: RarityTier | null): boolea
   return TIER_ORDER.indexOf(candidate) > TIER_ORDER.indexOf(current);
 }
 
-function awardPlayerProgress(
-  state: PufferRoomState,
-  player: PufferPlayer,
-  wordText: string,
-  tier: RarityTier
-): { chargeAdded: number; gainedHeart: boolean } {
-  const chargeAdded = HEART_CHARGE_BY_TIER[tier] || 10;
+function applyChargeWithHeartGain(state: PufferRoomState, player: PufferPlayer, chargeAdded: number): boolean {
   player.heartCharge += chargeAdded;
-  player.wordsPlayed += 1;
   let gainedHeart = false;
-
   while (player.heartCharge >= 100 && player.hearts < state.rules.maxHearts) {
     player.heartCharge -= 100;
     player.hearts += 1;
@@ -595,15 +920,73 @@ function awardPlayerProgress(
   if (player.hearts >= state.rules.maxHearts && player.heartCharge >= 100) {
     player.heartCharge = 99;
   }
+  return gainedHeart;
+}
+
+function awardPlayerProgress(
+  state: PufferRoomState,
+  player: PufferPlayer,
+  wordText: string,
+  tier: RarityTier,
+  chargeMultiplier = 1
+): { chargeAdded: number; gainedHeart: boolean } {
+  const chargeAdded = Math.max(5, Math.round((HEART_CHARGE_BY_TIER[tier] || 10) * chargeMultiplier));
+  const gainedHeart = applyChargeWithHeartGain(state, player, chargeAdded);
+  player.wordsPlayed += 1;
 
   if (isBetterTier(tier, player.bestTier)) {
     player.bestTier = tier;
     player.bestWord = wordText;
+    player.bestWordWaveSeq = state.turnSeq;
   }
   return { chargeAdded, gainedHeart };
 }
 
-function completeSuccessPass(
+function maybeTriggerSquadClear(
+  state: PufferRoomState,
+  nowMs: number
+): { squadClear: boolean; rotatedPrompt: boolean } {
+  if (state.rules.gameStyle !== 'blitz' || state.phase !== 'turn') {
+    return { squadClear: false, rotatedPrompt: false };
+  }
+  const alive = state.players.filter((p) => p.alive && !p.spectator);
+  if (alive.length === 0 || !alive.every((p) => p.safeThisRound)) {
+    return { squadClear: false, rotatedPrompt: false };
+  }
+
+  // Instant Squad Clear celebration — no waiting out remaining 10–15s!
+  for (const p of alive) {
+    applyChargeWithHeartGain(state, p, 10);
+  }
+  state.rallyCount += 1;
+  if (state.rallyCount > state.longestRally) state.longestRally = state.rallyCount;
+
+  const prompt = state.prompts[state.currentPromptIdx];
+  const promptText = prompt?.prompt || 'Category Round';
+  const rotatedPrompt = rotatePromptIfNeeded(state, 'explosion');
+
+  state.phase = 'exploding';
+  state.explodingEndsAtMs = nowMs + 1_200;
+  state.fuse = null;
+  state.botPlan = null;
+  state.botPlans = [];
+  state.dangerStage = 'calm';
+  state.lastExplosion = {
+    victimId: '',
+    victimName: 'PERFECT SQUAD CLEAR!',
+    victims: [],
+    squadClear: true,
+    prompt: promptText,
+    heartsRemaining: 3,
+    eliminated: false,
+    missedGems: [],
+    rotatedPrompt,
+  };
+  state.lastActivityMs = nowMs;
+  return { squadClear: true, rotatedPrompt };
+}
+
+function completeClassicSuccessPass(
   state: PufferRoomState,
   player: PufferPlayer,
   prompt: PufferPromptState,
@@ -612,10 +995,11 @@ function completeSuccessPass(
   tier: RarityTier,
   fuzzyCorrected: boolean,
   hostAccepted: boolean,
+  note: string | undefined,
   nowMs: number,
   rng: () => number = Math.random
 ): { item: PlayedWordItem; rotatedPrompt: boolean; floorApplied: boolean; suddenDeathTriggered: boolean } {
-  if (!prompt.usedCanonicals.includes(canonical)) {
+  if (canonical && !prompt.usedCanonicals.includes(canonical)) {
     prompt.usedCanonicals.push(canonical);
   }
   const { chargeAdded, gainedHeart } = awardPlayerProgress(state, player, displayText, tier);
@@ -626,6 +1010,7 @@ function completeSuccessPass(
 
   const item: PlayedWordItem = {
     seq: state.turnSeq,
+    waveSeq: state.turnSeq,
     playerId: player.id,
     playerName: player.name,
     word: displayText,
@@ -634,11 +1019,13 @@ function completeSuccessPass(
     fuzzyCorrected,
     ...(hostAccepted ? { hostAccepted: true } : {}),
     ...(gainedHeart ? { gainedHeart: true } : {}),
+    ...(note ? { note } : {}),
     chargeAdded,
     tsMs: nowMs,
   };
   state.playedWords = [...state.playedWords.slice(-29), item];
   state.pendingDispute = null;
+  state.pendingDisputes = [];
 
   let suddenDeathTriggered = false;
   if (
@@ -651,7 +1038,7 @@ function completeSuccessPass(
     suddenDeathTriggered = true;
   }
 
-  const rotatedPrompt = rotatePromptIfNeeded(state, 'hit');
+  const rotatedPrompt = rotatePromptIfNeeded(state, 'hit', canonical);
   const floorApplied = state.fuse
     ? applyFuseFloor(state.fuse, state.rules.fuseSpeed, state.suddenDeathActive, nowMs)
     : false;
@@ -668,6 +1055,116 @@ function completeSuccessPass(
   return { item, rotatedPrompt, floorApplied, suddenDeathTriggered };
 }
 
+function completeBlitzHit(
+  state: PufferRoomState,
+  player: PufferPlayer,
+  prompt: PufferPromptState,
+  canonical: string,
+  displayText: string,
+  tier: RarityTier,
+  fuzzyCorrected: boolean,
+  hostAccepted: boolean,
+  overdrive: boolean,
+  note: string | undefined,
+  nowMs: number
+): {
+  item: PlayedWordItem;
+  rotatedPrompt: boolean;
+  floorApplied: boolean;
+  suddenDeathTriggered: boolean;
+  squadClear: boolean;
+  blindLocked: boolean;
+} {
+  const blindLocked = state.waveClaimMode === 'independent_blind';
+  if (blindLocked) {
+    if (!player.roundCanonicals) player.roundCanonicals = [];
+    if (canonical && !player.roundCanonicals.includes(canonical)) {
+      player.roundCanonicals.push(canonical);
+    }
+  } else if (canonical && !prompt.usedCanonicals.includes(canonical)) {
+    prompt.usedCanonicals.push(canonical);
+  }
+
+  player.safeThisRound = true;
+  player.roundWordsCount = (player.roundWordsCount || 0) + 1;
+
+  const { chargeAdded, gainedHeart } = awardPlayerProgress(
+    state,
+    player,
+    displayText,
+    tier,
+    overdrive ? 0.5 : 1
+  );
+
+  if (overdrive && state.fuse) {
+    const shaveMs = blindLocked ? 1_000 : 1_200;
+    const minRemaining = blindLocked ? 2_800 : 2_500;
+    state.fuse.explodeAtMs = Math.max(nowMs + minRemaining, state.fuse.explodeAtMs - shaveMs);
+    state.fuse.criticalAtMs = Math.min(state.fuse.criticalAtMs, state.fuse.explodeAtMs - 2_200);
+    state.dangerStage = computeDangerStage(state.fuse, nowMs);
+  }
+
+  state.totalWordsPlayed += 1;
+
+  // Clear any pending disputes created by this player once they successfully lock in
+  if (state.pendingDisputes.length > 0) {
+    state.pendingDisputes = state.pendingDisputes.filter((d) => {
+      if (d.playerIds) {
+        d.playerIds = d.playerIds.filter((pid) => pid !== player.id);
+        return d.playerIds.length > 0;
+      }
+      return d.playerId !== player.id;
+    });
+    state.pendingDispute = state.pendingDisputes[0] || null;
+  }
+
+  const item: PlayedWordItem = {
+    seq: state.totalWordsPlayed,
+    waveSeq: state.turnSeq,
+    playerId: player.id,
+    playerName: player.name,
+    word: displayText,
+    tier,
+    promptId: prompt.id,
+    fuzzyCorrected,
+    ...(hostAccepted ? { hostAccepted: true } : {}),
+    ...(gainedHeart ? { gainedHeart: true } : {}),
+    ...(overdrive ? { overdrive: true } : {}),
+    ...(note ? { note } : {}),
+    chargeAdded,
+    tsMs: nowMs,
+  };
+  state.playedWords = [...state.playedWords.slice(-29), item];
+
+  const clearOutcome = maybeTriggerSquadClear(state, nowMs);
+  let rotatedPrompt = clearOutcome.rotatedPrompt;
+  let floorApplied = false;
+
+  // Mid-wave scarcity rotation for shared_unique multi-prompt decks when answers hit 0 before squad clears
+  if (!clearOutcome.squadClear && state.waveClaimMode === 'shared_unique' && countRemainingAnswers(prompt) === 0) {
+    if (state.prompts.length > 1) {
+      rotatedPrompt = rotatePromptIfNeeded(state, 'hit', canonical);
+      if (state.fuse) {
+        state.fuse.explodeAtMs = Math.max(state.fuse.explodeAtMs, nowMs + 5_500);
+        floorApplied = true;
+      }
+    } else if (state.fuse) {
+      // Musical-chairs scarcity wave on single-prompt deck: remaining unsafed take explosion shortly
+      state.fuse.explodeAtMs = Math.min(state.fuse.explodeAtMs, nowMs + 850);
+    }
+  }
+
+  state.lastActivityMs = nowMs;
+  return {
+    item,
+    rotatedPrompt,
+    floorApplied,
+    suddenDeathTriggered: false,
+    squadClear: clearOutcome.squadClear,
+    blindLocked,
+  };
+}
+
 export type GuessOutcome =
   | {
       kind: 'hit';
@@ -675,10 +1172,18 @@ export type GuessOutcome =
       rotatedPrompt: boolean;
       floorApplied: boolean;
       suddenDeathTriggered: boolean;
+      squadClear?: boolean;
+      blindLocked?: boolean;
     }
   | { kind: 'duplicate'; word: string }
-  | { kind: 'miss'; word: string }
+  | { kind: 'miss'; word: string; disputeAdded?: boolean }
   | { kind: 'ignored'; reason: string };
+
+function isValidOpenWord(norm: string, rawGuess: string, strictPublic: boolean): boolean {
+  if (!norm) return false;
+  if (containsBlockedContent(rawGuess, strictPublic)) return false;
+  return norm.length >= 2 || /[^\u0000-\u024f]/.test(norm);
+}
 
 export function submitTurnGuess(
   state: PufferRoomState,
@@ -691,7 +1196,8 @@ export function submitTurnGuess(
   if (state.phase !== 'turn') {
     return { kind: 'ignored', reason: 'not_turn_phase' };
   }
-  if (playerId !== state.turnPlayerId) {
+  const isBlitz = state.rules.gameStyle === 'blitz';
+  if (!isBlitz && playerId !== state.turnPlayerId) {
     return { kind: 'ignored', reason: 'not_active_player' };
   }
   if (typeof expectedTurnSeq === 'number' && expectedTurnSeq !== state.turnSeq) {
@@ -701,15 +1207,169 @@ export function submitTurnGuess(
     return { kind: 'ignored', reason: 'fuse_expired' };
   }
 
-  const player = state.players.find((p) => p.id === playerId && p.alive);
+  const player = state.players.find((p) => p.id === playerId && p.alive && !p.spectator);
   if (!player) {
     return { kind: 'ignored', reason: 'player_eliminated' };
   }
 
   const prompt = state.prompts[state.currentPromptIdx];
   const allAnswers = getAllPromptAnswers(prompt);
+  const cleanDisplay = String(rawGuess || '').trim().slice(0, 48);
+  const norm = normalizeGuess(cleanDisplay, true);
+
+  if (containsBlockedContent(cleanDisplay, state.isPublicMatch)) {
+    return { kind: 'miss', word: '...' };
+  }
+
+  // Handle Blitz Mode
+  if (isBlitz) {
+    if (state.waveClaimMode === 'trust_open' || prompt.openJudge || state.rules.customJudgeMode === 'trust_open') {
+      if (player.safeThisRound) {
+        return { kind: 'ignored', reason: 'already_safe' };
+      }
+      if (!isValidOpenWord(norm, cleanDisplay, state.isPublicMatch)) {
+        return { kind: 'miss', word: cleanDisplay };
+      }
+      if (prompt.usedCanonicals.includes(norm)) {
+        return { kind: 'duplicate', word: cleanDisplay };
+      }
+      // Bonus: if it matches a pre-listed seed answer, award that tier & note!
+      const seedRes =
+        allAnswers.length > 0
+          ? matchPufferGuess(cleanDisplay, allAnswers, new Set(prompt.usedCanonicals), state.rules.strictSpelling)
+          : null;
+      const tier: RarityTier = seedRes?.status === 'hit' && seedRes.entry ? seedRes.entry.tier : 'schooler';
+      const display = seedRes?.status === 'hit' && seedRes.entry ? seedRes.entry.text : cleanDisplay;
+      const canon = seedRes?.status === 'hit' && seedRes.canonical ? seedRes.canonical : norm;
+      const note = seedRes?.status === 'hit' ? seedRes.entry?.note : undefined;
+      const res = completeBlitzHit(
+        state,
+        player,
+        prompt,
+        canon,
+        display,
+        tier,
+        seedRes?.status === 'hit' && seedRes.matchKind === 'fuzzy',
+        false,
+        false,
+        note,
+        nowMs
+      );
+      return { kind: 'hit', ...res };
+    }
+
+    const usedSet =
+      state.waveClaimMode === 'independent_blind'
+        ? new Set(player.roundCanonicals || [])
+        : new Set(prompt.usedCanonicals);
+    const res = matchPufferGuess(cleanDisplay, allAnswers, usedSet, state.rules.strictSpelling);
+
+    if (res.status === 'duplicate' && res.entry) {
+      state.lastActivityMs = nowMs;
+      return { kind: 'duplicate', word: res.entry.text };
+    }
+
+    if (res.status === 'hit' && res.entry) {
+      const alreadySafe = Boolean(player.safeThisRound);
+      if (alreadySafe) {
+        if ((player.roundWordsCount || 0) >= 2) {
+          return { kind: 'ignored', reason: 'overdrive_locked' };
+        }
+        if (state.waveClaimMode === 'independent_blind') {
+          if (allAnswers.length < 2) {
+            return { kind: 'ignored', reason: 'overdrive_locked' };
+          }
+        } else {
+          const unsafedCount = state.players.filter(
+            (p) => p.alive && !p.spectator && !p.safeThisRound
+          ).length;
+          if (countRemainingAnswers(prompt) <= unsafedCount + 2) {
+            return { kind: 'ignored', reason: 'overdrive_locked' };
+          }
+        }
+      }
+
+      const hit = completeBlitzHit(
+        state,
+        player,
+        prompt,
+        res.canonical,
+        res.entry.text,
+        res.entry.tier,
+        res.matchKind === 'fuzzy',
+        false,
+        alreadySafe,
+        res.entry.note,
+        nowMs
+      );
+      return { kind: 'hit', ...hit };
+    }
+
+    // Blitz Miss -> optional non-blocking dispute queue (only in private host_or_vote rooms)
+    let disputeAdded = false;
+    if (
+      !state.isPublicMatch &&
+      state.rules.customJudgeMode === 'host_or_vote' &&
+      !player.safeThisRound &&
+      isValidOpenWord(norm, cleanDisplay, false)
+    ) {
+      const existing = state.pendingDisputes.find((d) => d.normalizedWord === norm);
+      if (existing) {
+        if (!existing.playerIds) existing.playerIds = [existing.playerId];
+        if (!existing.playerIds.includes(player.id)) existing.playerIds.push(player.id);
+        disputeAdded = true;
+      } else if (state.pendingDisputes.length < 5) {
+        state.pendingDisputes.push({
+          turnSeq: state.turnSeq,
+          playerId: player.id,
+          playerName: player.name,
+          playerIds: [player.id],
+          rawWord: cleanDisplay.slice(0, 42),
+          normalizedWord: norm,
+          votes: [],
+        });
+        disputeAdded = true;
+      }
+      state.pendingDispute = state.pendingDisputes[0] || null;
+    }
+    state.lastActivityMs = nowMs;
+    return { kind: 'miss', word: cleanDisplay, disputeAdded };
+  }
+
+  // Handle Classic Turn-Pass Mode
+  if (state.rules.customJudgeMode === 'trust_open' || prompt.openJudge || allAnswers.length === 0) {
+    if (!isValidOpenWord(norm, cleanDisplay, state.isPublicMatch)) {
+      return { kind: 'miss', word: cleanDisplay };
+    }
+    if (prompt.usedCanonicals.includes(norm)) {
+      return { kind: 'duplicate', word: cleanDisplay };
+    }
+    const seedRes =
+      allAnswers.length > 0
+        ? matchPufferGuess(cleanDisplay, allAnswers, new Set(prompt.usedCanonicals), state.rules.strictSpelling)
+        : null;
+    const tier: RarityTier = seedRes?.status === 'hit' && seedRes.entry ? seedRes.entry.tier : 'schooler';
+    const display = seedRes?.status === 'hit' && seedRes.entry ? seedRes.entry.text : cleanDisplay;
+    const canon = seedRes?.status === 'hit' && seedRes.canonical ? seedRes.canonical : norm;
+    const note = seedRes?.status === 'hit' ? seedRes.entry?.note : undefined;
+    const pass = completeClassicSuccessPass(
+      state,
+      player,
+      prompt,
+      canon,
+      display,
+      tier,
+      seedRes?.status === 'hit' && seedRes.matchKind === 'fuzzy',
+      false,
+      note,
+      nowMs,
+      rng
+    );
+    return { kind: 'hit', ...pass };
+  }
+
   const usedSet = new Set(prompt.usedCanonicals);
-  const res = matchPufferGuess(rawGuess, allAnswers, usedSet, state.rules.strictSpelling);
+  const res = matchPufferGuess(cleanDisplay, allAnswers, usedSet, state.rules.strictSpelling);
 
   if (res.status === 'duplicate' && res.entry) {
     state.lastActivityMs = nowMs;
@@ -717,7 +1377,7 @@ export function submitTurnGuess(
   }
 
   if (res.status === 'hit' && res.entry) {
-    const pass = completeSuccessPass(
+    const pass = completeClassicSuccessPass(
       state,
       player,
       prompt,
@@ -726,26 +1386,42 @@ export function submitTurnGuess(
       res.entry.tier,
       res.matchKind === 'fuzzy',
       false,
+      res.entry.note,
       nowMs,
       rng
     );
     return { kind: 'hit', ...pass };
   }
 
-  const cleanDisplay = String(rawGuess || '').trim().slice(0, 42);
-  const norm = normalizeGuess(cleanDisplay, true);
-  if (cleanDisplay && norm.length >= 2) {
-    state.pendingDispute = {
+  // Classic Miss
+  let disputeAdded = false;
+  if (
+    !state.isPublicMatch &&
+    state.rules.customJudgeMode === 'host_or_vote' &&
+    isValidOpenWord(norm, cleanDisplay, false)
+  ) {
+    const dispute: PendingDispute = {
       turnSeq: state.turnSeq,
       playerId: player.id,
       playerName: player.name,
-      rawWord: cleanDisplay,
+      playerIds: [player.id],
+      rawWord: cleanDisplay.slice(0, 42),
       normalizedWord: norm,
       votes: [],
     };
+    state.pendingDispute = dispute;
+    state.pendingDisputes = [dispute];
+    disputeAdded = true;
+
+    // One-time +3.5s judge cushion per turnSeq so the Host has time to tap Accept Anyway
+    if (state.disputeCushionTurnSeq !== state.turnSeq && state.fuse) {
+      state.fuse.explodeAtMs = Math.max(state.fuse.explodeAtMs, nowMs + 3_500);
+      state.disputeCushionTurnSeq = state.turnSeq;
+      state.dangerStage = computeDangerStage(state.fuse, nowMs);
+    }
   }
   state.lastActivityMs = nowMs;
-  return { kind: 'miss', word: cleanDisplay };
+  return { kind: 'miss', word: cleanDisplay, disputeAdded };
 }
 
 export interface OverrideOutcome {
@@ -756,6 +1432,8 @@ export interface OverrideOutcome {
   item?: PlayedWordItem;
   normalizedWord?: string;
   rawWord?: string;
+  squadClear?: boolean;
+  retroactiveSave?: boolean;
 }
 
 export function applyHostOverride(
@@ -763,28 +1441,43 @@ export function applyHostOverride(
   actorId: string,
   turnSeq: number,
   nowMs: number,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  targetNormWord?: string
 ): OverrideOutcome {
-  if (state.phase !== 'turn' || !state.pendingDispute) {
+  if (state.isPublicMatch || state.rules.customJudgeMode === 'strict_list') {
     return { accepted: false, voted: false, voteCount: 0, neededVotes: 1 };
   }
-  if (state.pendingDispute.turnSeq !== turnSeq || state.turnSeq !== turnSeq) {
+  const canRecapRescue = state.rules.gameStyle === 'blitz' && state.phase === 'exploding';
+  if (state.phase !== 'turn' && !canRecapRescue) {
     return { accepted: false, voted: false, voteCount: 0, neededVotes: 1 };
   }
-  const dispute = state.pendingDispute;
-  const activePlayer = state.players.find((p) => p.id === dispute.playerId && p.alive);
-  if (!activePlayer) {
+  const list = state.pendingDisputes.length > 0
+    ? state.pendingDisputes
+    : state.pendingDispute
+      ? [state.pendingDispute]
+      : [];
+  if (list.length === 0) {
+    return { accepted: false, voted: false, voteCount: 0, neededVotes: 1 };
+  }
+  const dispute = targetNormWord
+    ? list.find((d) => d.normalizedWord === targetNormWord)
+    : list[0];
+  if (!dispute) {
+    return { accepted: false, voted: false, voteCount: 0, neededVotes: 1 };
+  }
+  if (dispute.turnSeq !== turnSeq || state.turnSeq !== turnSeq) {
     return { accepted: false, voted: false, voteCount: 0, neededVotes: 1 };
   }
 
+  const targetIds = dispute.playerIds?.length ? dispute.playerIds : [dispute.playerId];
   const connectedOtherHumans = state.players.filter(
-    (p) => !p.isBot && p.connected && p.id !== dispute.playerId
+    (p) => !p.isBot && p.connected && !targetIds.includes(p.id)
   );
-  const neededVotes = Math.max(1, Math.ceil(connectedOtherHumans.length / 2));
+  const neededVotes = Math.max(1, Math.min(3, Math.ceil(connectedOtherHumans.length / 3)));
   const isHost = actorId === state.hostId;
 
   if (!isHost) {
-    if (actorId === dispute.playerId || !connectedOtherHumans.some((p) => p.id === actorId)) {
+    if (targetIds.includes(actorId) || !connectedOtherHumans.some((p) => p.id === actorId)) {
       return { accepted: false, voted: false, voteCount: dispute.votes.length, neededVotes };
     }
     if (!dispute.votes.includes(actorId)) {
@@ -807,7 +1500,70 @@ export function applyHostOverride(
     prompt.dynamicAnswers.push({ text: dispute.rawWord, tier: 'schooler' });
   }
   const rawWord = dispute.rawWord;
-  const pass = completeSuccessPass(
+
+  // Remove dispute from queues
+  state.pendingDisputes = state.pendingDisputes.filter((d) => d.normalizedWord !== canon);
+  state.pendingDispute = state.pendingDisputes[0] || null;
+
+  if (state.rules.gameStyle === 'blitz') {
+    let firstItem: PlayedWordItem | undefined;
+    let anyRetroactive = false;
+    let anySquadClear = false;
+
+    for (const pid of targetIds) {
+      const p = state.players.find((pl) => pl.id === pid);
+      if (!p) continue;
+      if (canRecapRescue) {
+        // Refund -1 heart from this wave's explosion if they took damage
+        const victimRec = state.lastExplosion?.victims?.find((v) => v.id === pid);
+        if (victimRec) {
+          p.hearts = Math.min(state.rules.maxHearts, p.hearts + 1);
+          p.alive = true;
+          p.eliminatedAtMs = null;
+          p.explosionsTaken = Math.max(0, p.explosionsTaken - 1);
+          anyRetroactive = true;
+          if (state.lastExplosion?.victims) {
+            state.lastExplosion.victims = state.lastExplosion.victims.filter((v) => v.id !== pid);
+          }
+        }
+      }
+      if (!p.alive || p.safeThisRound) continue;
+      const hit = completeBlitzHit(
+        state,
+        p,
+        prompt,
+        canon,
+        rawWord,
+        'schooler',
+        false,
+        true,
+        false,
+        undefined,
+        nowMs
+      );
+      if (!firstItem) firstItem = hit.item;
+      if (hit.squadClear) anySquadClear = true;
+    }
+
+    return {
+      accepted: true,
+      voted: true,
+      voteCount: Math.max(neededVotes, dispute.votes.length),
+      neededVotes,
+      item: firstItem,
+      normalizedWord: canon,
+      rawWord,
+      squadClear: anySquadClear,
+      retroactiveSave: anyRetroactive,
+    };
+  }
+
+  // Classic single-player override
+  const activePlayer = state.players.find((p) => p.id === dispute.playerId && p.alive);
+  if (!activePlayer) {
+    return { accepted: false, voted: false, voteCount: 0, neededVotes };
+  }
+  const pass = completeClassicSuccessPass(
     state,
     activePlayer,
     prompt,
@@ -816,6 +1572,7 @@ export function applyHostOverride(
     'schooler',
     false,
     true,
+    undefined,
     nowMs,
     rng
   );
@@ -830,17 +1587,50 @@ export function applyHostOverride(
   };
 }
 
-export function buildMatchSummary(state: PufferRoomState, nowMs: number): PufferMatchSummary {
-  const alive = [...state.players]
-    .filter((p) => p.alive)
-    .sort((a, b) => b.hearts - a.hearts || b.wordsPlayed - a.wordsPlayed);
-  const winner =
-    alive[0] ||
-    [...state.players].sort((a, b) => (b.eliminatedAtMs || 0) - (a.eliminatedAtMs || 0))[0] ||
-    null;
+export function vetoPlayedWord(
+  state: PufferRoomState,
+  actorId: string,
+  seq: number
+): { vetoed: boolean; playerId?: string } {
+  if (actorId !== state.hostId || state.rules.gameStyle !== 'blitz' || state.phase !== 'turn') {
+    return { vetoed: false };
+  }
+  const itemIdx = state.playedWords.findIndex((w) => w.seq === seq && w.waveSeq === state.turnSeq);
+  if (itemIdx === -1) return { vetoed: false };
+  const [removed] = state.playedWords.splice(itemIdx, 1);
+  const target = state.players.find((p) => p.id === removed.playerId);
+  if (target) {
+    target.safeThisRound = false;
+    target.roundWordsCount = Math.max(0, (target.roundWordsCount || 1) - 1);
+    target.wordsPlayed = Math.max(0, target.wordsPlayed - 1);
+  }
+  return { vetoed: true, playerId: removed.playerId };
+}
 
-  const casualty = [...state.players].sort(
-    (a, b) => b.explosionsTaken - a.explosionsTaken || (a.eliminatedAtMs || Infinity) - (b.eliminatedAtMs || Infinity)
+export function buildMatchSummary(state: PufferRoomState, nowMs: number): PufferMatchSummary {
+  const contenders = state.players.filter((p) => !p.spectator);
+  const pool = contenders.length > 0 ? contenders : state.players;
+
+  const sorted = [...pool].sort((a, b) => {
+    if (a.alive !== b.alive) return a.alive ? -1 : 1;
+    if (b.hearts !== a.hearts) return b.hearts - a.hearts;
+    const aElim = a.eliminatedAtMs || 0;
+    const bElim = b.eliminatedAtMs || 0;
+    if (bElim !== aElim) return bElim - aElim;
+    if (b.wordsPlayed !== a.wordsPlayed) return b.wordsPlayed - a.wordsPlayed;
+    const aTier = a.bestTier ? TIER_ORDER.indexOf(a.bestTier) : -1;
+    const bTier = b.bestTier ? TIER_ORDER.indexOf(b.bestTier) : -1;
+    if (bTier !== aTier) return bTier - aTier;
+    if (b.extraHeartsEarned !== a.extraHeartsEarned) return b.extraHeartsEarned - a.extraHeartsEarned;
+    if (a.isBot !== b.isBot) return a.isBot ? 1 : -1;
+    return 0;
+  });
+
+  const winner = sorted[0] || null;
+  const casualty = [...pool].sort(
+    (a, b) =>
+      b.explosionsTaken - a.explosionsTaken ||
+      (a.eliminatedAtMs || Infinity) - (b.eliminatedAtMs || Infinity)
   )[0];
 
   let clutchPlayerName = winner?.name || 'Diver';
@@ -868,9 +1658,149 @@ export function buildMatchSummary(state: PufferRoomState, nowMs: number): Puffer
   };
 }
 
-export function resolveFuseExplosion(state: PufferRoomState, nowMs: number): PufferExplosionSummary | null {
+export function resolveFuseExplosion(
+  state: PufferRoomState,
+  nowMs: number,
+  endIfNoAliveHumans = false
+): PufferExplosionSummary | null {
   if (state.phase !== 'turn') return null;
-  const victim = state.players.find((p) => p.id === state.turnPlayerId) || state.players.find((p) => p.alive);
+
+  const prompt = state.prompts[state.currentPromptIdx];
+  const promptText = prompt?.prompt || 'Category Round';
+  const usedSet = new Set(prompt?.usedCanonicals || []);
+  const missedGems: Array<{ text: string; tier: RarityTier }> = [];
+  if (prompt) {
+    for (const preferredTier of ['krillion', 'deep_cut', 'rare'] as RarityTier[]) {
+      for (const entry of getAllPromptAnswers(prompt)) {
+        if (missedGems.length >= 3) break;
+        if (entry.tier !== preferredTier) continue;
+        const canon = normalizeGuess(entry.text, true);
+        if (canon && !usedSet.has(canon)) {
+          missedGems.push({ text: entry.text, tier: entry.tier });
+        }
+      }
+    }
+  }
+
+  // Blitz Simultaneous Multi-Victim Wave Explosion
+  if (state.rules.gameStyle === 'blitz') {
+    const aliveBefore = state.players.filter((p) => p.alive && !p.spectator);
+    const unsafed = aliveBefore.filter((p) => !p.safeThisRound);
+    const allMissed = unsafed.length === aliveBefore.length;
+
+    // 1-time Sudden-Death Overtime reprieve if >=2 finalists ALL miss on their final heart simultaneously
+    const wouldWipeOutAll =
+      aliveBefore.length >= 2 &&
+      allMissed &&
+      aliveBefore.every((p) => p.hearts <= 1);
+    const hasConnectedHuman = state.players.some((p) => !p.isBot && p.connected);
+
+    if (wouldWipeOutAll && !state.overtimeUsed && hasConnectedHuman) {
+      state.overtimeUsed = true;
+      state.suddenDeathActive = true;
+      for (const p of aliveBefore) {
+        p.hearts = 1;
+        p.heartCharge = 0;
+        p.explosionsTaken += 1;
+      }
+      const rotatedPrompt = rotatePromptIfNeeded(state, 'explosion');
+      state.lastExplosion = {
+        victimId: aliveBefore[0].id,
+        victimName: 'DOUBLE KO — OVERTIME!',
+        victims: aliveBefore.map((p) => ({
+          id: p.id,
+          name: p.name,
+          heartsRemaining: 1,
+          eliminated: false,
+        })),
+        squadClear: false,
+        prompt: promptText,
+        heartsRemaining: 1,
+        eliminated: false,
+        missedGems,
+        rotatedPrompt,
+      };
+      state.pendingDispute = null;
+      state.pendingDisputes = [];
+      state.botPlan = null;
+      state.botPlans = [];
+      state.fuse = null;
+      state.dangerStage = 'exploded';
+      state.phase = 'exploding';
+      state.explodingEndsAtMs = nowMs + 2_200;
+      state.lastActivityMs = nowMs;
+      return state.lastExplosion;
+    }
+
+    const victims: PufferExplosionVictim[] = [];
+    for (const v of unsafed) {
+      v.hearts = Math.max(0, v.hearts - 1);
+      v.heartCharge = 0;
+      v.explosionsTaken += 1;
+      const elim = v.hearts <= 0;
+      if (elim) {
+        v.alive = false;
+        v.eliminatedAtMs = nowMs;
+      }
+      victims.push({
+        id: v.id,
+        name: v.name,
+        heartsRemaining: v.hearts,
+        eliminated: elim,
+      });
+    }
+
+    const rotatedPrompt = rotatePromptIfNeeded(state, 'explosion');
+    const aliveAfter = state.players.filter((p) => p.alive && !p.spectator);
+    const aliveHumansAfter = aliveAfter.filter((p) => !p.isBot);
+
+    const firstVictim = victims[0];
+    const victimLabel =
+      victims.length === 0
+        ? 'EVERYONE SURVIVED!'
+        : victims.length === 1
+          ? firstVictim.name
+          : victims.length === 2
+            ? `${victims[0].name} & ${victims[1].name}`
+            : `${victims[0].name} +${victims.length - 1} others`;
+
+    const summaryInfo: PufferExplosionSummary = {
+      victimId: firstVictim?.id || '',
+      victimName: victimLabel,
+      victims,
+      squadClear: false,
+      prompt: promptText,
+      heartsRemaining: firstVictim?.heartsRemaining ?? 1,
+      eliminated: Boolean(firstVictim?.eliminated),
+      missedGems,
+      rotatedPrompt,
+    };
+
+    state.lastExplosion = summaryInfo;
+    state.botPlan = null;
+    state.botPlans = [];
+    state.fuse = null;
+    state.dangerStage = 'exploded';
+    state.lastActivityMs = nowMs;
+
+    if (aliveAfter.length <= 1 || (endIfNoAliveHumans && aliveHumansAfter.length === 0)) {
+      state.phase = 'finished';
+      state.explodingEndsAtMs = nowMs;
+      state.pendingDispute = null;
+      state.pendingDisputes = [];
+      state.summary = buildMatchSummary(state, nowMs);
+    } else {
+      // Keep pendingDisputes clickable during the 2.2s exploding recap window for batch rescue!
+      state.phase = 'exploding';
+      state.explodingEndsAtMs = nowMs + 2_200;
+    }
+    return summaryInfo;
+  }
+
+  // Classic Single-Victim Explosion
+  const victim =
+    state.players.find((p) => p.id === state.turnPlayerId && !p.spectator) ||
+    state.players.find((p) => p.alive && !p.spectator);
   if (!victim) return null;
 
   victim.hearts = Math.max(0, victim.hearts - 1);
@@ -882,28 +1812,23 @@ export function resolveFuseExplosion(state: PufferRoomState, nowMs: number): Puf
     victim.eliminatedAtMs = nowMs;
   }
 
-  const prompt = state.prompts[state.currentPromptIdx];
-  const usedSet = new Set(prompt.usedCanonicals);
-  const missedGems: Array<{ text: string; tier: RarityTier }> = [];
-  for (const preferredTier of ['krillion', 'deep_cut', 'rare'] as RarityTier[]) {
-    for (const entry of prompt.answers) {
-      if (missedGems.length >= 3) break;
-      if (entry.tier !== preferredTier) continue;
-      const canon = normalizeGuess(entry.text, true);
-      if (canon && !usedSet.has(canon)) {
-        missedGems.push({ text: entry.text, tier: entry.tier });
-      }
-    }
-  }
-
-  const promptText = prompt.prompt;
   const rotatedPrompt = rotatePromptIfNeeded(state, 'explosion');
   const nextAlive = findNextAlivePlayer(state, victim.id);
-  const aliveCount = state.players.filter((p) => p.alive).length;
+  const alivePlayers = state.players.filter((p) => p.alive && !p.spectator);
+  const aliveHumans = alivePlayers.filter((p) => !p.isBot);
 
   const summaryInfo: PufferExplosionSummary = {
     victimId: victim.id,
     victimName: victim.name,
+    victims: [
+      {
+        id: victim.id,
+        name: victim.name,
+        heartsRemaining: victim.hearts,
+        eliminated,
+      },
+    ],
+    squadClear: false,
     prompt: promptText,
     heartsRemaining: victim.hearts,
     eliminated,
@@ -913,13 +1838,15 @@ export function resolveFuseExplosion(state: PufferRoomState, nowMs: number): Puf
 
   state.lastExplosion = summaryInfo;
   state.pendingDispute = null;
+  state.pendingDisputes = [];
   state.botPlan = null;
+  state.botPlans = [];
   state.fuse = null;
   state.dangerStage = 'exploded';
   state.turnPlayerId = nextAlive.id;
   state.lastActivityMs = nowMs;
 
-  if (aliveCount <= 1) {
+  if (alivePlayers.length <= 1 || (endIfNoAliveHumans && aliveHumans.length === 0)) {
     state.phase = 'finished';
     state.explodingEndsAtMs = nowMs;
     state.summary = buildMatchSummary(state, nowMs);
@@ -938,10 +1865,12 @@ export function advanceAfterExplosion(
   endIfNoAliveHumans = false
 ): boolean {
   if (state.phase !== 'exploding') return false;
-  const alive = state.players.filter((p) => p.alive);
+  const alive = state.players.filter((p) => p.alive && !p.spectator);
   const aliveHumans = alive.filter((p) => !p.isBot);
   if (alive.length <= 1 || (endIfNoAliveHumans && aliveHumans.length === 0)) {
     state.phase = 'finished';
+    state.pendingDispute = null;
+    state.pendingDisputes = [];
     state.summary = buildMatchSummary(state, nowMs);
     return true;
   }
@@ -956,14 +1885,28 @@ export function advanceAfterExplosion(
   }
 
   state.phase = 'turn';
-  state.rallyCount = 0;
+  if (state.rules.gameStyle === 'classic') {
+    state.rallyCount = 0;
+  }
   state.turnSeq += 1;
   state.dangerStage = 'calm';
-  state.fuse = createHiddenFuse(state.rules.fuseSpeed, state.suddenDeathActive, nowMs, rng);
+  state.pendingDispute = null;
+  state.pendingDisputes = [];
+  clearPerWavePlayerFlags(state);
 
-  const active = state.players.find((p) => p.id === state.turnPlayerId && p.alive) || alive[0];
-  state.turnPlayerId = active.id;
-  state.botPlan = active.isBot ? planBotTurn(state, active, nowMs, rng) : null;
+  const curPrompt = state.prompts[state.currentPromptIdx];
+  state.waveClaimMode = curPrompt ? computeWaveClaimMode(state, curPrompt) : 'shared_unique';
+  state.fuse = createWaveFuseForState(state, nowMs, rng);
+
+  if (state.rules.gameStyle === 'blitz') {
+    state.botPlan = null;
+    state.botPlans = planBlitzBots(state, nowMs, rng);
+  } else {
+    state.botPlans = [];
+    const active = state.players.find((p) => p.id === state.turnPlayerId && p.alive && !p.spectator) || alive[0];
+    state.turnPlayerId = active.id;
+    state.botPlan = active.isBot ? planBotTurn(state, active, nowMs, rng) : null;
+  }
   state.lastActivityMs = nowMs;
   return true;
 }
@@ -974,25 +1917,49 @@ const BOT_TIER_WEIGHTS: Record<BotPersonality, Record<RarityTier, number>> = {
   shark: { plankton: 1, too_clever: 1.5, schooler: 3, rare: 5, deep_cut: 4, krillion: 2.5 },
 };
 
-export function planBotTurn(
+const BLITZ_BOT_WEIGHTS: Record<BotPersonality, Record<RarityTier, number>> = {
+  chill: { plankton: 1.5, too_clever: 4, schooler: 5, rare: 1.2, deep_cut: 0.4, krillion: 0.1 },
+  varsity: { plankton: 0.5, too_clever: 2, schooler: 6, rare: 4, deep_cut: 1.8, krillion: 0.4 },
+  shark: { plankton: 0.25, too_clever: 1, schooler: 3.5, rare: 5, deep_cut: 4, krillion: 2 },
+};
+
+function pickBotTargetWord(
   state: PufferRoomState,
   bot: PufferPlayer,
-  nowMs: number,
-  rng: () => number = Math.random
-): BotTurnPlan {
+  rng: () => number,
+  blitzMode = false,
+  reservedCanonicals?: Set<string>
+): string | null {
   const prompt = state.prompts[state.currentPromptIdx];
-  const used = new Set(prompt.usedCanonicals);
-  let unused = getAllPromptAnswers(prompt).filter((a) => {
-    const canon = normalizeGuess(a.text, true);
-    return canon && !used.has(canon);
-  });
-  if (unused.length === 0) {
-    prompt.usedCanonicals = [];
-    unused = getAllPromptAnswers(prompt);
+  if (!prompt) return null;
+  const all = getAllPromptAnswers(prompt);
+  if (all.length === 0 || prompt.openJudge || state.waveClaimMode === 'trust_open') {
+    return null;
   }
 
-  const style: BotPersonality = bot.botStyle || 'varsity';
-  const weights = BOT_TIER_WEIGHTS[style];
+  const used = new Set(prompt.usedCanonicals);
+  let unused = all.filter((a) => {
+    const canon = normalizeGuess(a.text, true);
+    return canon && !used.has(canon) && (!reservedCanonicals || !reservedCanonicals.has(canon));
+  });
+
+  if (unused.length === 0) {
+    if (state.waveClaimMode === 'independent_blind') {
+      unused = all;
+    } else if (!state.isCustomDeck) {
+      prompt.usedCanonicals = [];
+      unused = all;
+    } else {
+      // Respect custom quiz exhaustion (do not wipe custom used words)
+      return null;
+    }
+  }
+
+  const aliveHumans = state.players.filter((p) => !p.isBot && p.alive && !p.spectator).length;
+  const isSmallCustom = all.length <= 8 && aliveHumans >= 1;
+  const style: BotPersonality = isSmallCustom ? 'chill' : bot.botStyle || 'varsity';
+  const weights = blitzMode ? BLITZ_BOT_WEIGHTS[style] : BOT_TIER_WEIGHTS[style];
+
   let totalW = 0;
   for (const item of unused) {
     totalW += weights[item.tier] || 1;
@@ -1006,14 +1973,47 @@ export function planBotTurn(
       break;
     }
   }
+  if (reservedCanonicals && chosen) {
+    const c = normalizeGuess(chosen.text, true);
+    if (c) reservedCanonicals.add(c);
+  }
+  return chosen?.text || null;
+}
 
-  const targetWord = chosen?.text || 'Pass';
+export function planBotTurn(
+  state: PufferRoomState,
+  bot: PufferPlayer,
+  nowMs: number,
+  rng: () => number = Math.random
+): BotTurnPlan {
+  const targetWord = pickBotTargetWord(state, bot, rng, false);
+  const prompt = state.prompts[state.currentPromptIdx];
+  const all = prompt ? getAllPromptAnswers(prompt) : [];
+  const aliveHumans = state.players.filter((p) => !p.isBot && p.alive && !p.spectator).length;
+  const isSmallCustom = all.length <= 8 && aliveHumans >= 1;
+
+  if (!targetWord) {
+    // Open judge or exhausted custom list -> bot stalls gracefully beyond fuse
+    const stallMs = (state.fuse?.explodeAtMs || nowMs + 15_000) + 5_000;
+    return {
+      botId: bot.id,
+      turnSeq: state.turnSeq,
+      targetWord: '',
+      previewStages: [],
+      dispatchedPreviewIdx: 0,
+      submitAtMs: stallMs,
+    };
+  }
+
+  const style: BotPersonality = bot.botStyle || 'varsity';
+  const extraDelay = isSmallCustom ? 900 : 0;
   const thinkMs =
-    style === 'chill'
+    extraDelay +
+    (style === 'chill'
       ? Math.round(1_350 + rng() * 1_150)
       : style === 'shark'
         ? Math.round(620 + rng() * 680)
-        : Math.round(850 + rng() * 820);
+        : Math.round(850 + rng() * 820));
 
   const msPerChar =
     style === 'chill'
@@ -1045,6 +2045,47 @@ export function planBotTurn(
   };
 }
 
+export function planBlitzBots(
+  state: PufferRoomState,
+  nowMs: number,
+  rng: () => number = Math.random
+): BotTurnPlan[] {
+  if (state.waveClaimMode === 'trust_open') return [];
+  const aliveBots = state.players.filter((p) => p.isBot && p.alive && !p.spectator && !p.safeThisRound);
+  if (aliveBots.length === 0) return [];
+
+  const fuse = state.fuse;
+  const waveDur = fuse ? Math.max(8_000, fuse.explodeAtMs - nowMs) : 15_000;
+  const reserved = new Set<string>();
+  const plans: BotTurnPlan[] = [];
+
+  for (const bot of aliveBots) {
+    const word = pickBotTargetWord(state, bot, rng, true, state.waveClaimMode === 'shared_unique' ? reserved : undefined);
+    if (!word) continue;
+
+    const style: BotPersonality = bot.botStyle || 'varsity';
+    const frac =
+      style === 'shark'
+        ? 0.42 + rng() * 0.18
+        : style === 'varsity'
+          ? 0.55 + rng() * 0.21
+          : 0.7 + rng() * 0.38; // chill ~18% natural miss past 1.0!
+    // Cluster into ~2 DO wakeups (1st wave ~48%, 2nd wave ~72%) so DO alarm usage stays low
+    const rawOffset = Math.max(3_600, Math.round(waveDur * frac));
+    const bucketOffset = frac > 1.0 ? waveDur + 2_500 : Math.round(rawOffset / 1_500) * 1_500;
+    plans.push({
+      botId: bot.id,
+      turnSeq: state.turnSeq,
+      targetWord: word,
+      previewStages: [],
+      dispatchedPreviewIdx: 0,
+      submitAtMs: nowMs + bucketOffset,
+    });
+  }
+
+  return plans.sort((a, b) => a.submitAtMs - b.submitAtMs);
+}
+
 export function toPublicRoomSnapshot(state: PufferRoomState): PublicPufferSnapshot {
   const prompt = state.prompts[state.currentPromptIdx] || {
     id: 'default',
@@ -1056,15 +2097,61 @@ export function toPublicRoomSnapshot(state: PufferRoomState): PublicPufferSnapsh
   };
   const totalAnswers = getAllPromptAnswers(prompt).length;
   const remainingAnswers = countRemainingAnswers(prompt);
+  const hideBlindWords =
+    state.phase === 'turn' && state.rules.gameStyle === 'blitz' && state.waveClaimMode === 'independent_blind';
+
+  const alivePlayers = state.players.filter((p) => p.alive && !p.spectator);
+  const safeCount = alivePlayers.filter((p) => p.safeThisRound).length;
+
+  const recentWords = state.playedWords.slice(-12).map((w) => {
+    if (hideBlindWords && w.waveSeq === state.turnSeq) {
+      return {
+        ...w,
+        word: '🔒 LOCKED',
+        note: undefined,
+      };
+    }
+    return { ...w };
+  });
+
+  const publicPlayers: PufferPlayer[] = state.players.map((p) => {
+    const hidePlayerBest = hideBlindWords && p.bestWordWaveSeq === state.turnSeq;
+    return {
+      id: p.id,
+      name: p.name,
+      isBot: p.isBot,
+      ...(p.botStyle ? { botStyle: p.botStyle } : {}),
+      ...(p.replaceableBot ? { replaceableBot: true } : {}),
+      ...(p.spectator ? { spectator: true } : {}),
+      connected: p.connected,
+      disconnectedAtMs: p.disconnectedAtMs,
+      hearts: p.hearts,
+      heartCharge: p.heartCharge,
+      alive: p.alive,
+      eliminatedAtMs: p.eliminatedAtMs,
+      wordsPlayed: p.wordsPlayed,
+      explosionsTaken: p.explosionsTaken,
+      extraHeartsEarned: p.extraHeartsEarned,
+      bestTier: p.bestTier,
+      bestWord: hidePlayerBest ? '🔒 LOCKED' : p.bestWord,
+      safeThisRound: Boolean(p.safeThisRound),
+      roundWordsCount: p.roundWordsCount || 0,
+    };
+  });
 
   return {
     code: state.code,
     title: state.title,
     customDiveCode: state.customDiveCode,
+    isCustomDeck: state.isCustomDeck,
+    isPublicMatch: state.isPublicMatch,
+    isMatchmade: state.isMatchmade,
+    queueKey: state.queueKey,
+    packIds: [...state.packIds],
     hostId: state.hostId,
     phase: state.phase,
     rules: { ...state.rules },
-    players: state.players.map((p) => ({ ...p })),
+    players: publicPlayers,
     currentPrompt: {
       id: prompt.id,
       prompt: prompt.prompt,
@@ -1073,19 +2160,47 @@ export function toPublicRoomSnapshot(state: PufferRoomState): PublicPufferSnapsh
       totalPrompts: state.prompts.length,
       totalAnswers,
       remainingAnswers,
+      openJudge: Boolean(prompt.openJudge) || totalAnswers === 0,
+      ...(prompt.authorName ? { authorName: prompt.authorName } : {}),
     },
+    lobbyPrompts: state.prompts.map((pr) => ({
+      id: pr.id,
+      prompt: pr.prompt,
+      badge: pr.badge,
+      totalAnswers: getAllPromptAnswers(pr).length,
+      openJudge: Boolean(pr.openJudge) || getAllPromptAnswers(pr).length === 0,
+      ...(pr.authorName ? { authorName: pr.authorName } : {}),
+    })),
     turnPlayerId: state.turnPlayerId,
     turnSeq: state.turnSeq,
     rallyCount: state.rallyCount,
     longestRally: state.longestRally,
     totalWordsPlayed: state.totalWordsPlayed,
-    recentWords: state.playedWords.slice(-12),
+    recentWords,
     countdownEndsAtMs: state.countdownEndsAtMs,
     explodingEndsAtMs: state.explodingEndsAtMs,
+    autoStartAtMs: state.autoStartAtMs,
+    autoRematchAtMs: state.autoRematchAtMs,
+    // Security rule: NEVER expose fuse timestamp in classic hidden-fuse mode; only expose round clock in simultaneous Blitz mode
+    roundEndsAtMs: state.rules.gameStyle === 'blitz' && state.fuse ? state.fuse.explodeAtMs : 0,
     suddenDeathActive: state.suddenDeathActive,
     dangerStage: state.dangerStage,
+    waveClaimMode: state.waveClaimMode,
+    safeCount,
+    aliveCount: alivePlayers.length,
     pendingDispute: state.pendingDispute ? { ...state.pendingDispute, votes: [...state.pendingDispute.votes] } : null,
-    lastExplosion: state.lastExplosion ? { ...state.lastExplosion, missedGems: [...state.lastExplosion.missedGems] } : null,
+    pendingDisputes: state.pendingDisputes.map((d) => ({
+      ...d,
+      votes: [...d.votes],
+      ...(d.playerIds ? { playerIds: [...d.playerIds] } : {}),
+    })),
+    lastExplosion: state.lastExplosion
+      ? {
+          ...state.lastExplosion,
+          missedGems: [...state.lastExplosion.missedGems],
+          ...(state.lastExplosion.victims ? { victims: [...state.lastExplosion.victims] } : {}),
+        }
+      : null,
     summary: state.summary ? { ...state.summary } : null,
   };
 }

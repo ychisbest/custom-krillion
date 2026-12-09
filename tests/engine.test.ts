@@ -21,18 +21,22 @@ import {
   normalizeGuess,
   parseBulkAnswers,
 } from '../src/lib/matcher.ts';
+import { containsBlockedContent } from '../src/lib/moderation.ts';
 import {
   addBotToRoom,
+  advanceAfterExplosion,
   applyHostOverride,
   beginTurnFromCountdown,
   createHiddenFuse,
   createPufferRoomState,
   planBotTurn,
+  pruneDisconnectedHumans,
   resetRoomForMatch,
   resolveFuseExplosion,
   submitTurnGuess,
   syncFuseDangerStage,
   toPublicRoomSnapshot,
+  vetoPlayedWord,
 } from '../src/lib/pufferEngine.ts';
 import { computeMetersForTier, getDepthMilestone } from '../src/lib/types.ts';
 import { buildCrownPromptState, buildQuickTrapSuggestions } from '../src/lib/viralHelpers.ts';
@@ -639,5 +643,193 @@ assert.equal(pufferPng[0], 0x89);
 assert.equal(pufferPng[1], 0x50);
 assert.equal(pufferPng[19], 0xb0); // width 1200 BE: 0x000004b0
 assert.equal(pufferPng[23], 0x76); // height 630 BE: 0x00000276
+
+// 10. Content moderation leetspeak, stem, and strictPublic contact guard
+assert.equal(containsBlockedContent('p0rn', false), true);
+assert.equal(containsBlockedContent('pornhub', false), true);
+assert.equal(containsBlockedContent('hello@test.com', true), true);
+assert.equal(containsBlockedContent('https://spam.example', true), true);
+assert.equal(containsBlockedContent('hello friend', true), false);
+
+// 11. Multilingual Unicode normalization (Polish ł, Norwegian ø, CJK, Hangul NFC/NFD)
+const intlAnswers = [
+  { text: 'Łódź', tier: 'rare' as const },
+  { text: 'Tromsø', tier: 'deep_cut' as const },
+  { text: '龙', tier: 'krillion' as const },
+  { text: '한국', tier: 'schooler' as const },
+];
+assert.equal(matchPufferGuess('lodz', intlAnswers, new Set()).entry?.text, 'Łódź');
+assert.equal(matchPufferGuess('tromso', intlAnswers, new Set()).entry?.text, 'Tromsø');
+assert.equal(matchPufferGuess('龙', intlAnswers, new Set()).entry?.text, '龙');
+const hangulNfd = '\u1112\u1161\u11AB\u1100\u116E\u11A8'; // decomposed 한국
+assert.equal(matchPufferGuess(hangulNfd, intlAnswers, new Set()).entry?.text, '한국');
+assert.equal(matchPufferGuess('ab', [{ text: '龍王', tier: 'krillion' }], new Set(), false).status, 'miss');
+assert.equal(matchGuessAgainstAnswers('ab', [{ text: '龍王', tier: 'krillion' }], 'smart').matched, false);
+
+// 12. Blitz Simultaneous All-Play: shared_unique + Overdrive + Squad Clear
+const blitzSharedRoom = createPufferRoomState({
+  code: 'blz001',
+  hostId: 'p1',
+  hostName: 'Alex',
+  packs: [countriesPack, elementsPack],
+  rules: { gameStyle: 'blitz', maxPlayers: 24, startingHearts: 2 },
+  initialBots: 0,
+  nowMs: 1000,
+});
+blitzSharedRoom.players.push({
+  ...blitzSharedRoom.players[0],
+  id: 'p2',
+  name: 'Sam',
+});
+assert.equal(resetRoomForMatch(blitzSharedRoom, 1000, true), true);
+assert.equal(blitzSharedRoom.waveClaimMode, 'shared_unique');
+const blitzHit1 = submitTurnGuess(blitzSharedRoom, 'p1', 'France', 1500, blitzSharedRoom.turnSeq);
+assert.equal(blitzHit1.kind, 'hit');
+// p1 keeps typing in Blitz shared_unique for Overdrive!
+const blitzOd = submitTurnGuess(blitzSharedRoom, 'p1', 'Japan', 1800, blitzSharedRoom.turnSeq);
+assert.equal(blitzOd.kind, 'hit');
+if (blitzOd.kind === 'hit') {
+  assert.equal(blitzOd.item.overdrive, true);
+}
+// p2 cannot steal France, locks in Nauru -> triggers Perfect Squad Clear!
+assert.equal(submitTurnGuess(blitzSharedRoom, 'p2', 'France', 2000, blitzSharedRoom.turnSeq).kind, 'duplicate');
+const blitzHit2 = submitTurnGuess(blitzSharedRoom, 'p2', 'Nauru', 2200, blitzSharedRoom.turnSeq);
+assert.equal(blitzHit2.kind, 'hit');
+if (blitzHit2.kind === 'hit') {
+  assert.equal(blitzHit2.squadClear, true);
+}
+assert.equal(blitzSharedRoom.phase, 'exploding');
+assert.equal(blitzSharedRoom.lastExplosion?.squadClear, true);
+assert.equal(advanceAfterExplosion(blitzSharedRoom, 4500), true);
+assert.equal(blitzSharedRoom.phase, 'turn');
+
+// 13. Blitz independent_blind on small custom deck (3 answers for 10 players) + anti-spoiler snapshot
+const tinyCustomPacks = diveConfigToPufferPacks(
+  {
+    title: 'Small Class Poll',
+    timerSeconds: 25,
+    defaultMatchMode: 'smart',
+    prompts: [
+      {
+        id: 't1',
+        prompt: 'Best class snack',
+        answers: [
+          { text: 'Tacos', tier: 'plankton' },
+          { text: 'Pretzels', tier: 'schooler' },
+          { text: 'Strawberries', tier: 'rare' },
+        ],
+      },
+      {
+        id: 't2',
+        prompt: 'Favorite weekend trip (Open Topic)',
+        answers: [],
+        openJudge: true,
+      },
+    ],
+  },
+  'cls001',
+  true
+);
+assert.equal(tinyCustomPacks.length, 2);
+assert.equal(tinyCustomPacks[1].openJudge, true);
+
+const blindRoom = createPufferRoomState({
+  code: 'blnd01',
+  hostId: 'p1',
+  hostName: 'Teacher',
+  packs: tinyCustomPacks,
+  isCustomDeck: true,
+  rules: { gameStyle: 'blitz', maxPlayers: 24, startingHearts: 1 },
+  initialBots: 0,
+  nowMs: 1000,
+});
+for (let i = 2; i <= 10; i++) {
+  blindRoom.players.push({
+    ...blindRoom.players[0],
+    id: `p${i}`,
+    name: `Student ${i}`,
+  });
+}
+resetRoomForMatch(blindRoom, 1000, true);
+assert.equal(blindRoom.waveClaimMode, 'independent_blind');
+const b1 = submitTurnGuess(blindRoom, 'p1', 'Tacos', 1200, blindRoom.turnSeq);
+const b2 = submitTurnGuess(blindRoom, 'p2', 'Tacos', 1300, blindRoom.turnSeq);
+assert.equal(b1.kind, 'hit');
+assert.equal(b2.kind, 'hit');
+const blindSnap = toPublicRoomSnapshot(blindRoom);
+assert.equal(blindSnap.recentWords[0].word, '🔒 LOCKED');
+assert.equal(blindSnap.players[0].bestWord, '🔒 LOCKED');
+
+// 14. Open Party Topic (trust_open) 0-answer custom prompt + host veto + disconnect pruning + Double-KO Overtime
+const openRoom = createPufferRoomState({
+  code: 'open01',
+  hostId: 'p1',
+  hostName: 'Host',
+  packs: [tinyCustomPacks[1]],
+  isCustomDeck: true,
+  rules: { gameStyle: 'blitz', maxPlayers: 24, startingHearts: 1, customJudgeMode: 'trust_open' },
+  initialBots: 0,
+  nowMs: 1000,
+});
+openRoom.players.push({
+  ...openRoom.players[0],
+  id: 'p2',
+  name: 'Friend',
+  connected: false,
+  disconnectedAtMs: 500,
+});
+resetRoomForMatch(openRoom, 1000, true);
+openRoom.players[1].hearts = 1;
+const openHit = submitTurnGuess(openRoom, 'p1', 'Joshua Tree', 2000, openRoom.turnSeq);
+assert.equal(openHit.kind, 'hit');
+if (openHit.kind === 'hit') {
+  assert.equal(vetoPlayedWord(openRoom, 'p1', openHit.item.seq).vetoed, true);
+}
+// Reset both players unsafed on 1 heart -> 1st wipeout triggers Double KO Overtime, 2nd finishes!
+openRoom.players[0].safeThisRound = false;
+openRoom.players[0].hearts = 1;
+openRoom.players[1].connected = true;
+openRoom.players[1].hearts = 1;
+openRoom.players[1].safeThisRound = false;
+const ko1 = resolveFuseExplosion(openRoom, 16_000);
+assert.equal(ko1?.victimName, 'DOUBLE KO — OVERTIME!');
+assert.equal(openRoom.overtimeUsed, true);
+assert.equal(advanceAfterExplosion(openRoom, 18_500), true);
+openRoom.players[0].safeThisRound = false;
+openRoom.players[1].safeThisRound = false;
+const ko2 = resolveFuseExplosion(openRoom, 30_000);
+assert.ok(ko2);
+assert.equal(openRoom.phase, 'finished');
+assert.ok(openRoom.summary?.winnerName);
+
+openRoom.players[1].connected = false;
+openRoom.players[1].disconnectedAtMs = 1000;
+assert.deepEqual(pruneDisconnectedHumans(openRoom, 20_000, 15_000), ['p2']);
+
+// 15. Title non-truncation (>18 chars) & Open Party Topic persistence via codec
+const titledRoom = createPufferRoomState({
+  code: 'ttl001',
+  title: 'Public Simultaneous Blitz Arena',
+});
+assert.equal(titledRoom.title, 'Public Simultaneous Blitz Arena');
+
+const openImported = normalizeImportedDiveJson({
+  title: 'Open Party',
+  prompts: [{ id: 'o1', prompt: 'Funniest memory', openJudge: true, answers: [] }],
+});
+assert.ok(openImported && openImported.prompts.length === 1);
+assert.equal(openImported.prompts[0].openJudge, true);
+assert.equal(
+  normalizeImportedDiveJson({
+    title: 'Broken',
+    prompts: [{ id: 'b1', prompt: 'Missing answers', answers: [] }],
+  }),
+  null
+);
+assert.equal(
+  partitionPromptsForPublish([{ id: 'o1', prompt: 'Funniest memory', openJudge: true, answers: [] }]).invalidIndices
+    .length,
+  0
+);
 
 console.log('✅ All CustomKrillion core engine tests passed!');

@@ -184,6 +184,7 @@ export interface PromptConfig {
   prompt: string;
   matchMode?: MatchMode;
   packId?: string;
+  openJudge?: boolean;
   answers: AnswerEntry[];
 }
 
