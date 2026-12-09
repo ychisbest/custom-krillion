@@ -23,6 +23,7 @@ import {
 } from '../src/lib/matcher.ts';
 import { containsBlockedContent } from '../src/lib/moderation.ts';
 import {
+  PUFFER_BUDDIES,
   addBotToRoom,
   advanceAfterExplosion,
   applyHostOverride,
@@ -33,6 +34,7 @@ import {
   pruneDisconnectedHumans,
   resetRoomForMatch,
   resolveFuseExplosion,
+  sanitizePufferBuddy,
   submitTurnGuess,
   syncFuseDangerStage,
   toPublicRoomSnapshot,
@@ -831,5 +833,18 @@ assert.equal(
     .length,
   0
 );
+
+// 16. Pixel buddy selection & snapshot round-trip
+assert.equal(sanitizePufferBuddy('squid', 'p1'), 'squid');
+assert.ok(PUFFER_BUDDIES.includes(sanitizePufferBuddy('unknown-xyz', 'seed-42')));
+const buddyRoom = createPufferRoomState({
+  code: 'bdy001',
+  hostName: 'Alex',
+  hostBuddy: 'angler',
+  initialBots: 2,
+});
+const buddySnap = toPublicRoomSnapshot(buddyRoom);
+assert.equal(buddySnap.players[0].buddy, 'angler');
+assert.ok(buddySnap.players[1].buddy && buddySnap.players[1].buddy !== 'angler');
 
 console.log('✅ All CustomKrillion core engine tests passed!');

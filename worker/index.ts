@@ -1303,6 +1303,7 @@ export default {
             diveCode?: string;
             globalOnly?: boolean;
             playerName?: string;
+            buddy?: string;
           };
 
           const stub = env.PUFFER_ROOM.get(env.PUFFER_ROOM.idFromName('__matchmaker_v1__'));
@@ -1315,6 +1316,7 @@ export default {
               diveCode: sanitizeCodeParam(body.diveCode) || undefined,
               globalOnly: Boolean(body.globalOnly),
               playerName: String(body.playerName || 'Diver').slice(0, 20),
+              buddy: typeof body.buddy === 'string' ? body.buddy : undefined,
               ipKey: getClientIp(request),
             }),
           });
@@ -1344,6 +1346,7 @@ export default {
 
         const body = (await request.json().catch(() => ({}))) as {
           hostName?: string;
+          hostBuddy?: string;
           title?: string;
           diveCode?: string;
           packIds?: string[];
@@ -1394,6 +1397,7 @@ export default {
             body: JSON.stringify({
               code,
               hostName: body.hostName || 'Host',
+              hostBuddy: typeof body.hostBuddy === 'string' ? body.hostBuddy : undefined,
               title: resolvedTitle,
               customDiveCode,
               isCustomDeck,

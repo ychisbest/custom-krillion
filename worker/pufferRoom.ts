@@ -19,6 +19,7 @@ import {
   removeOneBotFromRoom,
   resetRoomForMatch,
   resolveFuseExplosion,
+  sanitizePufferBuddy,
   sanitizePufferName,
   sanitizePufferRules,
   submitTurnGuess,
@@ -26,6 +27,7 @@ import {
   toPublicRoomSnapshot,
   vetoPlayedWord,
   type BotPersonality,
+  type PufferBuddyId,
   type PufferGameStyle,
   type PufferPlayer,
   type PufferPromptState,
@@ -485,6 +487,7 @@ export class PufferRoom extends DurableObject<Env> {
         openRoomCount,
         rooms: matching.map((s) => ({
           code: s.code,
+          title: s.title,
           queueKey: s.queueKey,
           phase: s.phase,
           humanCount: s.humanCount,
@@ -502,6 +505,7 @@ export class PufferRoom extends DurableObject<Env> {
         diveTitle?: string;
         globalOnly?: boolean;
         playerName?: string;
+        buddy?: PufferBuddyId;
         ipKey?: string;
       };
 
@@ -561,7 +565,7 @@ export class PufferRoom extends DurableObject<Env> {
             const res = await stub.fetch('https://do.internal/reserve', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ name: playerName }),
+              body: JSON.stringify({ name: playerName, buddy: body.buddy }),
             });
             if (res.ok) {
               const data = (await res.json()) as {
@@ -650,6 +654,7 @@ export class PufferRoom extends DurableObject<Env> {
             body: JSON.stringify({
               code: candCode,
               hostName: playerName,
+              hostBuddy: body.buddy,
               title: roomTitle,
               customDiveCode: diveCode,
               isCustomDeck: scope === 'dive',
@@ -742,6 +747,7 @@ export class PufferRoom extends DurableObject<Env> {
       const body = (await request.json().catch(() => ({}))) as {
         code?: string;
         hostName?: string;
+        hostBuddy?: PufferBuddyId;
         title?: string;
         customDiveCode?: string | null;
         isCustomDeck?: boolean;
@@ -793,6 +799,7 @@ export class PufferRoom extends DurableObject<Env> {
         packIds: body.packIds,
         hostId: 'p1',
         hostName,
+        hostBuddy: body.hostBuddy,
         hostToken,
         // Reserve human seat on /init with 15s grace until WS attaches
         hostConnected: body.reserveHostSeat ? false : false,
@@ -845,9 +852,10 @@ export class PufferRoom extends DurableObject<Env> {
         }
       }
 
-      const body = (await request.json().catch(() => ({}))) as { name?: string };
+      const body = (await request.json().catch(() => ({}))) as { name?: string; buddy?: string };
       const reqName = sanitizePufferName(String(body.name || ''), '');
       const cleanReqName = containsBlockedContent(reqName, room.isPublicMatch) ? '' : reqName;
+      const reqBuddy = body.buddy ? sanitizePufferBuddy(body.buddy, '') : undefined;
 
       let seq = room.players.length + 1;
       while (room.players.some((p) => p.id === `p${seq}`)) seq += 1;
@@ -870,6 +878,7 @@ export class PufferRoom extends DurableObject<Env> {
       room.players.push({
         id: playerId,
         name: finalName,
+        buddy: reqBuddy || sanitizePufferBuddy('', playerId),
         isBot: false,
         connected: false,
         disconnectedAtMs: nowMs,
@@ -922,6 +931,8 @@ export class PufferRoom extends DurableObject<Env> {
       const providedToken = (url.searchParams.get('token') || '').trim();
       const requestedNameRaw = sanitizePufferName(url.searchParams.get('name') || '', '');
       const requestedName = containsBlockedContent(requestedNameRaw, room.isPublicMatch) ? '' : requestedNameRaw;
+      const requestedBuddyParam = (url.searchParams.get('buddy') || '').trim();
+      const requestedBuddy = requestedBuddyParam ? sanitizePufferBuddy(requestedBuddyParam, '') : undefined;
 
       let assignedPlayerId = '';
       let assignedToken = '';
@@ -942,6 +953,9 @@ export class PufferRoom extends DurableObject<Env> {
         player.disconnectedAtMs = null;
         if (requestedName && room.phase === 'lobby') {
           player.name = requestedName;
+        }
+        if (requestedBuddy && room.phase === 'lobby') {
+          player.buddy = requestedBuddy;
         }
         for (const oldSock of this.ctx.getWebSockets(assignedPlayerId)) {
           try {
@@ -994,6 +1008,7 @@ export class PufferRoom extends DurableObject<Env> {
         room.players.push({
           id: assignedPlayerId,
           name: finalName,
+          buddy: requestedBuddy || sanitizePufferBuddy('', assignedPlayerId),
           isBot: false,
           spectator: isFinished,
           connected: true,
@@ -1236,6 +1251,15 @@ export class PufferRoom extends DurableObject<Env> {
     if (type === 'rename_self') {
       const nextName = sanitizePufferName(String(msg.name || ''), player.name);
       player.name = containsBlockedContent(nextName, room.isPublicMatch) ? player.name : nextName;
+      room.lastActivityMs = nowMs;
+      await this.saveRoom(room);
+      this.broadcast({ type: 'snapshot', snapshot: toPublicRoomSnapshot(room) });
+      return;
+    }
+
+    if (type === 'set_buddy') {
+      if (room.phase !== 'lobby' && room.phase !== 'finished') return;
+      player.buddy = sanitizePufferBuddy(msg.buddy, player.id);
       room.lastActivityMs = nowMs;
       await this.saveRoom(room);
       this.broadcast({ type: 'snapshot', snapshot: toPublicRoomSnapshot(room) });

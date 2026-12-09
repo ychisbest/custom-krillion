@@ -11,6 +11,21 @@ export type PufferGameStyle = 'classic' | 'blitz';
 export type CustomJudgeMode = 'host_or_vote' | 'trust_open' | 'strict_list';
 export type BlitzWaveClaimMode = 'shared_unique' | 'independent_blind' | 'trust_open';
 
+export const PUFFER_BUDDIES = ['krill', 'schooler', 'squid', 'angler', 'jelly', 'mantis'] as const;
+export type PufferBuddyId = (typeof PUFFER_BUDDIES)[number];
+
+export function sanitizePufferBuddy(raw: unknown, fallbackSeed = ''): PufferBuddyId {
+  const s = String(raw || '').trim().toLowerCase();
+  if ((PUFFER_BUDDIES as readonly string[]).includes(s)) {
+    return s as PufferBuddyId;
+  }
+  let hash = 0;
+  for (let i = 0; i < fallbackSeed.length; i++) {
+    hash = (hash * 31 + fallbackSeed.charCodeAt(i)) | 0;
+  }
+  return PUFFER_BUDDIES[Math.abs(hash) % PUFFER_BUDDIES.length];
+}
+
 export const QUICK_TAUNTS = [
   'STOLEN!',
   'TOO CLOSE!',
@@ -105,6 +120,7 @@ export const DEFAULT_PUFFER_RULES: PufferRules = {
 export interface PufferPlayer {
   id: string;
   name: string;
+  buddy?: PufferBuddyId;
   isBot: boolean;
   botStyle?: BotPersonality;
   replaceableBot?: boolean;
@@ -486,11 +502,18 @@ function makePlayerRecord(
   id: string,
   name: string,
   hearts: number,
-  options?: { isBot?: boolean; botStyle?: BotPersonality; replaceableBot?: boolean; connected?: boolean }
+  options?: {
+    buddy?: PufferBuddyId;
+    isBot?: boolean;
+    botStyle?: BotPersonality;
+    replaceableBot?: boolean;
+    connected?: boolean;
+  }
 ): PufferPlayer {
   return {
     id,
     name: sanitizePufferName(name, options?.isBot ? 'Bot' : 'Diver'),
+    buddy: sanitizePufferBuddy(options?.buddy, id),
     isBot: Boolean(options?.isBot),
     ...(options?.botStyle ? { botStyle: options.botStyle } : {}),
     ...(options?.replaceableBot ? { replaceableBot: true } : {}),
@@ -552,6 +575,7 @@ export function createPufferRoomState(opts: {
   packIds?: string[];
   hostId?: string;
   hostName?: string;
+  hostBuddy?: PufferBuddyId;
   hostToken?: string;
   hostConnected?: boolean;
   packs?: PufferCategoryPack[];
@@ -579,6 +603,7 @@ export function createPufferRoomState(opts: {
   const hostToken = opts.hostToken || '';
   const hostConnected = opts.hostConnected ?? true;
   const hostPlayer = makePlayerRecord(hostId, opts.hostName || 'Host', rules.startingHearts, {
+    buddy: opts.hostBuddy ? sanitizePufferBuddy(opts.hostBuddy, hostId) : 'krill',
     connected: hostConnected,
   });
   if (!hostConnected) {
@@ -591,8 +616,12 @@ export function createPufferRoomState(opts: {
   const botCount = Math.max(0, Math.min(7, Math.trunc(opts.initialBots ?? 0)));
   for (let i = 0; i < botCount; i++) {
     const profile = BOT_PROFILES[i % BOT_PROFILES.length];
+    const usedBuddies = new Set(players.map((p) => p.buddy));
+    const botBuddy =
+      PUFFER_BUDDIES.find((b) => !usedBuddies.has(b)) || PUFFER_BUDDIES[(i + 1) % PUFFER_BUDDIES.length];
     players.push(
       makePlayerRecord(`bot-${i + 1}`, profile.name, rules.startingHearts, {
+        buddy: botBuddy,
         isBot: true,
         botStyle: profile.style,
         replaceableBot: Boolean(opts.replaceableBots),
@@ -662,7 +691,11 @@ export function addBotToRoom(
     BOT_PROFILES[state.players.length % BOT_PROFILES.length];
   let idx = state.players.length + 1;
   while (state.players.some((p) => p.id === `bot-${idx}`)) idx += 1;
+  const usedBuddies = new Set(state.players.map((p) => p.buddy));
+  const botBuddy =
+    PUFFER_BUDDIES.find((b) => !usedBuddies.has(b)) || PUFFER_BUDDIES[idx % PUFFER_BUDDIES.length];
   const bot = makePlayerRecord(`bot-${idx}`, picked.name, state.rules.startingHearts, {
+    buddy: botBuddy,
     isBot: true,
     botStyle: style || picked.style,
     replaceableBot: replaceable,
@@ -2119,6 +2152,7 @@ export function toPublicRoomSnapshot(state: PufferRoomState): PublicPufferSnapsh
     return {
       id: p.id,
       name: p.name,
+      buddy: sanitizePufferBuddy(p.buddy, p.id),
       isBot: p.isBot,
       ...(p.botStyle ? { botStyle: p.botStyle } : {}),
       ...(p.replaceableBot ? { replaceableBot: true } : {}),
