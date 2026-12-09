@@ -2592,10 +2592,73 @@ dialog.ck-site-dialog::backdrop {
   text-align: center;
 }
 
+.ds-done-maker-eyebrow {
+  margin: 0 0 4px !important;
+  font-size: 13px !important;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-lumen-cyan) !important;
+}
+
 .ds-done-maker-cta p {
   margin: 0 0 10px;
   font-size: 19px;
   color: #cfe0fb;
+}
+
+.ds-done-scenario-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 12px;
+  text-align: left;
+}
+
+.ds-done-scenario-chip {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 48px;
+  padding: 9px 12px;
+  background: rgba(6, 15, 29, 0.9);
+  border: 1px solid var(--color-line);
+  text-decoration: none;
+  transition:
+    transform 80ms steps(2),
+    border-color 120ms steps(2),
+    background-color 120ms steps(2);
+}
+
+.ds-done-scenario-chip strong {
+  font-size: 17px;
+  line-height: 1.1;
+  letter-spacing: 0.04em;
+  color: var(--color-foam);
+  text-transform: uppercase;
+}
+
+.ds-done-scenario-chip span {
+  font-size: 14px;
+  line-height: 1.15;
+  color: var(--color-drift);
+}
+
+.ds-done-scenario-chip:hover,
+.ds-done-scenario-chip:focus-visible {
+  border-color: var(--color-lumen-cyan);
+  background: rgba(16, 36, 62, 0.96);
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.ds-done-scenario-chip.is-primary {
+  border-color: rgba(77, 227, 255, 0.65);
+  background: rgba(13, 35, 62, 0.92);
+}
+
+.ds-done-scenario-chip.is-primary strong {
+  color: var(--color-lumen-cyan);
 }
 
 .ds-done-maker-links {
@@ -2603,6 +2666,18 @@ dialog.ck-site-dialog::backdrop {
   flex-wrap: wrap;
   justify-content: center;
   gap: 10px;
+}
+
+@media (max-width: 520px) {
+  .ds-done-scenario-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 7px;
+  }
+
+  .ds-done-scenario-chip {
+    min-height: 44px;
+    padding: 8px 11px;
+  }
 }
 
 .ck-dialog-reel-tip {
@@ -3016,6 +3091,13 @@ dialog.ck-site-dialog::backdrop {
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--color-drift);
+}
+
+.ck-field-opt {
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: rgba(158, 184, 223, 0.8);
+  font-weight: 400;
 }
 
 .ck-fieldset {

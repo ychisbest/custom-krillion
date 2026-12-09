@@ -5,17 +5,20 @@ import { trackEvent } from '../lib/analytics.ts';
 import {
   attachDialogLightDismissFallback,
   copyTextSafe,
+  findEditTokenForDive,
   formatVoiceOverSafeStatus,
   getOwnedDives,
   saveOwnedDive,
 } from '../lib/clipboard.ts';
 import {
+  deriveAutoDiveTitle,
   describeIncompletePrompt,
   encodeDiveFallbackPayload,
   normalizeImportedDiveJson,
   partitionPromptsForPublish,
 } from '../lib/codec.ts';
 import { parseBulkAnswers, serializeAnswersToBulk } from '../lib/matcher.ts';
+import { shouldAttachLineageAsParent } from '../lib/shareHelpers.ts';
 import {
   TIER_META,
   TIER_ORDER,
@@ -132,9 +135,15 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     const qBlank = url.searchParams.get('blank');
     const qPrompt = url.searchParams.get('prompt') || initialPromptText;
     const editId = url.searchParams.get('edit');
-    const token = url.searchParams.get('token');
+    const token = url.searchParams.get('token') || (editId ? findEditTokenForDive(editId) : null);
 
     if (editId && token) {
+      if (url.searchParams.has('token')) {
+        url.searchParams.delete('token');
+        try {
+          window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+        } catch {}
+      }
       loadRemoteDiveForEdit(editId, token);
       return;
     }
@@ -150,6 +159,23 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
       setDirtyPromptIds({});
       setAutoSaveLabel('Blank 3-round deck');
       return;
+    }
+
+    if (qPreset) {
+      const matchedTpl = SCENARIO_TEMPLATES.find((t) => t.id === qPreset);
+      if (matchedTpl) {
+        setConfig(structuredClone(matchedTpl.config));
+        setActiveTemplateId(matchedTpl.id);
+        setExpandedPromptIdx(0);
+        setBulkDrafts({});
+        setShowAllAnswersByPrompt({});
+        setEditingNoteTarget(null);
+        setHasDirtyEdits(false);
+        setDirtyPromptIds({});
+        setAutoSaveLabel(`Loaded ${matchedTpl.title}`);
+        trackEvent('maker_template_select', { template_id: matchedTpl.id, via: 'url_preset' });
+        return;
+      }
     }
 
     if (qDeck) {
@@ -251,6 +277,13 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
           setPublishError('');
           setPublishStorage('d1');
           setPublishFallbackReason('');
+          saveOwnedDive({
+            id,
+            title: parsed.title,
+            editToken: token,
+            createdAt: new Date().toISOString(),
+          });
+          setOwnedDives(getOwnedDives());
           setEditingDiveId(id);
           setEditingToken(token);
           setHasDirtyEdits(true);
@@ -807,7 +840,8 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
       let shareChannel = 'maker';
       try {
         const rawLin = window.__LINEAGE__ || JSON.parse(sessionStorage.getItem('ck_last_lineage') || 'null');
-        if (rawLin && typeof rawLin.diveId === 'string' && rawLin.diveId) {
+        const ownedIds = getOwnedDives().map((d) => d.id);
+        if (rawLin && shouldAttachLineageAsParent(rawLin.diveId, ownedIds)) {
           parentDiveId = rawLin.diveId;
           shareChannel = 'maker_after_play';
         }
@@ -849,6 +883,9 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
         });
         setHasDirtyEdits(false);
         setDirtyPromptIds({});
+        try {
+          sessionStorage.removeItem('ck_last_lineage');
+        } catch {}
         await openMakerShareModal(nextPublishedUrl);
         setPublishing(false);
         return;
@@ -882,17 +919,6 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     setIncompleteRoundIndices([]);
 
     const workingConfig = commitPendingQuickAnswers(config);
-
-    if (!workingConfig.title.trim()) {
-      setPublishError('Please enter a title for your Custom Krillion dive.');
-      trackEvent('maker_publish_error', { reason: 'missing_title' });
-      window.requestAnimationFrame(() => {
-        titleInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        titleInputRef.current?.focus({ preventScroll: true });
-      });
-      return;
-    }
-
     const audit = partitionPromptsForPublish(workingConfig.prompts);
     if (audit.invalidIndices.length > 0) {
       const firstIdx = audit.invalidIndices[0];
@@ -928,7 +954,16 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
       return;
     }
 
-    await publishDiveConfig(workingConfig);
+    let readyConfig = workingConfig;
+    if (!readyConfig.title.trim()) {
+      const autoTitle = deriveAutoDiveTitle(readyConfig.prompts);
+      readyConfig = { ...readyConfig, title: autoTitle };
+      setConfig(readyConfig);
+      setAutoSaveLabel('Auto-titled from Round 1');
+      trackEvent('maker_title_autofill', { len: autoTitle.length, from_trim: false });
+    }
+
+    await publishDiveConfig(readyConfig);
   }
 
   async function handleTrimEmptyAndPublish() {
@@ -936,16 +971,6 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     setPublishError('');
     setIncompleteRoundIndices([]);
     const workingConfig = commitPendingQuickAnswers(config);
-
-    if (!workingConfig.title.trim()) {
-      setPublishError('Please enter a title for your Custom Krillion dive.');
-      trackEvent('maker_publish_error', { reason: 'missing_title' });
-      window.requestAnimationFrame(() => {
-        titleInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        titleInputRef.current?.focus({ preventScroll: true });
-      });
-      return;
-    }
 
     const audit = partitionPromptsForPublish(workingConfig.prompts);
     if (audit.validPrompts.length === 0) {
@@ -957,13 +982,26 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     }
 
     const removedCount = audit.invalidIndices.length;
-    const trimmedConfig: DiveConfig = { ...workingConfig, prompts: audit.validPrompts };
+    const autoTitled = !workingConfig.title.trim();
+    const resolvedTitle = autoTitled ? deriveAutoDiveTitle(audit.validPrompts) : workingConfig.title;
+    if (autoTitled) {
+      trackEvent('maker_title_autofill', { len: resolvedTitle.length, from_trim: true });
+    }
+    const trimmedConfig: DiveConfig = {
+      ...workingConfig,
+      title: resolvedTitle,
+      prompts: audit.validPrompts,
+    };
     setConfig(trimmedConfig);
     setExpandedPromptIdx(0);
     setEditingNoteTarget(null);
     setHasDirtyEdits(true);
     setDirtyPromptIds(Object.fromEntries(trimmedConfig.prompts.map((item) => [item.id, true])));
-    if (removedCount > 0) {
+    if (autoTitled && removedCount > 0) {
+      setAutoSaveLabel(`Auto-titled · removed ${removedCount} empty round${removedCount === 1 ? '' : 's'}`);
+    } else if (autoTitled) {
+      setAutoSaveLabel('Auto-titled from Round 1');
+    } else if (removedCount > 0) {
       setAutoSaveLabel(`Removed ${removedCount} incomplete round${removedCount === 1 ? '' : 's'}`);
     }
     await publishDiveConfig(trimmedConfig, removedCount > 0 ? { trimmedEmpty: removedCount } : undefined);
@@ -1086,14 +1124,13 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
         <div class="ck-pixel-panel">
           <div class="ck-field">
             <label for={`${uid}-title`} class="ck-field-label">
-              DIVE TITLE <span aria-hidden="true">*</span>
+              DIVE TITLE <span class="ck-field-opt">(OPTIONAL · AUTO-NAMED IF BLANK)</span>
             </label>
             <input
               ref={titleInputRef}
               id={`${uid}-title`}
               name="title"
               type="text"
-              required
               maxLength={80}
               value={config.title}
               onInput={(e) => {

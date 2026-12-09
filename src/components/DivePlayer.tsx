@@ -74,6 +74,12 @@ interface RemixResultData {
 }
 
 const LAST_PLAYER_NAME_KEY = 'ck_last_player_name';
+const DONE_SCENARIO_LAUNCHERS = [
+  { id: 'blank', title: '+ Start Blank', sub: '3 empty rounds · zero cleanup', href: '/?preset=blank#studio-workbench', primary: true },
+  { id: 'classroom', title: 'Classroom / Exam Review', sub: '40s timer · smart spelling', href: '/?preset=classroom#studio-workbench', primary: false },
+  { id: 'club-pr', title: 'Club / Rush / Campaign', sub: 'QR short link · recruiting', href: '/?preset=club-pr#studio-workbench', primary: false },
+  { id: 'friends-1v1', title: 'Friends / Group Chat', sub: 'inside jokes & 1-tap dares', href: '/?preset=friends-1v1#studio-workbench', primary: false },
+] as const;
 const GENERIC_HOST_NAMES = new Set([
   'diver',
   'anonymous',
@@ -1424,14 +1430,21 @@ export default function DivePlayer({
     className: string,
     placement: 'above_fold' | 'bottom',
     label: string,
+    hrefOverride?: string,
+    templateId?: string,
   ) {
+    const props = {
+      mode: playerMode,
+      placement,
+      ...(templateId ? { template: templateId } : {}),
+    };
     if (onJumpToMaker) {
       return (
         <button
           type="button"
           class={className}
           onClick={() => {
-            trackEvent('dive_done_cta_make', { mode: playerMode, placement });
+            trackEvent('dive_done_cta_make', props);
             onJumpToMaker();
           }}
         >
@@ -1445,7 +1458,7 @@ export default function DivePlayer({
           type="button"
           class={className}
           onClick={() => {
-            trackEvent('dive_done_cta_make', { mode: playerMode, placement });
+            trackEvent('dive_done_cta_make', props);
             onRequestMakeOwn();
           }}
         >
@@ -1455,9 +1468,9 @@ export default function DivePlayer({
     }
     return (
       <a
-        href={customizeHref || '/#studio-workbench'}
+        href={hrefOverride || customizeHref || '/#studio-workbench'}
         class={className}
-        onClick={() => trackEvent('dive_done_cta_make', { mode: playerMode, placement })}
+        onClick={() => trackEvent('dive_done_cta_make', props)}
       >
         {label}
       </a>
@@ -1942,6 +1955,8 @@ export default function DivePlayer({
       {phase === 'finished' && (() => {
         const matchedCount = rounds.filter((r) => Boolean(r.matchedAnswer)).length;
         const isCreator = Boolean(diveCode && editToken);
+        const creatorEditHref =
+          isCreator && diveCode ? `/?edit=${encodeURIComponent(diveCode)}#studio-workbench` : null;
         const hostLabel = getCustomHostLabel(dive.creatorName);
         const crownState = buildCrownPromptState({
           totalDepth,
@@ -2035,7 +2050,30 @@ export default function DivePlayer({
                   >
                     {copiedFlag ? (canNativeShare ? 'SHARED SCORE ✓' : 'SCORE GRID COPIED ✓') : (canNativeShare ? 'SHARE MY SCORE' : 'COPY MY SCORE TO CHAT')}
                   </button>
-                  {renderMakeOwnCta('btn-quiet ck-btn-compact', 'above_fold', 'MAKE MY OWN QUIZ →')}
+                  {isCreator && creatorEditHref && playerMode === 'shared' ? (
+                    <a
+                      href={creatorEditHref}
+                      class="btn-quiet ck-btn-compact"
+                      onClick={() =>
+                        trackEvent('creator_edit_in_maker', {
+                          dive_id: diveCode || '',
+                          placement: 'above_fold_posted',
+                        })
+                      }
+                    >
+                      EDIT THIS QUIZ →
+                    </a>
+                  ) : playerMode === 'shared' ? (
+                    renderMakeOwnCta(
+                      'btn-quiet ck-btn-compact',
+                      'above_fold',
+                      'MAKE MY OWN QUIZ →',
+                      customizeHref || '/?preset=blank#studio-workbench',
+                      'blank',
+                    )
+                  ) : (
+                    renderMakeOwnCta('btn-quiet ck-btn-compact', 'above_fold', 'MAKE MY OWN QUIZ →')
+                  )}
                 </div>
               </div>
             )}
@@ -2115,7 +2153,20 @@ export default function DivePlayer({
                   >
                     {copiedFlag ? (canNativeShare ? 'SHARED SCORE ✓' : 'SCORE GRID COPIED ✓') : (canNativeShare ? 'SHARE SCORE GRID' : 'COPY SCORE GRID')}
                   </button>
-                  {playerMode === 'shared' || (!onJumpToMaker && !customizeHref) ? (
+                  {isCreator && creatorEditHref && playerMode === 'shared' ? (
+                    <a
+                      href={creatorEditHref}
+                      class="ds-done-viral-cta"
+                      onClick={() =>
+                        trackEvent('creator_edit_in_maker', {
+                          dive_id: diveCode || '',
+                          placement: 'above_fold',
+                        })
+                      }
+                    >
+                      EDIT THIS QUIZ →
+                    </a>
+                  ) : playerMode === 'shared' || (!onJumpToMaker && !customizeHref) ? (
                     <button
                       type="button"
                       class="ds-done-viral-cta"
@@ -2324,20 +2375,100 @@ export default function DivePlayer({
                 </ol>
               </details>
 
-              <div class="ds-done-maker-cta">
-                <p>Build a brand-new 3–7 round deck or film your own TikTok/Reels hook.</p>
-                <div class="ds-done-maker-links">
-                  {renderMakeOwnCta('btn-cyan', 'bottom', 'FULL MAKER STUDIO →')}
-                  <a
-                    href={`/reel-studio/${diveCode ? `?code=${encodeURIComponent(diveCode)}` : ''}`}
-                    class="btn-quiet ck-btn-compact"
-                    data-track-click="done_open_reel"
-                    onClick={() => trackEvent('done_open_reel', { mode: playerMode, dive_id: diveCode || '' })}
-                  >
-                    RECORD 9:16 PROMO REEL ↗
-                  </a>
+              {isCreator && creatorEditHref && playerMode === 'shared' ? (
+                <div class="ds-done-maker-cta">
+                  <p class="ds-done-maker-eyebrow">CREATOR SHORTCUT · /d/{diveCode}/</p>
+                  <p>
+                    Need to tweak prompts or add more answers? Your <strong>/d/{diveCode}/</strong> link stays
+                    identical.
+                  </p>
+                  <div class="ds-done-maker-links">
+                    <a
+                      href={creatorEditHref}
+                      class="btn-cyan"
+                      onClick={() =>
+                        trackEvent('creator_edit_in_maker', {
+                          dive_id: diveCode || '',
+                          placement: 'done_bottom',
+                        })
+                      }
+                    >
+                      EDIT /d/{diveCode}/ IN MAKER →
+                    </a>
+                    <a
+                      href="/?preset=blank#studio-workbench"
+                      class="btn-quiet ck-btn-compact"
+                      onClick={() =>
+                        trackEvent('dive_done_cta_make', {
+                          mode: playerMode,
+                          placement: 'bottom_creator_new',
+                          template: 'blank',
+                        })
+                      }
+                    >
+                      + NEW BLANK DECK
+                    </a>
+                    <a
+                      href={`/reel-studio/${diveCode ? `?code=${encodeURIComponent(diveCode)}` : ''}`}
+                      class="btn-quiet ck-btn-compact"
+                      data-track-click="done_open_reel"
+                      onClick={() => trackEvent('done_open_reel', { mode: playerMode, dive_id: diveCode || '' })}
+                    >
+                      RECORD 9:16 PROMO REEL ↗
+                    </a>
+                  </div>
                 </div>
-              </div>
+              ) : playerMode === 'shared' ? (
+                <div class="ds-done-maker-cta">
+                  <p class="ds-done-maker-eyebrow">MAKE YOUR OWN · 30 SEC · NO LOGIN</p>
+                  <p>Build a custom Krillion for your class, club, or group chat:</p>
+                  <div class="ds-done-scenario-grid">
+                    {DONE_SCENARIO_LAUNCHERS.map((item) => (
+                      <a
+                        key={item.id}
+                        href={item.href}
+                        class={`ds-done-scenario-chip ${item.primary ? 'is-primary' : ''}`}
+                        onClick={() =>
+                          trackEvent('dive_done_cta_make', {
+                            mode: playerMode,
+                            placement: 'bottom_scenario',
+                            template: item.id,
+                            dive_id: diveCode || '',
+                          })
+                        }
+                      >
+                        <strong>{item.title}</strong>
+                        <span>{item.sub}</span>
+                      </a>
+                    ))}
+                  </div>
+                  <div class="ds-done-maker-links">
+                    <a
+                      href={`/reel-studio/${diveCode ? `?code=${encodeURIComponent(diveCode)}` : ''}`}
+                      class="btn-quiet ck-btn-compact"
+                      data-track-click="done_open_reel"
+                      onClick={() => trackEvent('done_open_reel', { mode: playerMode, dive_id: diveCode || '' })}
+                    >
+                      RECORD 9:16 PROMO REEL ↗
+                    </a>
+                  </div>
+                </div>
+              ) : (
+                <div class="ds-done-maker-cta">
+                  <p>Build a brand-new 3–7 round deck or film your own TikTok/Reels hook.</p>
+                  <div class="ds-done-maker-links">
+                    {renderMakeOwnCta('btn-cyan', 'bottom', 'FULL MAKER STUDIO →')}
+                    <a
+                      href={`/reel-studio/${diveCode ? `?code=${encodeURIComponent(diveCode)}` : ''}`}
+                      class="btn-quiet ck-btn-compact"
+                      data-track-click="done_open_reel"
+                      onClick={() => trackEvent('done_open_reel', { mode: playerMode, dive_id: diveCode || '' })}
+                    >
+                      RECORD 9:16 PROMO REEL ↗
+                    </a>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         );
@@ -2752,6 +2883,18 @@ export default function DivePlayer({
           <div class="ck-dialog-actions-end">
             {diveCode && editToken && (
               <>
+                <a
+                  href={`/?edit=${encodeURIComponent(diveCode)}#studio-workbench`}
+                  class="btn-descend ck-btn-compact"
+                  onClick={() =>
+                    trackEvent('creator_edit_in_maker', {
+                      dive_id: diveCode,
+                      placement: 'manage_modal',
+                    })
+                  }
+                >
+                  EDIT QUESTIONS IN MAKER →
+                </a>
                 <button
                   type="button"
                   class="btn-cyan ck-btn-compact"

@@ -50,6 +50,37 @@ export function describeIncompletePrompt(p: PromptConfig): string {
   return 'valid content';
 }
 
+const AUTO_TITLE_FILLER_RE = /^(?:name|list|guess|type)\s+(?:a|an|one|any|some|the)\s+/i;
+
+/**
+ * Derives a clean, readable fallback dive title from the first valid round prompt
+ * when a creator leaves the optional Title field empty at publish time.
+ */
+export function deriveAutoDiveTitle(prompts: PromptConfig[]): string {
+  const sourcePrompt =
+    prompts.find((p) => p.prompt.trim().length > 0 && p.answers.length > 0) ||
+    prompts.find((p) => p.prompt.trim().length > 0);
+  if (!sourcePrompt) return 'Custom Krillion Dive';
+
+  const normalized = sourcePrompt.prompt
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[?!.:;,\s]+$/, '');
+  if (!normalized) return 'Custom Krillion Dive';
+
+  const stripped = normalized.replace(AUTO_TITLE_FILLER_RE, '').trim();
+  let title = stripped.length >= 6 ? stripped : normalized;
+  title = title.replace(/^[a-z]/, (c) => c.toUpperCase());
+
+  if (title.length > 56) {
+    const sliced = title.slice(0, 56);
+    const lastSpace = sliced.lastIndexOf(' ');
+    title = (lastSpace >= 30 ? sliced.slice(0, lastSpace) : sliced).replace(/[?!.:;,\s]+$/, '');
+  }
+
+  return title || 'Custom Krillion Dive';
+}
+
 function toBase64Url(bytes: Uint8Array): string {
   let bin = '';
   for (let i = 0; i < bytes.length; i++) {

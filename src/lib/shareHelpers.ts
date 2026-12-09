@@ -50,3 +50,20 @@ export function extractDirtyShortCode(pathname: string, prefix: 'd' | 'c'): stri
 
   return code.toLowerCase();
 }
+
+/**
+ * Prevents creators testing or re-opening their own dives from accidentally
+ * linking a brand-new Maker deck as a Remix child of their own dive.
+ */
+export function shouldAttachLineageAsParent(
+  lineageDiveId: string | null | undefined,
+  ownedDiveIds: readonly string[]
+): boolean {
+  const normalizedLineageId = String(lineageDiveId || '').trim().toLowerCase();
+  if (!normalizedLineageId) return false;
+
+  const ownedSet = new Set(
+    ownedDiveIds.map((id) => String(id || '').trim().toLowerCase()).filter(Boolean)
+  );
+  return !ownedSet.has(normalizedLineageId);
+}

@@ -5,6 +5,7 @@ import { VERTICAL_DECK_LIST, getVerticalDeck } from '../src/data/verticalDecks.t
 import { renderDynamicOgPng } from '../worker/ogPng.ts';
 import {
   decodeDiveFallbackPayload,
+  deriveAutoDiveTitle,
   describeIncompletePrompt,
   encodeDiveFallbackPayload,
   MAX_DIVE_CONFIG_JSON_CHARS,
@@ -20,7 +21,11 @@ import {
 } from '../src/lib/matcher.ts';
 import { computeMetersForTier, getDepthMilestone } from '../src/lib/types.ts';
 import { buildCrownPromptState, buildQuickTrapSuggestions } from '../src/lib/viralHelpers.ts';
-import { buildDefaultRemixTitle, extractDirtyShortCode } from '../src/lib/shareHelpers.ts';
+import {
+  buildDefaultRemixTitle,
+  extractDirtyShortCode,
+  shouldAttachLineageAsParent,
+} from '../src/lib/shareHelpers.ts';
 import {
   classifyRouteGroup,
   classifyTrafficSource,
@@ -437,5 +442,44 @@ assert.equal(extractDirtyShortCode('/d/index.html', 'd'), null);
 assert.equal(extractDirtyShortCode('/d/gw8qft/app.js', 'd'), null);
 assert.equal(extractDirtyShortCode('/d/gw8qft.png', 'd'), null);
 assert.equal(extractDirtyShortCode('/d/abcdefghijklmnopqrst', 'd'), null);
+
+// 17. Auto-title derivation & anti-self-remix lineage guard
+assert.equal(
+  deriveAutoDiveTitle([
+    { id: '1', prompt: 'Name an organelle in a cell?', matchMode: 'smart', answers: [{ text: 'Nucleus', tier: 'plankton' }] },
+  ]),
+  'Organelle in a cell'
+);
+assert.equal(
+  deriveAutoDiveTitle([
+    { id: '1', prompt: 'Name a car', matchMode: 'smart', answers: [{ text: 'Civic', tier: 'plankton' }] },
+  ]),
+  'Name a car'
+);
+assert.equal(
+  deriveAutoDiveTitle([
+    { id: '1', prompt: 'Empty round without answers', matchMode: 'smart', answers: [] },
+    { id: '2', prompt: 'Guess the periodic table metalloid!!', matchMode: 'smart', answers: [{ text: 'Silicon', tier: 'schooler' }] },
+  ]),
+  'Periodic table metalloid'
+);
+const longAutoTitle = deriveAutoDiveTitle([
+  {
+    id: '1',
+    prompt: 'List any unforgettable moments from our senior year AP Chemistry lab period four',
+    matchMode: 'smart',
+    answers: [{ text: 'Titration', tier: 'schooler' }],
+  },
+]);
+assert.ok(longAutoTitle.length <= 56 && longAutoTitle.length >= 30, `Expected <=56 chars, got ${longAutoTitle}`);
+assert.equal(longAutoTitle.startsWith('Unforgettable moments'), true);
+assert.equal(deriveAutoDiveTitle([{ id: '1', prompt: '   ', matchMode: 'smart', answers: [] }]), 'Custom Krillion Dive');
+
+assert.equal(shouldAttachLineageAsParent('abc123', ['abc123', 'def456']), false);
+assert.equal(shouldAttachLineageAsParent('ABC123', ['abc123']), false);
+assert.equal(shouldAttachLineageAsParent('', ['abc123']), false);
+assert.equal(shouldAttachLineageAsParent(null, ['abc123']), false);
+assert.equal(shouldAttachLineageAsParent(undefined, ['abc123']), false);
+assert.equal(shouldAttachLineageAsParent('xyz789', ['abc123', 'def456']), true);
 
 console.log('✅ All CustomKrillion core engine tests passed!');
