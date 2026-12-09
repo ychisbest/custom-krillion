@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { inflateSync } from 'node:zlib';
 import { createBlankDiveConfig, WORD_PACKS, SCENARIO_TEMPLATES, REEL_PRESETS } from '../src/data/packs.ts';
+import { PUFFER_PACKS, diveConfigToPufferPacks } from '../src/data/pufferPacks.ts';
 import { VERTICAL_DECK_LIST, getVerticalDeck } from '../src/data/verticalDecks.ts';
-import { renderDynamicOgPng } from '../worker/ogPng.ts';
+import { renderDynamicOgPng, renderPufferOgPng } from '../worker/ogPng.ts';
 import {
   decodeDiveFallbackPayload,
   deriveAutoDiveTitle,
@@ -16,9 +17,23 @@ import {
 import {
   damerauLevenshtein,
   matchGuessAgainstAnswers,
+  matchPufferGuess,
   normalizeGuess,
   parseBulkAnswers,
 } from '../src/lib/matcher.ts';
+import {
+  addBotToRoom,
+  applyHostOverride,
+  beginTurnFromCountdown,
+  createHiddenFuse,
+  createPufferRoomState,
+  planBotTurn,
+  resetRoomForMatch,
+  resolveFuseExplosion,
+  submitTurnGuess,
+  syncFuseDangerStage,
+  toPublicRoomSnapshot,
+} from '../src/lib/pufferEngine.ts';
 import { computeMetersForTier, getDepthMilestone } from '../src/lib/types.ts';
 import { buildCrownPromptState, buildQuickTrapSuggestions } from '../src/lib/viralHelpers.ts';
 import {
@@ -481,5 +496,148 @@ assert.equal(shouldAttachLineageAsParent('', ['abc123']), false);
 assert.equal(shouldAttachLineageAsParent(null, ['abc123']), false);
 assert.equal(shouldAttachLineageAsParent(undefined, ['abc123']), false);
 assert.equal(shouldAttachLineageAsParent('xyz789', ['abc123', 'def456']), true);
+
+// 18. Puffer Party high-capacity packs, 4-letter guard, isomorphic engine & security snapshot
+assert.equal(PUFFER_PACKS.length, 10, 'Should include all 10 high-capacity Puffer Party packs');
+let totalPufferAnswers = 0;
+for (const pack of PUFFER_PACKS) {
+  assert.ok(pack.answers.length >= 100, `Pack ${pack.id} must have >=100 answers (has ${pack.answers.length})`);
+  totalPufferAnswers += pack.answers.length;
+  const seenCanon = new Set<string>();
+  const seenTiers = new Set<string>();
+  for (const ans of pack.answers) {
+    const key = normalizeGuess(ans.text, true);
+    assert.ok(!seenCanon.has(key), `Duplicate canonical "${key}" inside pack ${pack.id}`);
+    seenCanon.add(key);
+    seenTiers.add(ans.tier);
+  }
+  assert.equal(seenTiers.size, 6, `Pack ${pack.id} must cover all 6 rarity tiers`);
+}
+assert.ok(totalPufferAnswers >= 1350, `Expected >=1350 total Puffer answers, got ${totalPufferAnswers}`);
+
+const countriesPack = PUFFER_PACKS.find((p) => p.id === 'world-countries-full')!;
+const elementsPack = PUFFER_PACKS.find((p) => p.id === 'periodic-elements-full')!;
+const usPack = PUFFER_PACKS.find((p) => p.id === 'us-states-territories')!;
+assert.ok(countriesPack.answers.length >= 195);
+assert.equal(elementsPack.answers.length, 118);
+assert.ok(usPack.answers.length >= 50 && usPack.globalFriendly === false);
+
+// 4-letter guard: block iraq->iran, bali->mali, chin->china, oman->iran; allow adjacent transposition lino->lion
+const onlyIranAndMali = [
+  { text: 'Iran', tier: 'schooler' as const },
+  { text: 'Mali', tier: 'deep_cut' as const },
+  { text: 'China', tier: 'plankton' as const },
+  { text: 'Lion', tier: 'plankton' as const },
+];
+assert.equal(matchPufferGuess('iraq', onlyIranAndMali, new Set()).status, 'miss');
+assert.equal(matchPufferGuess('bali', onlyIranAndMali, new Set()).status, 'miss');
+assert.equal(matchPufferGuess('chin', onlyIranAndMali, new Set()).status, 'miss');
+assert.equal(matchPufferGuess('oman', onlyIranAndMali, new Set()).status, 'miss');
+const transRes = matchPufferGuess('lino', onlyIranAndMali, new Set());
+assert.equal(transRes.status, 'hit');
+assert.equal(transRes.entry?.text, 'Lion');
+assert.equal(transRes.matchKind, 'fuzzy');
+
+// Duplicate blocking BEFORE fuzzy matching neighbors
+const dupNeighborPool = [
+  { text: 'Canada', tier: 'plankton' as const },
+  { text: 'Canad', tier: 'rare' as const },
+];
+assert.equal(matchPufferGuess('Canada', dupNeighborPool, new Set(['canada'])).status, 'duplicate');
+assert.equal(matchPufferGuess('bartisas', cafePack.answers, new Set()).entry?.text, 'Barista');
+
+// Analytics route normalization & dirty /p/ shortlink rescue
+assert.equal(normalizeAnalyticsPath('/p/AbC123/'), '/p/:code/');
+assert.equal(classifyRouteGroup('/puffer-party/'), 'puffer_party');
+assert.equal(classifyRouteGroup('/puffer-party/categories/'), 'puffer_party');
+assert.equal(classifyRouteGroup('/p/xyz789/'), 'puffer_room');
+assert.equal(extractDirtyShortCode('/p/xyz789%20join%20now', 'p'), 'xyz789');
+
+// Hidden fuse, 8-second floor, 3 stages, Extra-Heart Meter, Host Override & Anti-Cheat Snapshot
+const fuse = createHiddenFuse('standard', false, 1000, () => 0.5);
+assert.ok(fuse.explodeAtMs >= 11000 && fuse.explodeAtMs <= 29000);
+const pufferRoom = createPufferRoomState({
+  code: 'puff01',
+  hostId: 'p1',
+  hostName: 'HostA',
+  packs: [countriesPack, elementsPack],
+  rules: { startingHearts: 2, fuseSpeed: 'standard', suddenDeathSec: 180 },
+  initialBots: 1,
+  nowMs: 1000,
+});
+addBotToRoom(pufferRoom, 'shark');
+assert.equal(resetRoomForMatch(pufferRoom, 1000, false), true);
+assert.equal(pufferRoom.phase, 'countdown');
+beginTurnFromCountdown(pufferRoom, 3500);
+assert.equal(pufferRoom.phase, 'turn');
+
+// Force fuse near explosion (< 2s remaining) -> verify 8s floor pushes explodeAtMs forward on valid hit
+pufferRoom.fuse!.explodeAtMs = 5000;
+pufferRoom.fuse!.swellingAtMs = 3600;
+pufferRoom.fuse!.criticalAtMs = 4000;
+assert.equal(syncFuseDangerStage(pufferRoom, 4100).stage, 'critical');
+const nauruHit = submitTurnGuess(pufferRoom, 'p1', 'Nauru', 4200, pufferRoom.turnSeq);
+assert.equal(nauruHit.kind, 'hit');
+if (nauruHit.kind === 'hit') {
+  assert.equal(nauruHit.floorApplied, true);
+  assert.equal(nauruHit.item.gainedHeart, true, 'Nauru (+100%) should grant +1 Extra Heart immediately');
+}
+assert.ok((pufferRoom.fuse?.explodeAtMs || 0) >= 4200 + 8000, '8s floor must lift fuse to >= now + 8000ms');
+const hostAfterHeart = pufferRoom.players.find((p) => p.id === 'p1')!;
+assert.equal(hostAfterHeart.hearts, 3, 'Extra heart boosts 2 -> 3 up to maxHearts');
+
+// Public snapshot MUST strip secrets (fuse timestamps, botPlan, full answer pool)
+const pubSnap = toPublicRoomSnapshot(pufferRoom);
+assert.equal('fuse' in pubSnap, false);
+assert.equal('botPlan' in pubSnap, false);
+assert.equal('sessionTokens' in pubSnap, false);
+assert.equal('answers' in pubSnap.currentPrompt, false);
+
+// Bot turn plan + Host override test on custom small deck
+const smallCustomPacks = diveConfigToPufferPacks(
+  {
+    title: 'Small Club Deck',
+    timerSeconds: 25,
+    defaultMatchMode: 'smart',
+    prompts: [{ id: 'c1', prompt: 'Name an inside joke', answers: [{ text: 'Midnight Ramen', tier: 'krillion' }] }],
+  },
+  'club99'
+);
+const customRoom = createPufferRoomState({
+  code: 'cust01',
+  hostId: 'p1',
+  hostName: 'Host',
+  packs: smallCustomPacks,
+  initialBots: 1,
+  nowMs: 1000,
+});
+resetRoomForMatch(customRoom, 1000, true);
+const p2BotPlan = planBotTurn(customRoom, customRoom.players[1], 1000);
+assert.ok(p2BotPlan.previewStages.length >= 1 && p2BotPlan.submitAtMs > 1000);
+const missRes = submitTurnGuess(customRoom, 'p1', 'Scooter Pizza', 2000, customRoom.turnSeq);
+assert.equal(missRes.kind, 'miss');
+assert.equal(customRoom.pendingDispute?.rawWord, 'Scooter Pizza');
+// Stale turnSeq rejection
+assert.equal(applyHostOverride(customRoom, 'p1', customRoom.turnSeq + 99, 2100).accepted, false);
+const ovRes = applyHostOverride(customRoom, 'p1', customRoom.turnSeq, 2100);
+assert.equal(ovRes.accepted, true);
+assert.equal(ovRes.item?.word, 'Scooter Pizza');
+const boomRes = resolveFuseExplosion(customRoom, 9000);
+assert.ok(boomRes && boomRes.heartsRemaining === 1);
+
+// Puffer OG PNG 1200x630 header verification
+const pufferPng = await renderPufferOgPng({
+  code: 'puff01',
+  title: 'World Countries & Friends',
+  host: 'Hailey',
+  humanCount: 3,
+  botCount: 1,
+  promptCount: 5,
+  phase: 'lobby',
+});
+assert.equal(pufferPng[0], 0x89);
+assert.equal(pufferPng[1], 0x50);
+assert.equal(pufferPng[19], 0xb0); // width 1200 BE: 0x000004b0
+assert.equal(pufferPng[23], 0x76); // height 630 BE: 0x00000276
 
 console.log('✅ All CustomKrillion core engine tests passed!');

@@ -1,4 +1,4 @@
-import { TIER_META, getDepthMilestone, type RoundResult } from './types.ts';
+import { TIER_META, getDepthMilestone, type RarityTier, type RoundResult } from './types.ts';
 
 export interface ShareCardPayload {
   diveTitle: string;
@@ -213,6 +213,196 @@ export function renderResultCardPng(payload: ShareCardPayload): string {
     ctx.font = '700 36px VT323, ui-monospace, monospace';
     ctx.fillText(payload.shareUrl.replace(/^https?:\/\//, '').slice(0, 44).toUpperCase(), 144, 1592);
   }
+
+  return canvas.toDataURL('image/png');
+}
+
+export interface PufferShareCardPayload {
+  title: string;
+  winnerName: string;
+  winnerHearts: number;
+  winnerExtraHearts: number;
+  biggestCasualtyName: string;
+  biggestCasualtyHits: number;
+  clutchPlayerName: string;
+  clutchWord: string;
+  clutchTier: RarityTier | null;
+  longestRally: number;
+  totalWordsPlayed: number;
+  roomCode?: string | null;
+  customDiveCode?: string | null;
+}
+
+/**
+ * Renders a 1080x1920 (9:16) Retro Pixel Puffer Party Recap Card PNG Data URL.
+ * Highlights Winner, Biggest Casualty, and Coldest Clutch Pull above social safe zones.
+ */
+export function renderPufferCardPng(payload: PufferShareCardPayload): string {
+  const canvas = document.createElement('canvas');
+  const W = 1080;
+  const H = 1920;
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, '#141a38');
+  grad.addColorStop(0.32, '#0c162b');
+  grad.addColorStop(0.68, '#050a14');
+  grad.addColorStop(1, '#020409');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+  for (let y = 0; y < H; y += 6) {
+    ctx.fillRect(0, y, W, 2);
+  }
+
+  ctx.strokeStyle = '#1b3050';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(48, 56, W - 96, H - 112);
+  ctx.strokeStyle = '#ff9f43';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(64, 72, W - 128, H - 144);
+
+  // Header brand
+  ctx.font = '700 48px VT323, ui-monospace, monospace';
+  ctx.fillStyle = '#ff5d8f';
+  ctx.fillText('PUFFER PARTY · CUSTOM KRILLION', 108, 156);
+  ctx.fillStyle = '#ffd166';
+  ctx.fillText('PUFFER PARTY · CUSTOM KRILLION', 112, 152);
+
+  const chipCode = (payload.customDiveCode || payload.roomCode || '').trim().toUpperCase();
+  if (chipCode) {
+    const label = payload.customDiveCode ? `DECK: ${chipCode}` : `ROOM: ${chipCode}`;
+    ctx.fillStyle = '#0e223d';
+    ctx.fillRect(110, 184, 270, 50);
+    ctx.strokeStyle = '#4de3ff';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(110, 184, 270, 50);
+    ctx.fillStyle = '#4de3ff';
+    ctx.font = '700 32px VT323, ui-monospace, monospace';
+    ctx.fillText(label, 128, 219);
+  }
+
+  // Pixel Puffer Emblem top-right
+  const px = 780;
+  const py = 120;
+  ctx.fillStyle = '#ffd166';
+  ctx.fillRect(px + 60, py - 18, 16, 18);
+  ctx.fillRect(px + 60, py + 126, 16, 18);
+  ctx.fillRect(px - 18, py + 56, 18, 16);
+  ctx.fillRect(px + 136, py + 56, 18, 16);
+  ctx.fillStyle = '#ff7b3b';
+  ctx.fillRect(px, py, 136, 126);
+  ctx.fillStyle = '#ffe6b8';
+  ctx.fillRect(px + 18, py + 78, 100, 34);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(px + 26, py + 32, 24, 24);
+  ctx.fillRect(px + 86, py + 32, 24, 24);
+  ctx.fillStyle = '#050a14';
+  ctx.fillRect(px + 34, py + 40, 12, 12);
+  ctx.fillRect(px + 94, py + 40, 12, 12);
+  ctx.fillRect(px + 54, py + 66, 28, 14);
+
+  // Title
+  ctx.fillStyle = '#e8f1ff';
+  ctx.font = '700 46px VT323, ui-monospace, monospace';
+  const titleLines = wrapText(ctx, payload.title.toUpperCase(), W - 360).slice(0, 2);
+  titleLines.forEach((line, i) => {
+    ctx.fillText(line, 110, 290 + i * 52);
+  });
+
+  // Giant Survivor Callout
+  ctx.fillStyle = '#ffd166';
+  ctx.font = '700 38px VT323, ui-monospace, monospace';
+  ctx.fillText('LAST KRILL SURVIVING', 110, 444);
+
+  ctx.fillStyle = '#4de3ff';
+  ctx.font = '700 108px VT323, ui-monospace, monospace';
+  ctx.fillText(payload.winnerName.slice(0, 18).toUpperCase(), 110, 542);
+
+  ctx.fillStyle = '#ff9f43';
+  ctx.font = '700 38px VT323, ui-monospace, monospace';
+  const heartsLine = `HEARTS LEFT: ${'♥ '.repeat(Math.max(1, payload.winnerHearts)).trim()} · ${payload.winnerExtraHearts} EXTRA FORGED`;
+  ctx.fillText(heartsLine, 110, 602);
+
+  // Box 1: Biggest Casualty
+  ctx.fillStyle = '#190c18';
+  ctx.fillRect(110, 678, W - 220, 200);
+  ctx.strokeStyle = '#ff5252';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(110, 678, W - 220, 200);
+  ctx.fillStyle = '#ff5252';
+  ctx.font = '700 34px VT323, ui-monospace, monospace';
+  ctx.fillText('BIGGEST PUFFER CASUALTY', 144, 730);
+  ctx.fillStyle = '#e8f1ff';
+  ctx.font = '700 62px VT323, ui-monospace, monospace';
+  ctx.fillText(payload.biggestCasualtyName.slice(0, 20).toUpperCase(), 144, 800);
+  ctx.fillStyle = '#ff9e9e';
+  ctx.font = '400 34px VT323, ui-monospace, monospace';
+  ctx.fillText(`${payload.biggestCasualtyHits} PUFFER DETONATIONS SUFFERED`, 144, 848);
+
+  // Box 2: Coldest Clutch Pull (keeps custom deck words spoiler-sealed!)
+  const clutchTierMeta = payload.clutchTier ? TIER_META[payload.clutchTier] : TIER_META.schooler;
+  ctx.fillStyle = '#0a1523';
+  ctx.fillRect(110, 916, W - 220, 232);
+  ctx.strokeStyle = clutchTierMeta.color;
+  ctx.lineWidth = 4;
+  ctx.strokeRect(110, 916, W - 220, 232);
+  ctx.fillStyle = clutchTierMeta.color;
+  ctx.fillRect(110, 916, 18, 232);
+
+  ctx.fillStyle = clutchTierMeta.color;
+  ctx.font = '700 34px VT323, ui-monospace, monospace';
+  ctx.fillText('COLDEST CLUTCH ANSWER', 152, 968);
+  ctx.fillStyle = '#e8f1ff';
+  ctx.font = '700 58px VT323, ui-monospace, monospace';
+  const shownWord = payload.customDiveCode
+    ? `${clutchTierMeta.label} (CUSTOM ANSWER SEALED)`
+    : (payload.clutchWord || clutchTierMeta.label).slice(0, 24).toUpperCase();
+  ctx.fillText(shownWord, 152, 1038);
+  ctx.fillStyle = '#9bb0d3';
+  ctx.font = '400 34px VT323, ui-monospace, monospace';
+  ctx.fillText(
+    `PULLED BY ${payload.clutchPlayerName.slice(0, 16).toUpperCase()} · ${clutchTierMeta.label} (+${clutchTierMeta.points} CHARGE)`,
+    152,
+    1098
+  );
+
+  // Box 3: Match Rally & Speed
+  ctx.fillStyle = '#0c1b2e';
+  ctx.fillRect(110, 1186, W - 220, 190);
+  ctx.strokeStyle = '#4de3ff';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(110, 1186, W - 220, 190);
+  ctx.fillStyle = '#4de3ff';
+  ctx.font = '700 34px VT323, ui-monospace, monospace';
+  ctx.fillText('HOT-POTATO RALLY STATS', 144, 1238);
+  ctx.fillStyle = '#ffd166';
+  ctx.font = '700 68px VT323, ui-monospace, monospace';
+  ctx.fillText(`${payload.longestRally} PASS STREAK · ${payload.totalWordsPlayed} WORDS`, 144, 1318);
+
+  // Anti-link-blocking footer CTA lifted above TikTok/IG bottom UI safe zone (y=1476..1618)
+  ctx.fillStyle = '#101d33';
+  ctx.fillRect(110, 1476, W - 220, 142);
+  ctx.strokeStyle = '#ff5d8f';
+  ctx.lineWidth = 5;
+  ctx.strokeRect(110, 1476, W - 220, 142);
+
+  ctx.fillStyle = '#ffd166';
+  ctx.font = '700 44px VT323, ui-monospace, monospace';
+  ctx.fillText('HOST CUSTOM PUFFER PARTY AT:', 144, 1536);
+  ctx.fillStyle = '#4de3ff';
+  ctx.font = '700 40px VT323, ui-monospace, monospace';
+  ctx.fillText(
+    payload.roomCode
+      ? `CUSTOMKRILLION.COM/PUFFER-PARTY (ROOM ${payload.roomCode.toUpperCase()})`
+      : 'CUSTOMKRILLION.COM/PUFFER-PARTY',
+    144,
+    1592
+  );
 
   return canvas.toDataURL('image/png');
 }

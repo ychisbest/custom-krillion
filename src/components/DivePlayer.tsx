@@ -2188,6 +2188,13 @@ export default function DivePlayer({
                   <button type="button" class="btn-quiet" onClick={startDive}>
                     DIVE AGAIN ⟲
                   </button>
+                  <a
+                    href={diveCode ? `/puffer-party/?dive=${encodeURIComponent(diveCode)}` : '/puffer-party/'}
+                    class="btn-quiet"
+                    data-track-click="done_open_puffer"
+                  >
+                    PUFFER PARTY →
+                  </a>
                 </div>
               </div>
 

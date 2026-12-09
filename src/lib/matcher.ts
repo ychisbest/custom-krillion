@@ -165,11 +165,180 @@ export interface MatchOutcome {
   distance: number;
 }
 
+export interface PufferMatchResult {
+  status: 'hit' | 'duplicate' | 'miss';
+  entry: AnswerEntry | null;
+  matchKind: 'none' | 'exact' | 'alias' | 'fuzzy';
+  canonical: string;
+  distance: number;
+}
+
+/**
+ * Matches a guess in Puffer Party hot-potato mode:
+ * Checks Exact -> Alias -> Token-Sort -> Length-Hardened Fuzzy across ALL answers first
+ * (including already-used words so used answers return `'duplicate'` instead of fuzzy-matching
+ * a neighbor), and strictly guards 4-letter words to adjacent transpositions only.
+ */
+export function matchPufferGuess(
+  rawGuess: string,
+  allAnswers: AnswerEntry[],
+  usedCanonicals: ReadonlySet<string>,
+  strict = false
+): PufferMatchResult {
+  const guessExact = normalizeGuess(rawGuess, false);
+  const guessSing = normalizeGuess(rawGuess, true);
+  if (!guessSing) {
+    return { status: 'miss', entry: null, matchKind: 'none', canonical: '', distance: 99 };
+  }
+
+  // Pass 1a: Exact primary matches across all answers
+  for (const entry of allAnswers) {
+    const canon = normalizeGuess(entry.text, true);
+    if (!canon) continue;
+    const targetExact = normalizeGuess(entry.text, false);
+    if (guessExact === targetExact || guessSing === canon) {
+      return {
+        status: usedCanonicals.has(canon) ? 'duplicate' : 'hit',
+        entry,
+        matchKind: 'exact',
+        canonical: canon,
+        distance: 0,
+      };
+    }
+  }
+
+  // Pass 1b: Exact alias matches across all answers
+  for (const entry of allAnswers) {
+    if (!entry.aliases?.length) continue;
+    const canon = normalizeGuess(entry.text, true);
+    if (!canon) continue;
+    for (const alias of entry.aliases) {
+      const aliasExact = normalizeGuess(alias, false);
+      const aliasSing = normalizeGuess(alias, true);
+      if (aliasSing && (guessExact === aliasExact || guessSing === aliasSing)) {
+        return {
+          status: usedCanonicals.has(canon) ? 'duplicate' : 'hit',
+          entry,
+          matchKind: 'alias',
+          canonical: canon,
+          distance: 0,
+        };
+      }
+    }
+  }
+
+  if (strict || guessSing.length <= 3) {
+    return { status: 'miss', entry: null, matchKind: 'none', canonical: guessSing, distance: 99 };
+  }
+
+  // Pass 2: Multi-word token-sort equivalence across all answers
+  if (guessSing.includes(' ')) {
+    const guessSorted = tokenSortKey(guessSing);
+    for (const entry of allAnswers) {
+      const canon = normalizeGuess(entry.text, true);
+      if (!canon) continue;
+      const candidates = [entry.text, ...(entry.aliases || [])];
+      for (const cand of candidates) {
+        const targetSing = normalizeGuess(cand, true);
+        if (targetSing.includes(' ') && tokenSortKey(targetSing) === guessSorted) {
+          return {
+            status: usedCanonicals.has(canon) ? 'duplicate' : 'hit',
+            entry,
+            matchKind: 'fuzzy',
+            canonical: canon,
+            distance: 1,
+          };
+        }
+      }
+    }
+  }
+
+  // Pass 3: 4-letter hardened Damerau-Levenshtein + Phonetic matching
+  const guessPhonetic = phoneticKey(guessSing);
+  const guessSortedChars = guessSing.split('').sort().join('');
+  let bestEntry: AnswerEntry | null = null;
+  let bestCanon = '';
+  let bestDist = 99;
+  let bestUnused = false;
+
+  for (const entry of allAnswers) {
+    const canon = normalizeGuess(entry.text, true);
+    if (!canon) continue;
+    const entryUnused = !usedCanonicals.has(canon);
+    const candidates = [entry.text, ...(entry.aliases || [])];
+
+    for (const cand of candidates) {
+      const target = normalizeGuess(cand, true);
+      if (!target || target.length <= 3) continue;
+
+      if (/\d/.test(guessSing) || /\d/.test(target)) {
+        if (guessSing.replace(/\D+/g, '') !== target.replace(/\D+/g, '')) continue;
+      }
+
+      const maxLen = Math.max(guessSing.length, target.length);
+      const minLen = Math.min(guessSing.length, target.length);
+      let dist = 99;
+
+      if (guessSing.length === 4 || target.length === 4) {
+        // Strict 4-letter guard: only 4<->4 adjacent transposition (identical multiset)
+        if (guessSing.length !== 4 || target.length !== 4) continue;
+        if (guessSortedChars !== target.split('').sort().join('')) continue;
+        dist = damerauLevenshtein(guessSing, target);
+        if (dist !== 1) continue;
+      } else {
+        const maxAllowed = minLen >= 7 || (maxLen >= 7 && minLen >= 6) ? 2 : 1;
+        if (Math.abs(guessSing.length - target.length) > maxAllowed) continue;
+
+        dist = damerauLevenshtein(guessSing, target);
+        if (dist > maxAllowed) continue;
+
+        const sameInitial = guessSing[0] === target[0];
+        const samePhone = guessPhonetic.length >= 3 && guessPhonetic === phoneticKey(target);
+        const isAnagram = sameLetterMultiset(guessSing, target);
+
+        if (maxAllowed === 1) {
+          if (!sameInitial && !samePhone && !isAnagram) continue;
+        } else if (dist === 2) {
+          if (!sameInitial && !samePhone && !isAnagram) continue;
+        }
+      }
+
+      if (dist < bestDist || (dist === bestDist && entryUnused && !bestUnused)) {
+        bestDist = dist;
+        bestEntry = entry;
+        bestCanon = canon;
+        bestUnused = entryUnused;
+      }
+    }
+  }
+
+  if (bestEntry) {
+    return {
+      status: usedCanonicals.has(bestCanon) ? 'duplicate' : 'hit',
+      entry: bestEntry,
+      matchKind: 'fuzzy',
+      canonical: bestCanon,
+      distance: bestDist,
+    };
+  }
+
+  return { status: 'miss', entry: null, matchKind: 'none', canonical: guessSing, distance: 99 };
+}
+
 export function matchGuessAgainstAnswers(
   rawGuess: string,
   answers: AnswerEntry[],
   mode: MatchMode = 'smart'
 ): MatchOutcome {
+  if (mode === 'puffer') {
+    const res = matchPufferGuess(rawGuess, answers, new Set(), false);
+    return {
+      matched: res.status === 'hit',
+      entry: res.entry,
+      matchKind: res.matchKind,
+      distance: res.distance,
+    };
+  }
   const guessExact = normalizeGuess(rawGuess, false);
   const guessSing = normalizeGuess(rawGuess, true);
   if (!guessSing) {

@@ -177,7 +177,7 @@ export interface AnswerEntry {
   note?: string; // <= 60 chars Answer Note (inside joke / memory / trivia fact)
 }
 
-export type MatchMode = 'smart' | 'strict';
+export type MatchMode = 'smart' | 'strict' | 'puffer';
 
 export interface PromptConfig {
   id: string;

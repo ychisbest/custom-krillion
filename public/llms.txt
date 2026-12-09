@@ -23,6 +23,9 @@
 - `https://customkrillion.com/sports-krillion/` — Playable 5-Round Multi-Sport, Legends & Stadium Krillion Edition
 - `https://customkrillion.com/geography-krillion/` — Playable 5-Round World Countries, Capitals, Rivers & Islands Krillion Edition
 - `https://customkrillion.com/minecraft-krillion/` — Playable 5-Round Unofficial Fan-Made Sandbox Trivia Edition (Mobs, Redstone, Biomes & Enchants)
+- `https://customkrillion.com/puffer-party/` — Custom Puffer Party Hot-Potato Word Arena (AI Bots, Pass & Play, Private 2–8 Player Live Rooms)
+- `https://customkrillion.com/puffer-party/categories/` — 10 High-Capacity Puffer Party Categories (1,460+ Graded Words) & Custom Playlists
+- `https://customkrillion.com/puffer-party/classroom/` — Classroom & Chromebook Puffer Party Mode (Chill Fuse & Educational Packs)
 
 ## Scoring & Depth Scale
 - Tiers: Plankton (`+10`), Too Clever (`+15`), Schooler (`+30`), Rare (`+60`), Deep Cut (`+90`), One in a Krillion (`+120`)

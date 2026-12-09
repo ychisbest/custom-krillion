@@ -1,0 +1,130 @@
+---
+import AdNative from '../../../components/ads/AdNative.astro';
+import OceanVisuals from '../../../components/OceanVisuals.astro';
+import PufferCategoryExplorer from '../../../components/PufferCategoryExplorer.tsx';
+import { PUFFER_PACKS } from '../../../data/pufferPacks.ts';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+
+const title = 'Puffer Party Categories & Prompts – 10 High-Capacity Packs (1,460+ Words)';
+const description =
+  'Browse 10 high-capacity Puffer Party categories with 1,460+ graded answers (all 197 World Countries, 118 Elements, U.S. Atlas, Animals, Foods, Video Games, Anime, Sports & Pop) and launch live rooms.';
+
+const totalWords = PUFFER_PACKS.reduce((s, p) => s + p.answers.length, 0);
+
+const faqs = [
+  {
+    q: 'Why do Puffer Party categories need 115–200 answers instead of tiny 25-word quizzes?',
+    a: 'In fast 4-to-8 player hot-potato rallies, a table can burn through 30+ answers in a single minute. Packing 118 chemical elements, 197 countries, and 130+ items per category keeps long rallies fair and suspenseful without sudden no-echo brick walls.',
+  },
+  {
+    q: 'Can I exclude U.S.-specific categories for international groups?',
+    a: 'Yes! Click the Global Friendly filter tab above to isolate packs without U.S. states or American-only trivia, or build a custom multi-pack playlist and launch straight into a live room.',
+  },
+  {
+    q: 'Do common acronyms and alternate spellings count?',
+    a: 'Yes! Widely typed shorthand including USA, UK, UAE, DRC, NOLA, CS2, BG3, F1, LOTR, Aluminium, Sulphur, and UK/US variations are wired in alongside typo-tolerant smart matching.',
+  },
+];
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    name: 'Puffer Party Categories & High-Capacity Word Packs',
+    url: 'https://customkrillion.com/puffer-party/categories/',
+    description,
+    numberOfItems: PUFFER_PACKS.length,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Custom Krillion Maker', item: 'https://customkrillion.com/' },
+      { '@type': 'ListItem', position: 2, name: 'Puffer Party', item: 'https://customkrillion.com/puffer-party/' },
+      { '@type': 'ListItem', position: 3, name: 'Categories', item: 'https://customkrillion.com/puffer-party/categories/' },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map((f) => ({
+      '@type': 'Question',
+      name: f.q,
+      acceptedAnswer: { '@type': 'Answer', text: f.a },
+    })),
+  },
+];
+---
+
+<BaseLayout title={title} description={description} canonicalPath="/puffer-party/categories/" jsonLd={jsonLd}>
+  <header class="ck-subpage-header">
+    <a href="/" class="ck-subpage-brand">CUSTOM KRILLION</a>
+    <nav class="ck-breadcrumbs" aria-label="Breadcrumb">
+      <a href="/">Maker Home</a>
+      <span aria-hidden="true">/</span>
+      <a href="/puffer-party/">Puffer Party</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Categories ({PUFFER_PACKS.length})</span>
+    </nav>
+    <p class="ck-subpage-eyebrow">{totalWords}+ GRADED ANSWERS · MULTI-PACK PLAYLISTS</p>
+    <h1>Puffer Party Categories, Word Pools &amp; Custom Playlists</h1>
+    <p class="hero-lead">
+      Mix any combination of our {PUFFER_PACKS.length} high-capacity closed-set and pop-culture word pools — then start
+      vs AI Bots in one click or host a private live room with your exact playlist.
+    </p>
+  </header>
+
+  <PufferCategoryExplorer client:load />
+
+  <div class="seo-prose">
+    <section class="seo-section">
+      <h2>Complete Category &amp; Answer Capacity Breakdown</h2>
+      <p>
+        Every built-in Puffer Party pack spans all six Krillion rarity tiers so predictable picks keep you alive at
+        +10% to +15% Heart Charge, while deep-cut knowledge pulls trigger +50%, +75%, or +100% extra-heart comebacks.
+      </p>
+
+      <div tabindex="0" role="region" aria-labelledby="tbl-puffer-packs" class="table-wrapper">
+        <table style="--label-2: 'Total Answers'; --label-3: 'Classroom Safe'; --label-4: 'Global vs US';">
+          <caption id="tbl-puffer-packs">All {PUFFER_PACKS.length} Puffer Party Built-In Categories</caption>
+          <thead>
+            <tr>
+              <th>Category Pack</th>
+              <th>Answers</th>
+              <th>Classroom</th>
+              <th>Region Fit</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              PUFFER_PACKS.map((p) => (
+                <tr>
+                  <th>{p.title}</th>
+                  <td>{p.answers.length} graded answers</td>
+                  <td>{p.classroomSafe ? 'Classroom Safe' : 'Party / Casual'}</td>
+                  <td>{p.globalFriendly ? 'Global Friendly' : 'U.S. Focus'}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <OceanVisuals variant="puffer-fuse" />
+    </section>
+
+    <AdNative />
+
+    <section class="ck-faq seo-section" aria-labelledby="cat-faq-heading">
+      <h2 id="cat-faq-heading">Puffer Party Category FAQ</h2>
+      {
+        faqs.map((f) => (
+          <details>
+            <summary>{f.q}</summary>
+            <p>{f.a}</p>
+          </details>
+        ))
+      }
+    </section>
+  </div>
+</BaseLayout>

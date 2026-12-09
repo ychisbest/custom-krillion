@@ -11,7 +11,7 @@ export default defineConfig({
   integrations: [
     preact(),
     sitemap({
-      filter: (page) => !page.includes('/d/') && !page.includes('/c/') && !page.includes('/404'),
+      filter: (page) => !page.includes('/d/') && !page.includes('/p/') && !page.includes('/c/') && !page.includes('/404'),
     }),
   ],
 });

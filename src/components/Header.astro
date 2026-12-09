@@ -108,6 +108,16 @@ const path = Astro.url.pathname.endsWith('/') ? Astro.url.pathname : `${Astro.ur
         </svg>
         <span>Friends 1v1</span>
       </a>
+      <a href="/puffer-party/" data-track-click="menu_nav:puffer_party" aria-current={path === '/puffer-party/' ? 'page' : undefined}>
+        <svg class="ck-menu-icon" viewBox="0 0 20 20" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
+          <rect x="9" y="1" width="2" height="3"></rect>
+          <rect x="9" y="16" width="2" height="3"></rect>
+          <rect x="1" y="9" width="3" height="2"></rect>
+          <rect x="16" y="9" width="3" height="2"></rect>
+          <path fill-rule="evenodd" d="M5 5h10v10H5z"></path>
+        </svg>
+        <span>Puffer Party</span>
+      </a>
       <a href="/templates/birthday-gift/" data-track-click="menu_nav:gift" aria-current={path === '/templates/birthday-gift/' ? 'page' : undefined}>
         <svg class="ck-menu-icon" viewBox="0 0 20 20" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
           <path fill-rule="evenodd" d="M4 2h4v2h4V2h4v3h2v4h-2v9H4V9H2V5h2V2zm2 5H4v1h5V7H6zm5 0v1h5V7h-5zM6 10v6h3v-6H6zm5 0v6h3v-6h-3z"></path>
@@ -170,6 +180,14 @@ const path = Astro.url.pathname.endsWith('/') ? Astro.url.pathname : `${Astro.ur
       <a href="/minecraft-krillion/" data-track-click="menu_nav:minecraft" aria-current={path === '/minecraft-krillion/' ? 'page' : undefined}>
         <span>Minecraft Krillion</span>
         <small>Fan Lore Trivia</small>
+      </a>
+      <a href="/puffer-party/categories/" data-track-click="menu_nav:puffer_cats" aria-current={path === '/puffer-party/categories/' ? 'page' : undefined}>
+        <span>Puffer Categories</span>
+        <small>10 Mega Word Pools</small>
+      </a>
+      <a href="/puffer-party/classroom/" data-track-click="menu_nav:puffer_class" aria-current={path === '/puffer-party/classroom/' ? 'page' : undefined}>
+        <span>Puffer Classroom</span>
+        <small>Unblocked Drills</small>
       </a>
     </nav>
 

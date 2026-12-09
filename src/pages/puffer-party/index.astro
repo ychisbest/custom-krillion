@@ -1,0 +1,221 @@
+---
+import AdNative from '../../components/ads/AdNative.astro';
+import OceanVisuals from '../../components/OceanVisuals.astro';
+import PufferPartyStage from '../../components/PufferPartyStage.tsx';
+import { PUFFER_PACKS } from '../../data/pufferPacks.ts';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+
+const title = 'Puffer Party Online – Play Custom Categories, Friends Rooms & AI Bots';
+const description =
+  'Play Custom Puffer Party free in your browser: pass the swelling pufferfish before it explodes! Battle 3 AI bots in 5 seconds, host private 2–8 player live rooms, or play your own /d/ custom quiz decks.';
+
+const totalPackAnswers = PUFFER_PACKS.reduce((sum, p) => sum + p.answers.length, 0);
+
+const faqs = [
+  {
+    q: 'How do you play Custom Puffer Party online?',
+    a: 'Start playing immediately at the top of the page against three AI bots, switch to Pass & Play for couch/projector sessions, or click Host Live Room to open a private 2–8 player room with a shareable 6-character /p/ invite code. Each turn, type an unused answer matching the category prompt before the hidden 10–28 second puffer fuse explodes.',
+  },
+  {
+    q: 'Can we load our own custom categories or existing /d/ Krillion quizzes into Puffer Party?',
+    a: 'Yes! Open Deck & Rules in the stage above to toggle any of our 10 high-capacity built-in categories, enter a Quick Custom Topic, or paste any published 6-character /d/ quiz code from the Custom Krillion Maker.',
+  },
+  {
+    q: 'How does the Extra-Heart Rarity Meter work?',
+    a: 'Common answers (Plankton) pass the puffer safely with +10% meter charge, while deeper picks grant huge progress: Too Clever (+15%), Schooler (+28%), Rare (+50%), Deep Cut (+75%), and One in a Krillion (+100% — instant +1 Heart up to 3 Hearts).',
+  },
+  {
+    q: 'What is the 8-second floor rule and Sudden Death?',
+    a: 'Whenever a player answers when fewer than 8 seconds remain on the hidden fuse, passing the puffer automatically lifts the minimum remaining time back to 8 seconds so the next player never gets unfairly instakilled. After 3 minutes (configurable in rules), Sudden Death tightens fuses to keep 1v1 endgames fast.',
+  },
+  {
+    q: 'What happens if someone types a creative real answer that gets rejected?',
+    a: 'Unlike rigid word-bomb clones, our private Puffer Party rooms give the Host (or majority vote) a one-tap Accept Anyway override pill whenever a valid answer triggers no echo — passing the puffer cleanly and logging the word for your /d/ quiz.',
+  },
+  {
+    q: 'Can non-US players exclude U.S.-centric categories?',
+    a: 'Yes. Toggle Global Mode inside Deck & Rules to automatically filter out U.S.-specific states/cities packs while keeping global World Countries, Periodic Elements, Capitals, Animals, Food, Gaming, Anime, Sports, and Music decks active.',
+  },
+];
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebApplication',
+    name: 'Custom Puffer Party – Hot-Potato Word Arena',
+    url: 'https://customkrillion.com/puffer-party/',
+    applicationCategory: 'GameApplication',
+    operatingSystem: 'Any (Browser, Chromebook, iOS, Android, Desktop)',
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+    description,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'HowTo',
+    name: 'How to Host a Private Custom Puffer Party With Friends',
+    step: [
+      {
+        '@type': 'HowToStep',
+        name: 'Warm up instantly vs AI Bots or choose custom packs',
+        text: 'Type any valid word in the prompt box at the top of the page or open Deck & Rules to mix global categories or your own /d/ custom quiz.',
+      },
+      {
+        '@type': 'HowToStep',
+        name: 'Launch a private 6-character /p/ room',
+        text: 'Tap Host Live Room to create a Cloudflare Durable Object multiplayer arena for up to 8 friends plus optional AI bots.',
+      },
+      {
+        '@type': 'HowToStep',
+        name: 'Pass fast, forge extra hearts & share your 9:16 recap',
+        text: 'Watch the puffer swell and shake, pull rare answers to restore hearts, use Host Override on clever disputes, and export a 9:16 party PNG.',
+      },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Custom Krillion Maker', item: 'https://customkrillion.com/' },
+      { '@type': 'ListItem', position: 2, name: 'Puffer Party', item: 'https://customkrillion.com/puffer-party/' },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map((f) => ({
+      '@type': 'Question',
+      name: f.q,
+      acceptedAnswer: { '@type': 'Answer', text: f.a },
+    })),
+  },
+];
+---
+
+<BaseLayout title={title} description={description} canonicalPath="/puffer-party/" jsonLd={jsonLd} fullBleedHero={true}>
+  <div slot="hero" class="ck-hero-stage-slot">
+    <PufferPartyStage initialMode="bots" client:load />
+  </div>
+
+  <div class="seo-prose">
+    <section class="seo-section">
+      <p class="fathom"><span>Custom Puffer Party</span><span class="fathom-depth">{totalPackAnswers}+ ANSWERS · NO LOGIN</span></p>
+      <h1 class="ck-shared-h1">Custom Puffer Party: Hot-Potato Word Battles With Custom Decks &amp; Live Rooms</h1>
+      <p>
+        Tired of public word-bomb lobbies packed with random bots, repetitive default prompts, or school firewall
+        blocks? <strong>Custom Puffer Party</strong> puts an instant multiplayer &amp; solo hot-potato arena directly on
+        CustomKrillion.com. Type an answer right above to ignite the puffer against three adaptive AI bots in under five
+        seconds, switch to local Pass &amp; Play on one screen, or launch a private real-time WebSocket room for 2–8
+        friends in Discord, WhatsApp, or classroom Chromebooks.
+      </p>
+      <p class="ck-notice-inline">
+        <strong>Unofficial community custom mode:</strong> Custom Puffer Party is an original pixel-ocean browser game on
+        CustomKrillion.com featuring our own {totalPackAnswers}+ curated answers, custom deck support, and pixel art. It
+        is not affiliated with or endorsed by krillion.io.
+      </p>
+
+      <OceanVisuals variant="puffer-fuse" />
+
+      <div tabindex="0" role="region" aria-labelledby="tbl-puffer-modes" class="table-wrapper">
+        <table style="--label-2: 'Players'; --label-3: 'Deck Sources'; --label-4: 'Best For';">
+          <caption id="tbl-puffer-modes">Custom Puffer Party Play Modes &amp; Rules Comparison</caption>
+          <thead>
+            <tr>
+              <th>Play Mode</th>
+              <th>Players</th>
+              <th>Deck Sources</th>
+              <th>Best For</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th>Solo vs AI Bots (Instant)</th>
+              <td>You + 3 Bots (Chill / Varsity / Shark)</td>
+              <td>10 High-Capacity Packs or /d/ Custom Quizzes</td>
+              <td>5-second warmup, solo rarity practice, no queue wait</td>
+            </tr>
+            <tr>
+              <th>Private Live Room (/p/:code/)</th>
+              <td>2–8 Friends (+ Optional AI Bot Backfill)</td>
+              <td>Playlists, Global Filter &amp; /d/ Creator Decks</td>
+              <td>Discord voice nights, dorm rivalries, live 200ms typing</td>
+            </tr>
+            <tr>
+              <th>Couch &amp; Classroom Pass &amp; Play</th>
+              <td>2–6 Players on 1 Device / Projector</td>
+              <td>Classroom-Safe Atlas, Elements &amp; Trivia Packs</td>
+              <td>Road trips, party projectors, Chromebook review drills</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <AdNative />
+
+    <section class="seo-section">
+      <h2>What Makes Custom Puffer Party Different From Standard Clones?</h2>
+      <div class="ck-steps-grid">
+        <article class="ck-step-card">
+          <h3>Play Any Custom /d/ Quiz as a Hot Potato</h3>
+          <p>
+            Every quiz you build in the <a href="/">Custom Krillion Maker</a> can jump straight into Puffer Party with
+            one tap, automatically rotating prompts before small friend decks ever run dry.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <h3>Real-Time Live Typing &amp; Host Override</h3>
+          <p>
+            Watch friends frantically backspace in real time while the puffer swells crimson — and if someone drops an
+            underrated inside joke, the Host can click <strong>Accept Anyway ✓</strong> without breaking flow.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <h3>4-Letter Anti-Cheeze Spelling Guard</h3>
+          <p>
+            Smart Autocorrect accepts genuine adjacent-key slips like <code>lino → Lion</code> or{' '}
+            <code>bartisas → Barista</code> while strictly blocking 4-letter false-positive steals like{' '}
+            <code>iraq → Iran</code> or <code>bali → Mali</code>.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <h3>Classroom &amp; Non-US Friendly By Design</h3>
+          <p>
+            Toggle <strong>Global Mode</strong> to strip U.S.-only geography prompts, visit our{' '}
+            <a href="/puffer-party/classroom/">Classroom Bell-Ringer Arena</a>, or browse all{' '}
+            <a href="/puffer-party/categories/">10 High-Capacity Categories</a>.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section class="seo-section">
+      <h2>Strategy Tips: Surviving Critical Puffer Stage &amp; Building Clutch Hearts</h2>
+      <p>
+        Because the hidden fuse counts down secretly behind three pixel stages — <strong>Calm</strong>,{' '}
+        <strong>Swelling Spikes</strong>, and <strong>Crimson Tremble</strong> — strong players treat every word rarity
+        tier as a tactical resource rather than blindly typing the first obvious pick on turn one. Keep fast Plankton
+        words like <em>France</em> or <em>Pizza</em> in your pocket strictly for emergency crimson saves when the puffer
+        looks ready to detonate within two seconds!
+      </p>
+      <p>
+        During early calm turns or immediately after catching a fresh 8-second floor reset, dig deeper into Schooler
+        (+28%), Rare (+50%), Deep Cut (+75%), and One in a Krillion (+100%) answers like <em>Nauru</em>,{' '}
+        <em>Coelacanth</em>, or <em>Darmstadtium</em>. Forging a third bonus heart early virtually guarantees victory
+        once Sudden Death triggers in 1v1 endgames, and exporting your <strong>9:16 Party Recap Card</strong> at the end
+        turns every close explosion into instant Discord or TikTok bragging rights.
+      </p>
+    </section>
+
+    <section class="ck-faq seo-section" aria-labelledby="puffer-faq-heading">
+      <h2 id="puffer-faq-heading">Custom Puffer Party FAQ</h2>
+      {
+        faqs.map((item) => (
+          <details>
+            <summary>{item.q}</summary>
+            <p>{item.a}</p>
+          </details>
+        ))
+      }
+    </section>
+  </div>
+</BaseLayout>

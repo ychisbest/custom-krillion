@@ -4,5 +4,6 @@ Free browser-based Custom Krillion Maker, 4-stage Smart Autocorrect engine, Answ
 
 Canonical entry: https://customkrillion.com/
 Themed editions: /medical-krillion/, /sports-krillion/, /geography-krillion/, /minecraft-krillion/
+Puffer Party multiplayer & custom hot-potato arena: /puffer-party/, /puffer-party/categories/, /puffer-party/classroom/
 Full AI index: https://customkrillion.com/llms.txt
 Sitemap: https://customkrillion.com/sitemap-index.xml

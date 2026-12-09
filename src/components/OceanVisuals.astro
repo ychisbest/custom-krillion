@@ -1,6 +1,6 @@
 ---
 export interface Props {
-  variant: 'depth-scale' | 'autocorrect-flow' | 'reel-safezone' | 'gift-envelope' | 'multiplayer-modes';
+  variant: 'depth-scale' | 'autocorrect-flow' | 'reel-safezone' | 'gift-envelope' | 'multiplayer-modes' | 'puffer-fuse';
 }
 
 const { variant } = Astro.props;
@@ -294,6 +294,57 @@ const { variant } = Astro.props;
       <figcaption>
         Short codes, persistent leaderboards, and live missed-word promotion turn solo quizzes into replayable Discord
         group rituals.
+      </figcaption>
+    </figure>
+  )
+}
+
+{
+  variant === 'puffer-fuse' && (
+    <figure class="ck-visual-fig">
+      <svg viewBox="0 0 820 250" role="img" aria-labelledby="vis-puffer-title vis-puffer-desc">
+        <title id="vis-puffer-title">Puffer Party Hidden Fuse, 8-Second Floor &amp; Extra-Heart Rules</title>
+        <desc id="vis-puffer-desc">
+          Four-step diagram explaining Puffer Party hot-potato mechanics: hidden 10 to 30 second fuse, 8-second clutch
+          floor reset, 6-tier rarity Extra-Heart Charge meter, and Host Accept-Anyway override.
+        </desc>
+        <rect x="2" y="2" width="816" height="246" fill="#050a14" stroke="#1b3050" stroke-width="3" />
+        <text x="24" y="38" fill="#e8f1ff" font-family="VT323, ui-monospace, monospace" font-size="24" letter-spacing="0.8">
+          PUFFER PARTY HOT-POTATO RULES: HIDDEN FUSE + RARE HEART CHARGE
+        </text>
+        <g font-family="VT323, ui-monospace, monospace">
+          <rect x="24" y="58" width="178" height="162" fill="#0a1523" stroke="#ff9f43" stroke-width="2" />
+          <text x="38" y="86" fill="#ff9f43" font-size="18">1. HIDDEN FUSE</text>
+          <text x="38" y="116" fill="#e8f1ff" font-size="21">10s–28s Secret Timer</text>
+          <text x="38" y="146" fill="#7d93b8" font-size="17">No countdown clock —</text>
+          <text x="38" y="166" fill="#7d93b8" font-size="17">watch puffer swell from</text>
+          <text x="38" y="186" fill="#ff5252" font-size="17">calm → crimson shaking.</text>
+
+          <rect x="220" y="58" width="178" height="162" fill="#0a1523" stroke="#4de3ff" stroke-width="2" />
+          <text x="234" y="86" fill="#4de3ff" font-size="18">2. 8-SEC FLOOR</text>
+          <text x="234" y="116" fill="#e8f1ff" font-size="21">Fair Clutch Pass</text>
+          <text x="234" y="146" fill="#7d93b8" font-size="17">If under 8s remain when</text>
+          <text x="234" y="166" fill="#7d93b8" font-size="17">you pass, fuse resets</text>
+          <text x="234" y="186" fill="#4de3ff" font-size="17">to an 8.0s floor.</text>
+
+          <rect x="416" y="58" width="178" height="162" fill="#171223" stroke="#ffd166" stroke-width="2" />
+          <text x="430" y="86" fill="#ffd166" font-size="18">3. HEART METER</text>
+          <text x="430" y="116" fill="#e8f1ff" font-size="21">Niche = +1 Heart</text>
+          <text x="430" y="146" fill="#ffe9a8" font-size="17">Common gives +10%; Rare</text>
+          <text x="430" y="166" fill="#ffe9a8" font-size="17">+50%; 1-in-a-Krillion</text>
+          <text x="430" y="186" fill="#ffd166" font-size="17">+100% instant heart!</text>
+
+          <rect x="612" y="58" width="184" height="162" fill="#0a1523" stroke="#ff5d8f" stroke-width="2" />
+          <text x="626" y="86" fill="#ff5d8f" font-size="18">4. HOST OVERRIDE</text>
+          <text x="626" y="116" fill="#e8f1ff" font-size="21">Accept Anyway ✓</text>
+          <text x="626" y="146" fill="#ffb8ce" font-size="17">Valid slang or inside</text>
+          <text x="626" y="166" fill="#ffb8ce" font-size="17">joke rejected? Host</text>
+          <text x="626" y="186" fill="#ffb8ce" font-size="17">approves live in 1 tap.</text>
+        </g>
+      </svg>
+      <figcaption>
+        Custom Puffer Party combines the suspenseful hidden puffer timer with rarity-based healing and custom-deck
+        flexibility.
       </figcaption>
     </figure>
   )

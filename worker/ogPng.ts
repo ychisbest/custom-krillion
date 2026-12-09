@@ -449,3 +449,141 @@ export async function renderDynamicOgPng(opts: DynamicOgOptions): Promise<Uint8A
   png.set(cIend, off);
   return png;
 }
+
+export interface PufferOgOptions {
+  code: string;
+  title: string;
+  host: string;
+  humanCount: number;
+  botCount: number;
+  promptCount: number;
+  phase: string;
+}
+
+/**
+ * Renders a 1200x630 Dynamic Pixel-Art PNG Invite Card for /og/puffer-:code.png.
+ */
+export async function renderPufferOgPng(opts: PufferOgOptions): Promise<Uint8Array> {
+  const vBuf = new Uint8Array(VW * VH * 4);
+  drawBackground(vBuf);
+
+  fillRect(vBuf, 18, 18, VW - 36, VH - 36, [12, 22, 42, 225]);
+  strokeRect(vBuf, 18, 18, VW - 36, VH - 36, 4, COL.borderOut);
+  strokeRect(vBuf, 26, 26, VW - 52, VH - 52, 2, parseHex('#ff9f43', 180));
+
+  const safeCode = sanitizeOgText(opts.code, 'PUFFER', 10);
+  const safeTitle = sanitizeOgText(opts.title, 'CUSTOM PUFFER PARTY ARENA', 46);
+  const safeHost = sanitizeOgText(opts.host, 'HOST', 16);
+  const totalSeats = Math.max(1, Math.min(8, Math.round(Number(opts.humanCount || 1) + Number(opts.botCount || 0))));
+  const safePrompts = Math.max(1, Math.min(30, Math.round(Number(opts.promptCount) || 5)));
+
+  // Header Badge + Room Code
+  fillRect(vBuf, 42, 42, 240, 28, COL.panelAlt);
+  strokeRect(vBuf, 42, 42, 240, 28, 2, parseHex('#ff9f43'));
+  drawText(vBuf, 'PUFFER PARTY LIVE', 56, 49, 2, COL.gold);
+
+  const codeLabel = `ROOM: ${safeCode}`;
+  const codeBoxW = Math.max(156, measureTextWidth(codeLabel, 2) + 28);
+  const codeBoxX = VW - 42 - codeBoxW;
+  fillRect(vBuf, codeBoxX, 42, codeBoxW, 28, COL.codeBg);
+  strokeRect(vBuf, codeBoxX, 42, codeBoxW, 28, 2, COL.cyan);
+  drawText(vBuf, codeLabel, codeBoxX + 14, 49, 2, COL.cyan);
+
+  // Crisp pixel puffer illustration on the right side
+  const px = 446;
+  const py = 96;
+  const pOrange = parseHex('#ff7b3b');
+  const pBelly = parseHex('#ffe6b8');
+  const pSpike = COL.gold;
+  const pRed = COL.red;
+  fillRect(vBuf, px + 36, py - 10, 12, 10, pSpike);
+  fillRect(vBuf, px + 36, py + 76, 12, 10, pRed);
+  fillRect(vBuf, px - 10, py + 32, 10, 12, pSpike);
+  fillRect(vBuf, px + 84, py + 32, 10, 12, pRed);
+  fillRect(vBuf, px + 6, py + 6, 72, 64, pOrange);
+  fillRect(vBuf, px, py + 16, 84, 44, pOrange);
+  fillRect(vBuf, px + 14, py + 44, 56, 22, pBelly);
+  fillRect(vBuf, px + 16, py + 20, 14, 14, COL.white);
+  fillRect(vBuf, px + 54, py + 20, 14, 14, COL.white);
+  fillRect(vBuf, px + 20, py + 24, 6, 6, COL.black);
+  fillRect(vBuf, px + 58, py + 24, 6, 6, COL.black);
+  fillRect(vBuf, px + 36, py + 40, 12, 6, parseHex('#631b0e'));
+
+  // Title on left
+  const titleLines = wrapBitmapText(safeTitle, 21, 2);
+  const titleStartY = titleLines.length === 1 ? 104 : 88;
+  titleLines.forEach((line, idx) => {
+    const ty = titleStartY + idx * 30;
+    drawText(vBuf, line, 44, ty + 2, 3, COL.shadow);
+    drawText(vBuf, line, 42, ty, 3, COL.white);
+  });
+
+  // Metric pills
+  const pills: Array<{ text: string; color: RGBA }> = [
+    { text: `${totalSeats}/8 PLAYERS`, color: COL.cyan },
+    { text: `${safePrompts} ${safePrompts === 1 ? 'DECK' : 'DECKS'}`, color: COL.gold },
+    { text: sanitizeOgText(opts.phase === 'turn' ? 'IN MATCH' : 'OPEN LOBBY', 'OPEN LOBBY', 12), color: COL.pink },
+  ];
+  let pillX = 42;
+  const pillY = 172;
+  for (const p of pills) {
+    const pw = measureTextWidth(p.text, 2) + 20;
+    if (pillX + pw > 420) break;
+    fillRect(vBuf, pillX, pillY, pw, 26, COL.black);
+    strokeRect(vBuf, pillX, pillY, pw, 26, 1, p.color);
+    fillRect(vBuf, pillX, pillY, 4, 26, p.color);
+    drawText(vBuf, p.text, pillX + 11, pillY + 6, 2, p.color);
+    pillX += pw + 10;
+  }
+
+  // Bottom CTA Bar
+  fillRect(vBuf, 42, 240, VW - 84, 32, COL.panelAlt);
+  strokeRect(vBuf, 42, 240, VW - 84, 32, 2, COL.cyan);
+  const joinTxt = `JOIN > CUSTOMKRILLION.COM/P/${safeCode}`;
+  drawText(vBuf, joinTxt, 56, 249, 2, COL.cyan);
+
+  const byText = `HOST ${safeHost}`;
+  const byW = measureTextWidth(byText, 2);
+  if (56 + measureTextWidth(joinTxt, 2) + 16 + byW <= VW - 52) {
+    drawText(vBuf, byText, VW - 56 - byW, 249, 2, COL.gold);
+  }
+
+  const stride = 1 + OUT_W * 4;
+  const raw = new Uint8Array(OUT_H * stride);
+  for (let oy = 0; oy < OUT_H; oy += 1) {
+    const vy = oy >> 1;
+    const dstRow = oy * stride;
+    raw[dstRow] = 0;
+    const srcRow = vy * VW * 4;
+    for (let vx = 0; vx < VW; vx += 1) {
+      const s = srcRow + vx * 4;
+      const d0 = dstRow + 1 + vx * 8;
+      raw[d0] = raw[d0 + 4] = vBuf[s];
+      raw[d0 + 1] = raw[d0 + 5] = vBuf[s + 1];
+      raw[d0 + 2] = raw[d0 + 6] = vBuf[s + 2];
+      raw[d0 + 3] = raw[d0 + 7] = vBuf[s + 3];
+    }
+  }
+
+  const idatPayload = await zlibCompress(raw);
+  const ihdr = new Uint8Array(13);
+  writeU32BE(ihdr, 0, OUT_W);
+  writeU32BE(ihdr, 4, OUT_H);
+  ihdr[8] = 8;
+  ihdr[9] = 6;
+  const sig = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const cIhdr = makeChunk('IHDR', ihdr);
+  const cIdat = makeChunk('IDAT', idatPayload);
+  const cIend = makeChunk('IEND', new Uint8Array(0));
+
+  const png = new Uint8Array(sig.length + cIhdr.length + cIdat.length + cIend.length);
+  let off = 0;
+  png.set(sig, off);
+  off += sig.length;
+  png.set(cIhdr, off);
+  off += cIhdr.length;
+  png.set(cIdat, off);
+  off += cIdat.length;
+  png.set(cIend, off);
+  return png;
+}

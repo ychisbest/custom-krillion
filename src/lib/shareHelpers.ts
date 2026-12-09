@@ -35,7 +35,7 @@ export function buildDefaultRemixTitle(rawPlayerName: string, baseTitle: string)
  * punctuation onto `/d/:code` or `/c/:code`, returning `null` for clean canonical
  * routes, long non-code paths, or static asset requests.
  */
-export function extractDirtyShortCode(pathname: string, prefix: 'd' | 'c'): string | null {
+export function extractDirtyShortCode(pathname: string, prefix: 'd' | 'c' | 'p'): string | null {
   const match = pathname.match(new RegExp(`^/${prefix}/([A-Za-z0-9_-]{4,16})(.+)$`));
   if (!match) return null;
 

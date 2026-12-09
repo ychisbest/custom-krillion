@@ -1,3 +1,4 @@
+import { diveConfigToPufferPacks } from '../src/data/pufferPacks.ts';
 import {
   classifyRouteGroup,
   isValidEventName,
@@ -12,11 +13,15 @@ import {
 } from '../src/lib/codec.ts';
 import { normalizeGuess } from '../src/lib/matcher.ts';
 import { extractDirtyShortCode } from '../src/lib/shareHelpers.ts';
-import { renderDynamicOgPng } from './ogPng.ts';
+import { renderDynamicOgPng, renderPufferOgPng } from './ogPng.ts';
+import { PufferRoom, type PufferRoomMeta } from './pufferRoom.ts';
+
+export { PufferRoom };
 
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
+  PUFFER_ROOM?: DurableObjectNamespace;
   ANALYTICS_READ_TOKEN?: string;
   TELEMETRY_FORWARD_URL?: string;
 }
@@ -50,6 +55,11 @@ const MIRROR_EVENTS = new Set([
   'maker_publish_success',
   'reel_play',
   'dive_remix_publish',
+  'puffer_start',
+  'puffer_finish',
+  'puffer_room_create',
+  'puffer_room_join',
+  'puffer_override',
 ]);
 
 let schemaReady = false;
@@ -902,6 +912,16 @@ async function handleAnalyticsSummary(request: Request, env: Env, url: URL): Pro
         'maker_share_copy',
       ]),
       reel: pickFunnel(['reel_preset_select', 'reel_play', 'reel_complete', 'reel_stop']),
+      puffer: pickFunnel([
+        'puffer_start',
+        'puffer_pass',
+        'puffer_explode',
+        'puffer_finish',
+        'puffer_room_create',
+        'puffer_room_join',
+        'puffer_override',
+        'puffer_card_png',
+      ]),
       packs: pickFunnel([
         'packs_spin',
         'packs_filter',
@@ -955,6 +975,19 @@ export default {
     const codeRedirectMatch = pathname.match(/^\/c\/([A-Za-z0-9_-]{4,16})\/?$/);
     if (codeRedirectMatch && (request.method === 'GET' || request.method === 'HEAD')) {
       const code = codeRedirectMatch[1].toLowerCase();
+      try {
+        const diveRow = await readDiveCached(env, ctx, code);
+        if (!diveRow && env.PUFFER_ROOM) {
+          const stub = env.PUFFER_ROOM.get(env.PUFFER_ROOM.idFromName(code));
+          const mRes = await stub.fetch(`https://puffer.internal/meta?code=${encodeURIComponent(code)}`);
+          if (mRes.ok) {
+            const meta = (await mRes.json()) as PufferRoomMeta;
+            if (meta.exists) {
+              return shortRedirectResponse(`${url.origin}/p/${encodeURIComponent(code)}/?ch=code`);
+            }
+          }
+        }
+      } catch {}
       return shortRedirectResponse(`${url.origin}/d/${encodeURIComponent(code)}/?ch=code`);
     }
 
@@ -973,6 +1006,55 @@ export default {
           'Content-Type': 'text/html; charset=utf-8',
           'X-Robots-Tag': 'noindex, follow',
           'Cache-Control': 'no-store',
+        },
+      });
+    }
+
+    // 1a. Dynamic Puffer Party Room OG Card PNG (/og/puffer-:code.png)
+    const pufferOgMatch = pathname.match(/^\/og\/puffer-([A-Za-z0-9_-]{4,16})\.png$/);
+    if (pufferOgMatch && (request.method === 'GET' || request.method === 'HEAD')) {
+      const code = pufferOgMatch[1].toLowerCase();
+      let title = 'Custom Puffer Party Live Arena';
+      let host = 'Host';
+      let humanCount = 1;
+      let botCount = 1;
+      let promptCount = 5;
+      let phase = 'lobby';
+
+      if (env.PUFFER_ROOM) {
+        try {
+          const stub = env.PUFFER_ROOM.get(env.PUFFER_ROOM.idFromName(code));
+          const mRes = await stub.fetch(`https://puffer.internal/meta?code=${encodeURIComponent(code)}`);
+          if (mRes.ok) {
+            const meta = (await mRes.json()) as PufferRoomMeta;
+            if (meta.exists) {
+              title = meta.title || title;
+              host = meta.hostName || host;
+              humanCount = meta.humanCount || 1;
+              botCount = meta.botCount || 0;
+              promptCount = meta.promptCount || 5;
+              phase = meta.phase || 'lobby';
+            }
+          }
+        } catch {}
+      }
+
+      const pngBytes = await renderPufferOgPng({
+        code,
+        title,
+        host,
+        humanCount,
+        botCount,
+        promptCount,
+        phase,
+      });
+
+      return new Response(request.method === 'HEAD' ? null : (pngBytes as unknown as BodyInit), {
+        status: 200,
+        headers: {
+          'Content-Type': 'image/png',
+          'Cache-Control': 'public, max-age=60',
+          'X-Robots-Tag': 'noindex, noimageindex',
         },
       });
     }
@@ -1105,6 +1187,110 @@ export default {
           200,
           { 'Cache-Control': 'public, max-age=300' }
         );
+      }
+
+      // Puffer Party Multiplayer DO Endpoints (/api/puffer/*)
+      if (pathname === '/api/puffer/rooms' && request.method === 'POST') {
+        if (!env.PUFFER_ROOM) {
+          return jsonResp({ ok: false, error: 'Live Puffer rooms are unavailable in this runtime.' }, 503);
+        }
+        const ip = getClientIp(request);
+        const allowed = await checkRateLimit(env.DB, 'create_puffer', ip, 40);
+        if (!allowed) {
+          return jsonResp({ ok: false, error: 'Room rate limit reached (max 40/hour).' }, 429);
+        }
+
+        const body = (await request.json().catch(() => ({}))) as {
+          hostName?: string;
+          title?: string;
+          diveCode?: string;
+          packIds?: string[];
+          customDeck?: unknown;
+          rules?: Record<string, unknown>;
+          initialBots?: number;
+        };
+
+        let customPacks = undefined;
+        let customDiveCode: string | null = null;
+        let resolvedTitle = String(body.title || '').trim().slice(0, 60);
+
+        const requestedDiveCode = sanitizeCodeParam(body.diveCode);
+        if (requestedDiveCode) {
+          const diveRow = await readDiveCached(env, ctx, requestedDiveCode);
+          if (!diveRow) {
+            return jsonResp({ ok: false, error: 'Linked /d/ quiz not found.' }, 404);
+          }
+          const normalized = normalizeImportedDiveJson(JSON.parse(diveRow.config_json));
+          if (!normalized) {
+            return jsonResp({ ok: false, error: 'Linked quiz has no playable rounds.' }, 400);
+          }
+          customDiveCode = requestedDiveCode;
+          customPacks = diveConfigToPufferPacks(normalized, requestedDiveCode);
+          if (!resolvedTitle) resolvedTitle = `${normalized.title} · Puffer Party`.slice(0, 60);
+        } else if (body.customDeck) {
+          const normalized = normalizeImportedDiveJson(body.customDeck);
+          if (normalized) {
+            customPacks = diveConfigToPufferPacks(normalized);
+            if (!resolvedTitle) resolvedTitle = normalized.title.slice(0, 60);
+          }
+        }
+
+        let code = randomChars(6);
+        for (let attempt = 0; attempt < 4; attempt += 1) {
+          const checkStub = env.PUFFER_ROOM.get(env.PUFFER_ROOM.idFromName(code));
+          const checkRes = await checkStub.fetch(`https://puffer.internal/meta?code=${code}`);
+          const checkJson = (await checkRes.json().catch(() => ({ exists: false }))) as { exists?: boolean };
+          if (!checkJson.exists) break;
+          code = randomChars(6);
+        }
+
+        const stub = env.PUFFER_ROOM.get(env.PUFFER_ROOM.idFromName(code));
+        const initRes = await stub.fetch('https://puffer.internal/init', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            code,
+            hostName: body.hostName || 'Host',
+            title: resolvedTitle,
+            customDiveCode,
+            packIds: Array.isArray(body.packIds) ? body.packIds : undefined,
+            customPacks,
+            rules: body.rules,
+            initialBots: typeof body.initialBots === 'number' ? body.initialBots : 1,
+          }),
+        });
+        const initData = (await initRes.json()) as Record<string, unknown>;
+        return jsonResp({
+          ...initData,
+          roomUrl: `/p/${code}/`,
+        });
+      }
+
+      const pufferRoomRoute = pathname.match(/^\/api\/puffer\/rooms\/([A-Za-z0-9_-]{4,16})(?:\/(ws))?$/);
+      if (pufferRoomRoute) {
+        if (!env.PUFFER_ROOM) {
+          return jsonResp({ ok: false, error: 'Live Puffer rooms are unavailable.' }, 503);
+        }
+        const code = pufferRoomRoute[1].toLowerCase();
+        const isWs = pufferRoomRoute[2] === 'ws';
+        const stub = env.PUFFER_ROOM.get(env.PUFFER_ROOM.idFromName(code));
+
+        if (!isWs && request.method === 'GET') {
+          const mRes = await stub.fetch(`https://puffer.internal/meta?code=${encodeURIComponent(code)}`);
+          const mData = (await mRes.json()) as Record<string, unknown>;
+          return jsonResp(mData, mRes.status);
+        }
+
+        if (isWs && request.method === 'GET') {
+          const origin = (request.headers.get('Origin') || '').trim();
+          if (origin && !ALLOWED_ORIGIN_RE.test(origin)) {
+            return jsonResp({ ok: false, error: 'Origin rejected' }, 403);
+          }
+          const doUrl = new URL(`https://puffer.internal/ws${url.search}`);
+          return stub.fetch(new Request(doUrl.toString(), request));
+        }
+
+        return jsonResp({ ok: false, error: 'Method not allowed' }, 405);
       }
 
       // POST /api/dives
@@ -1555,6 +1741,84 @@ export default {
         } catch {
           // Graceful D1 outage fallback: keep serving static /d/ HTML shell without 503
         }
+      }
+
+      return new Response(html, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'X-Robots-Tag': 'noindex, follow',
+          'Cache-Control': 'no-store',
+        },
+      });
+    }
+
+    // 3b. Dynamic Puffer Party Room Route (/p/:code or /p/) — STRICT NOINDEX, FOLLOW!
+    if (request.method === 'GET' || request.method === 'HEAD') {
+      const dirtyPufferCode = extractDirtyShortCode(pathname, 'p');
+      if (dirtyPufferCode) {
+        return shortRedirectResponse(`${url.origin}/p/${encodeURIComponent(dirtyPufferCode)}/`);
+      }
+    }
+
+    const pufferMatch = pathname.match(/^\/p\/([A-Za-z0-9_-]{4,16})\/?$/);
+    if (pathname === '/p' || pathname === '/p/' || pufferMatch) {
+      let html = await fetchHtmlAsset(env, url, '/p/');
+
+      if (pufferMatch) {
+        const code = pufferMatch[1].toLowerCase();
+        let meta: PufferRoomMeta | null = null;
+        if (env.PUFFER_ROOM) {
+          try {
+            const stub = env.PUFFER_ROOM.get(env.PUFFER_ROOM.idFromName(code));
+            const mRes = await stub.fetch(`https://puffer.internal/meta?code=${encodeURIComponent(code)}`);
+            if (mRes.ok) meta = (await mRes.json()) as PufferRoomMeta;
+          } catch {}
+        }
+
+        const roomTitle = meta?.exists ? meta.title : `Puffer Party Room ${code.toUpperCase()}`;
+        const hostName = meta?.exists ? meta.hostName : 'Host';
+        const seatText = meta?.exists ? `${meta.humanCount + meta.botCount}/8 seats` : 'Join live';
+        const pageTitle = escapeHtml(`${roomTitle} – Puffer Party Room ${code.toUpperCase()}`);
+        const pageDesc = escapeHtml(
+          `${hostName} invited you to Puffer Party (${seatText})! Pass the swelling pufferfish before it explodes. Room ${code.toUpperCase()}.`
+        );
+        const ogImg = `${url.origin}/og/puffer-${encodeURIComponent(code)}.png`;
+
+        html = html
+          .replace(/<title>[\s\S]*?<\/title>/i, `<title>${pageTitle}</title>`)
+          .replace(
+            /<meta property="og:title"[^>]*>/i,
+            `<meta property="og:title" content="${pageTitle}" />`
+          )
+          .replace(
+            /<meta name="twitter:title"[^>]*>/i,
+            `<meta name="twitter:title" content="${pageTitle}" />`
+          )
+          .replace(
+            /<meta property="og:description"[^>]*>/i,
+            `<meta property="og:description" content="${pageDesc}" />`
+          )
+          .replace(
+            /<meta name="twitter:description"[^>]*>/i,
+            `<meta name="twitter:description" content="${pageDesc}" />`
+          )
+          .replace(
+            /<meta name="description"[^>]*>/i,
+            `<meta name="description" content="${pageDesc}" />`
+          )
+          .replace(
+            /<meta property="og:image"[^>]*>/i,
+            `<meta property="og:image" content="${ogImg}" />`
+          )
+          .replace(
+            /<meta name="twitter:image"[^>]*>/i,
+            `<meta name="twitter:image" content="${ogImg}" />`
+          )
+          .replace(
+            '</head>',
+            `<script>window.__INITIAL_PUFFER_CODE__=${safeJsonForScript(code)};window.__INITIAL_PUFFER_META__=${safeJsonForScript(meta)};</script></head>`
+          );
       }
 
       return new Response(html, {

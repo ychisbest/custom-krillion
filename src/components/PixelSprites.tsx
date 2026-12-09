@@ -328,3 +328,160 @@ export function PackPixelArt({ category }: PackArtProps) {
     </svg>
   );
 }
+
+export interface PufferMascotProps {
+  stage: 'calm' | 'swelling' | 'critical' | 'exploded';
+  size?: number;
+  suddenDeath?: boolean;
+  isTyping?: boolean;
+  class?: string;
+}
+
+/**
+ * 32x32 4-Stage Pixel Pufferfish Mascot for Puffer Party:
+ * calm -> swelling -> critical (trembling) -> exploded!
+ */
+export function PufferMascot({
+  stage,
+  size = 112,
+  suddenDeath = false,
+  isTyping = false,
+  class: className = '',
+}: PufferMascotProps) {
+  const stageClass =
+    stage === 'critical'
+      ? 'ck-puffer-mascot is-critical'
+      : stage === 'swelling'
+        ? 'ck-puffer-mascot is-swelling'
+        : stage === 'exploded'
+          ? 'ck-puffer-mascot is-exploded'
+          : `ck-puffer-mascot is-calm${isTyping ? ' is-typing' : ''}`;
+
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 32 32"
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+      class={[stageClass, suddenDeath ? 'is-sudden-death' : '', className].filter(Boolean).join(' ')}
+      style={{ imageRendering: 'pixelated', flexShrink: 0 }}
+    >
+      {stage === 'calm' && (
+        <>
+          {/* Compact orange-gold puffer with gentle fins */}
+          <rect x="15" y="5" width="2" height="2" fill="#ffe6b8" />
+          <rect x="15" y="24" width="2" height="2" fill="#b3661f" />
+          <rect x="6" y="14" width="2" height="4" fill="#ffb86b" />
+          <rect x="24" y="13" width="3" height="6" fill="#ff9f43" />
+          <rect x="27" y="14" width="2" height="4" fill="#ffd89b" />
+
+          <rect x="9" y="8" width="14" height="15" fill="#ff9f43" />
+          <rect x="8" y="10" width="16" height="11" fill="#ff9f43" />
+          <rect x="10" y="9" width="11" height="4" fill="#ffbe76" />
+          <rect x="10" y="18" width="11" height="5" fill="#ffe6b8" />
+
+          {/* Cheek & eyes */}
+          <rect x="11" y="12" width="3" height="3" fill="#ffffff" />
+          <rect x="12" y="13" width="2" height="2" fill="#050a14" />
+          <rect x="17" y="12" width="3" height="3" fill="#ffffff" />
+          <rect x="18" y="13" width="2" height="2" fill="#050a14" />
+          <rect x="14" y="17" width="4" height="2" fill="#7a3e0e" />
+          <rect x="15" y="17" width="2" height="1" fill="#ff5d8f" />
+        </>
+      )}
+
+      {stage === 'swelling' && (
+        <>
+          {/* Extended radial spikes */}
+          <rect x="15" y="1" width="2" height="3" fill="#ffd166" />
+          <rect x="15" y="28" width="2" height="3" fill="#c95b1e" />
+          <rect x="1" y="15" width="3" height="2" fill="#ffd166" />
+          <rect x="28" y="15" width="3" height="2" fill="#ff9f43" />
+          <rect x="5" y="5" width="2" height="2" fill="#ffd166" />
+          <rect x="25" y="5" width="2" height="2" fill="#ffd166" />
+          <rect x="5" y="25" width="2" height="2" fill="#c95b1e" />
+          <rect x="25" y="25" width="2" height="2" fill="#c95b1e" />
+
+          {/* Puffed coral-orange body */}
+          <rect x="6" y="5" width="20" height="22" fill="#ff7b3b" />
+          <rect x="4" y="7" width="24" height="18" fill="#ff7b3b" />
+          <rect x="8" y="6" width="16" height="5" fill="#ffab66" />
+          <rect x="8" y="20" width="16" height="6" fill="#ffd89b" />
+
+          {/* Sweat bead */}
+          <rect x="23" y="8" width="2" height="3" fill="#4de3ff" />
+          <rect x="23" y="7" width="1" height="1" fill="#b8f4ff" />
+
+          {/* Wide tense eyes & mouth */}
+          <rect x="9" y="11" width="4" height="4" fill="#ffffff" />
+          <rect x="11" y="12" width="2" height="2" fill="#050a14" />
+          <rect x="18" y="11" width="4" height="4" fill="#ffffff" />
+          <rect x="20" y="12" width="2" height="2" fill="#050a14" />
+          <rect x="14" y="18" width="4" height="2" fill="#631b0e" />
+        </>
+      )}
+
+      {stage === 'critical' && (
+        <>
+          {/* Danger spikes all around */}
+          <rect x="15" y="0" width="2" height="4" fill="#ffd166" />
+          <rect x="15" y="28" width="2" height="4" fill="#ff3b6b" />
+          <rect x="0" y="15" width="4" height="2" fill="#ffd166" />
+          <rect x="28" y="15" width="4" height="2" fill="#ff3b6b" />
+          <rect x="3" y="4" width="3" height="2" fill="#ff9f43" />
+          <rect x="26" y="4" width="3" height="2" fill="#ff9f43" />
+          <rect x="3" y="26" width="3" height="2" fill="#ff3b6b" />
+          <rect x="26" y="26" width="3" height="2" fill="#ff3b6b" />
+          <rect x="9" y="2" width="2" height="2" fill="#ff3b6b" />
+          <rect x="21" y="2" width="2" height="2" fill="#ff3b6b" />
+
+          {/* Over-inflated crimson core */}
+          <rect x="4" y="4" width="24" height="24" fill="#ff3b6b" />
+          <rect x="2" y="7" width="28" height="18" fill="#ff3b6b" />
+          <rect x="6" y="5" width="20" height="5" fill="#ff7aa2" />
+          <rect x="7" y="21" width="18" height="6" fill="#ffd166" />
+
+          {/* Panicked eyes */}
+          <rect x="8" y="10" width="5" height="5" fill="#ffffff" />
+          <rect x="10" y="12" width="2" height="2" fill="#050a14" />
+          <rect x="19" y="10" width="5" height="5" fill="#ffffff" />
+          <rect x="20" y="12" width="2" height="2" fill="#050a14" />
+          {/* Screaming O mouth */}
+          <rect x="13" y="18" width="6" height="4" fill="#050a14" />
+          <rect x="14" y="19" width="4" height="2" fill="#ff9f43" />
+        </>
+      )}
+
+      {stage === 'exploded' && (
+        <>
+          {/* Starburst flash + flying pixel spikes */}
+          <rect x="14" y="1" width="4" height="5" fill="#ffd166" />
+          <rect x="14" y="26" width="4" height="5" fill="#ff5252" />
+          <rect x="1" y="14" width="5" height="4" fill="#ffd166" />
+          <rect x="26" y="14" width="5" height="4" fill="#ff5252" />
+          <rect x="4" y="4" width="4" height="4" fill="#ff9f43" />
+          <rect x="24" y="4" width="4" height="4" fill="#ff9f43" />
+          <rect x="4" y="24" width="4" height="4" fill="#4de3ff" />
+          <rect x="24" y="24" width="4" height="4" fill="#4de3ff" />
+
+          {/* Deflated dizzy puffer */}
+          <rect x="9" y="11" width="14" height="10" fill="#ff5252" />
+          <rect x="11" y="9" width="10" height="14" fill="#ff7aa2" />
+          {/* X eyes */}
+          <rect x="11" y="13" width="1" height="1" fill="#050a14" />
+          <rect x="13" y="13" width="1" height="1" fill="#050a14" />
+          <rect x="12" y="14" width="1" height="1" fill="#050a14" />
+          <rect x="11" y="15" width="1" height="1" fill="#050a14" />
+          <rect x="13" y="15" width="1" height="1" fill="#050a14" />
+          <rect x="18" y="13" width="1" height="1" fill="#050a14" />
+          <rect x="20" y="13" width="1" height="1" fill="#050a14" />
+          <rect x="19" y="14" width="1" height="1" fill="#050a14" />
+          <rect x="18" y="15" width="1" height="1" fill="#050a14" />
+          <rect x="20" y="15" width="1" height="1" fill="#050a14" />
+          <rect x="13" y="19" width="6" height="2" fill="#050a14" />
+        </>
+      )}
+    </svg>
+  );
+}

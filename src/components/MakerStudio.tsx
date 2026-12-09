@@ -2033,6 +2033,15 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
             <a href={publishedUrl} class="btn-cyan ck-btn-compact" data-track-click="maker_open_live">
               {publishStorage === 'fallback_hash' ? 'OPEN PLAYABLE LINK →' : 'PLAY & SET #1 TARGET →'}
             </a>
+            {publishStorage === 'd1' && editingDiveId && (
+              <a
+                href={`/puffer-party/?dive=${encodeURIComponent(editingDiveId)}`}
+                class="btn-quiet ck-btn-compact"
+                data-track-click="maker_open_puffer"
+              >
+                PLAY IN PUFFER PARTY →
+              </a>
+            )}
             <a
               href={
                 publishStorage === 'd1' && editingDiveId

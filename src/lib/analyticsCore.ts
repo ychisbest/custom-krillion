@@ -2,6 +2,8 @@ export type RouteGroup =
   | 'home'
   | 'shared_dive'
   | 'code_entry'
+  | 'puffer_party'
+  | 'puffer_room'
   | 'prompts'
   | 'reel_studio'
   | 'friends'
@@ -42,6 +44,12 @@ export function normalizeAnalyticsPath(rawPath: string): string {
   if (/^\/d\/[A-Za-z0-9_-]{4,16}\/?$/i.test(normalized)) {
     return '/d/:code/';
   }
+  if (/^\/p\/[A-Za-z0-9_-]{4,16}\/?$/i.test(normalized)) {
+    return '/p/:code/';
+  }
+  if (/^\/p\/?$/i.test(normalized)) {
+    return '/p/';
+  }
   if (/^\/c\/[A-Za-z0-9_-]{4,16}\/?$/i.test(normalized)) {
     return '/c/:code/';
   }
@@ -58,6 +66,8 @@ export function classifyRouteGroup(rawPath: string): RouteGroup {
   const p = normalizeAnalyticsPath(rawPath);
   if (p === '/') return 'home';
   if (p === '/d/' || p === '/d/:code/' || p.startsWith('/d/')) return 'shared_dive';
+  if (p === '/p/' || p === '/p/:code/' || p.startsWith('/p/')) return 'puffer_room';
+  if (p === '/puffer-party/' || p.startsWith('/puffer-party/')) return 'puffer_party';
   if (p === '/c/' || p === '/c/:code/' || p.startsWith('/c/')) return 'code_entry';
   if (p === '/prompts/' || p.startsWith('/prompts/')) return 'prompts';
   if (p === '/reel-studio/' || p.startsWith('/reel-studio/')) return 'reel_studio';

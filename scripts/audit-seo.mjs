@@ -18,6 +18,9 @@ const EXPECTED_PUBLIC_URLS = [
   `${SITE}/sports-krillion/`,
   `${SITE}/geography-krillion/`,
   `${SITE}/minecraft-krillion/`,
+  `${SITE}/puffer-party/`,
+  `${SITE}/puffer-party/categories/`,
+  `${SITE}/puffer-party/classroom/`,
   `${SITE}/about/`,
   `${SITE}/contact/`,
   `${SITE}/privacy-policy/`,
@@ -89,14 +92,14 @@ if (fs.existsSync(sitemapPath)) {
     }
   }
   for (const loc of locs) {
-    if (loc.includes('/d/') || loc.includes('/c/') || loc.includes('/404')) {
-      fail(`Sitemap must exclude /d/, /c/, and /404 routes, found: ${loc}`);
+    if (loc.includes('/d/') || loc.includes('/p/') || loc.includes('/c/') || loc.includes('/404')) {
+      fail(`Sitemap must exclude /d/, /p/, /c/, and /404 routes, found: ${loc}`);
     }
   }
   console.log(`✅ Sitemap verified (${locs.length} public URLs, 0 UGC/code/404 leaks)`);
 }
 
-for (const ugcRel of [path.join('d', 'index.html'), path.join('c', 'index.html')]) {
+for (const ugcRel of [path.join('d', 'index.html'), path.join('p', 'index.html'), path.join('c', 'index.html')]) {
   const full = path.join(DIST, ugcRel);
   if (!fs.existsSync(full)) {
     fail(`Missing required noindex route artifact: dist/${ugcRel}`);
@@ -149,6 +152,7 @@ for (const adsRel of [
 
 for (const excludedRel of [
   path.join('d', 'index.html'),
+  path.join('p', 'index.html'),
   path.join('c', 'index.html'),
   '404.html',
   path.join('reel-studio', 'index.html'),

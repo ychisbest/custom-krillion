@@ -230,6 +230,56 @@ class AbyssalAudio {
   playKeyTap(): void {
     this.tone({ f0: 520 + Math.random() * 90, dur: 0.025, peak: 0.03 });
   }
+
+  playPufferInflate(critical = false): void {
+    this.tone({
+      type: 'triangle',
+      f0: critical ? 280 : 180,
+      f1: critical ? 520 : 320,
+      dur: 0.16,
+      peak: 0.16,
+      lp: 1600,
+    });
+    this.noise({ dur: 0.12, lp: critical ? 1900 : 1100, peak: 0.08 });
+  }
+
+  playPufferHeartbeat(critical = false): void {
+    this.tone({ f0: critical ? 130 : 96, f1: 68, dur: 0.09, peak: critical ? 0.22 : 0.12, lp: 550 });
+    this.tone({
+      type: 'square',
+      f0: critical ? 920 : 620,
+      dur: 0.04,
+      peak: critical ? 0.09 : 0.045,
+      delay: 0.08,
+    });
+  }
+
+  playPufferPass(tier: RarityTier, gainedHeart = false): void {
+    const pitchByTier: Record<RarityTier, number> = {
+      plankton: 440,
+      too_clever: 523,
+      schooler: 659,
+      rare: 784,
+      deep_cut: 988,
+      krillion: 1175,
+    };
+    const base = pitchByTier[tier] || 523;
+    this.tone({ type: 'triangle', f0: base, f1: base * 1.4, dur: 0.14, peak: 0.18, lp: 2800 });
+    if (gainedHeart) {
+      this.arp([659, 880, 1175, 1568], { type: 'triangle', step: 0.05, dur: 0.35, peak: 0.15, delay: 0.05 });
+    }
+  }
+
+  playPufferDuplicate(): void {
+    this.tone({ type: 'sawtooth', f0: 210, f1: 140, dur: 0.18, peak: 0.16, lp: 850 });
+    this.tone({ type: 'sawtooth', f0: 190, f1: 120, dur: 0.18, peak: 0.14, lp: 850, delay: 0.11 });
+  }
+
+  playPufferExplode(): void {
+    this.noise({ dur: 0.72, lp: 2600, sweepTo: 180, peak: 0.34 });
+    this.tone({ f0: 150, f1: 38, dur: 0.65, peak: 0.32, lp: 500 });
+    this.tone({ type: 'square', f0: 320, f1: 90, dur: 0.3, peak: 0.14, delay: 0.02 });
+  }
 }
 
 export const abyssalAudio = new AbyssalAudio();
