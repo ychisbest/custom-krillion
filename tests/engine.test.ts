@@ -24,12 +24,17 @@ import {
 import { containsBlockedContent } from '../src/lib/moderation.ts';
 import { escapeCsvCell, formatScoresCsv } from '../src/lib/csvExport.ts';
 import {
+  computeKeyboardScrollDelta,
+  computeMobileKeyboardSnapshot,
+} from '../src/lib/mobileKeyboard.ts';
+import {
   PUFFER_BUDDIES,
   addBotToRoom,
   advanceAfterExplosion,
   applyHostOverride,
   beginTurnFromCountdown,
   computeNextPufferAlarmMs,
+  computeRingLayout,
   createHiddenFuse,
   createPufferRoomState,
   planBlitzBots,
@@ -1211,6 +1216,137 @@ assert.equal(
 
   const emptyCsv = formatScoresCsv([]);
   assert.equal(emptyCsv, '\uFEFFrank,player_name,depth_m,score_pts,round_grid,top_no_echo,submitted_at_utc\r\n');
+}
+
+// =========================================================================
+// 12. Mobile soft-keyboard visualViewport math, scroll delta & Puffer ring layout
+// =========================================================================
+{
+  // iOS Safari overlay keyboard (layoutHeight unchanged, vvHeight shrinks, vvTop > 0)
+  const iosSnap = computeMobileKeyboardSnapshot({
+    innerWidth: 390,
+    layoutHeight: 844,
+    vvHeight: 430,
+    vvTop: 140,
+    vvLeft: 0,
+    vvWidth: 390,
+    baselineHeight: 844,
+    focusedEditable: true,
+  });
+  assert.equal(iosSnap.open, true);
+  assert.equal(iosSnap.tight, false);
+  assert.equal(iosSnap.vvTop, 140);
+  assert.equal(iosSnap.overlayKbHeight, 414);
+  assert.equal(iosSnap.kbHeight, 414);
+
+  // Android Chrome resizes-content keyboard (layoutHeight shrinks with vvHeight, vvTop === 0)
+  const androidSnap = computeMobileKeyboardSnapshot({
+    innerWidth: 390,
+    layoutHeight: 410,
+    vvHeight: 410,
+    vvTop: 0,
+    vvLeft: 0,
+    vvWidth: 390,
+    baselineHeight: 844,
+    focusedEditable: true,
+  });
+  assert.equal(androidSnap.open, true);
+  assert.equal(androidSnap.tight, true);
+  assert.equal(androidSnap.overlayKbHeight, 0);
+  assert.equal(androidSnap.kbHeight, 434);
+
+  // Tight landscape mobile
+  const tightSnap = computeMobileKeyboardSnapshot({
+    innerWidth: 667,
+    layoutHeight: 375,
+    vvHeight: 280,
+    vvTop: 0,
+    vvLeft: 0,
+    vvWidth: 667,
+    baselineHeight: 375,
+    focusedEditable: true,
+  });
+  assert.equal(tightSnap.open, true);
+  assert.equal(tightSnap.tight, true);
+
+  // Desktop viewport never activates mobile keyboard pin
+  const desktopSnap = computeMobileKeyboardSnapshot({
+    innerWidth: 1280,
+    layoutHeight: 800,
+    vvHeight: 450,
+    vvTop: 50,
+    vvLeft: 0,
+    vvWidth: 1280,
+    baselineHeight: 800,
+    focusedEditable: true,
+  });
+  assert.equal(desktopSnap.open, false);
+  assert.equal(desktopSnap.tight, false);
+  assert.equal(desktopSnap.overlayKbHeight, 0);
+  assert.equal(desktopSnap.kbHeight, 0);
+
+  // Resting mobile viewport without editable focus stays closed
+  const restSnap = computeMobileKeyboardSnapshot({
+    innerWidth: 390,
+    layoutHeight: 844,
+    vvHeight: 844,
+    vvTop: 0,
+    vvLeft: 0,
+    vvWidth: 390,
+    baselineHeight: 844,
+    focusedEditable: false,
+  });
+  assert.equal(restSnap.open, false);
+
+  // Scroll delta: element obscured below iOS keyboard -> positive scroll
+  const belowDelta = computeKeyboardScrollDelta({
+    rectTop: 640,
+    rectBottom: 688,
+    vvTop: 120,
+    vvHeight: 400,
+  });
+  assert.ok(belowDelta > 0, 'obscured lower input must scroll down into visible band');
+
+  // Element hidden above visual viewport -> negative scroll
+  const aboveDelta = computeKeyboardScrollDelta({
+    rectTop: 30,
+    rectBottom: 74,
+    vvTop: 140,
+    vvHeight: 400,
+  });
+  assert.ok(aboveDelta < 0, 'element above visual viewport must scroll up into visible band');
+
+  // Element already cleanly inside visible band -> 0
+  const visibleDelta = computeKeyboardScrollDelta({
+    rectTop: 220,
+    rectBottom: 268,
+    vvTop: 120,
+    vvHeight: 400,
+  });
+  assert.equal(visibleDelta, 0);
+
+  // Element clipped inside a bounded scrollable dialog -> positive scroll
+  const modalDelta = computeKeyboardScrollDelta({
+    rectTop: 520,
+    rectBottom: 564,
+    vvTop: 120,
+    vvHeight: 400,
+    containerTop: 128,
+    containerBottom: 504,
+  });
+  assert.ok(modalDelta > 0, 'modal input below visible container edge must scroll into view');
+
+  // Compact Puffer ring layout stays between card & dock when keyboard is open on 390x320
+  const kbRing = computeRingLayout(['p1', 'p2', 'p3', 'p4', 'p5', 'p6'], 390, 320, {
+    hasRightSidebar: false,
+    kbOpen: true,
+    isLobby: false,
+  });
+  assert.equal(kbRing.seats.length, 6);
+  for (const seat of kbRing.seats) {
+    assert.ok(seat.y >= 80 && seat.y <= 262, `seat ${seat.id} y=${seat.y} out of safe clearing`);
+    assert.ok(seat.scale <= 0.72, `seat ${seat.id} scale=${seat.scale} should compact for kb`);
+  }
 }
 
 console.log('✅ All CustomKrillion core engine tests passed!');

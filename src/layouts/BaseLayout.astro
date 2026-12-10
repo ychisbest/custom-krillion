@@ -365,5 +365,9 @@ const schemas = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
     <Footer />
     {allowSocialBar && !noindex && <SmartlinkTrigger />}
     {allowSocialBar && !noindex && <AdSocialBar />}
+    <script>
+      import { initMobileKeyboardGuard } from '../lib/mobileKeyboard.ts';
+      initMobileKeyboardGuard();
+    </script>
   </body>
 </html>

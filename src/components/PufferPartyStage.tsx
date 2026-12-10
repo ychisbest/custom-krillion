@@ -13,6 +13,11 @@ import { copyTextSafe, formatVoiceOverSafeStatus, getOwnedDives, saveOwnedDive }
 import { normalizeImportedDiveJson } from '../lib/codec.ts';
 import { parseBulkAnswers } from '../lib/matcher.ts';
 import {
+  requestMobileKeyboardSync,
+  setMobileStagePinned,
+  subscribeMobileKeyboard,
+} from '../lib/mobileKeyboard.ts';
+import {
   DEFAULT_PUFFER_RULES,
   PUFFER_BUDDIES,
   QUICK_TAUNTS,
@@ -368,12 +373,9 @@ export default function PufferPartyStage({
   const [ringSettled, setRingSettled] = useState<boolean>(false);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const inputFocusedRef = useRef<boolean>(false);
-  const baselineHeightRef = useRef<number>(0);
-  const lastWidthRef = useRef<number>(0);
-  const [kbOpen, setKbOpen] = useState<boolean>(false);
-  const [kbTight, setKbTight] = useState<boolean>(false);
-  const syncKbRef = useRef<(() => void) | null>(null);
+  const [rawKbOpen, setRawKbOpen] = useState<boolean>(false);
+  const [rawKbTight, setRawKbTight] = useState<boolean>(false);
+  const [crowdInputFocused, setCrowdInputFocused] = useState<boolean>(false);
 
   const prevDangerRef = useRef<string>('calm');
   const prevPhaseRef = useRef<string>(snapshot.phase);
@@ -398,6 +400,23 @@ export default function PufferPartyStage({
     mode === 'live' && Boolean(roomCode) && wsStatus !== 'idle' && snapshot.code === 'local1';
   const isActiveMatchPhase = !needsLiveRoomHub && !waitingForJoin && !connectingOrFailedLive;
   const showRightSidebar = isActiveMatchPhase && (snapshot.phase === 'lobby' || snapshot.phase === 'turn' || snapshot.phase === 'countdown' || snapshot.phase === 'exploding');
+  const isActiveRoundKbPinned =
+    isActiveMatchPhase &&
+    !showDeckDrawer &&
+    !showHowTo &&
+    snapshot.phase !== 'finished' &&
+    snapshot.phase !== 'lobby' &&
+    rawKbOpen;
+  const isLobbyCrowdKbPinned =
+    isActiveMatchPhase &&
+    !showDeckDrawer &&
+    !showHowTo &&
+    snapshot.phase === 'lobby' &&
+    showCrowdForm &&
+    crowdInputFocused &&
+    rawKbOpen;
+  const kbOpen = isActiveRoundKbPinned || isLobbyCrowdKbPinned;
+  const kbTight = kbOpen && rawKbTight;
 
   // Measure amphitheater stage container smoothly with ResizeObserver
   useEffect(() => {
@@ -1410,69 +1429,24 @@ export default function PufferPartyStage({
     return () => window.clearInterval(id);
   }, [snapshot.phase, snapshot.rules.gameStyle, snapshot.roundEndsAtMs, snapshot.autoStartAtMs, snapshot.autoRematchAtMs, warmStandby, mode]);
 
-  // Keyboard visualViewport guard
+  // Subscribe to global visualViewport controller and sync conditional stage pinning
   useEffect(() => {
-    const stageEl = stageRef.current;
-    const clearKb = () => {
-      stageEl?.style.removeProperty('--puffer-vv-h');
-      setKbOpen(false);
-      setKbTight(false);
-    };
+    return subscribeMobileKeyboard((snap) => {
+      setRawKbOpen(snap.open);
+      setRawKbTight(snap.tight);
+    });
+  }, []);
 
-    const syncKb = () => {
-      if (window.innerWidth > 900 || snapshot.phase === 'finished') {
-        clearKb();
-        return;
-      }
-      const w = window.innerWidth;
-      if (Math.abs(w - lastWidthRef.current) > 40) {
-        lastWidthRef.current = w;
-        baselineHeightRef.current = 0;
-      }
-      const vv = window.visualViewport;
-      const vvH = vv ? vv.height : window.innerHeight;
-      const layoutH = window.innerHeight;
-      const isFocused =
-        inputFocusedRef.current ||
-        (typeof document !== 'undefined' && document.activeElement === inputRef.current);
+  useEffect(() => {
+    if (!showCrowdForm || snapshot.phase !== 'lobby') {
+      setCrowdInputFocused(false);
+    }
+  }, [showCrowdForm, snapshot.phase]);
 
-      if (!isFocused || vvH > baselineHeightRef.current) {
-        baselineHeightRef.current = Math.max(baselineHeightRef.current, layoutH, vvH);
-      }
-
-      const overlayKb = layoutH - vvH > 95;
-      const resizedKb =
-        (isFocused && ((baselineHeightRef.current > 0 && vvH < baselineHeightRef.current - 95) || vvH <= 560)) ||
-        vvH <= 490;
-
-      if (overlayKb || resizedKb) {
-        const visH = Math.max(260, Math.round(vvH));
-        stageEl?.style.setProperty('--puffer-vv-h', `${visH}px`);
-        setKbOpen(true);
-        setKbTight(visH <= 480);
-        const top = stageEl?.getBoundingClientRect().top ?? 0;
-        if (Math.abs(top) > 4) {
-          window.scrollTo({ top: Math.max(0, Math.round(window.scrollY + top)), behavior: 'auto' });
-        }
-      } else {
-        clearKb();
-      }
-    };
-
-    syncKbRef.current = syncKb;
-    syncKb();
-    const vv = window.visualViewport;
-    vv?.addEventListener('resize', syncKb);
-    vv?.addEventListener('scroll', syncKb);
-    window.addEventListener('resize', syncKb);
-    return () => {
-      syncKbRef.current = null;
-      vv?.removeEventListener('resize', syncKb);
-      vv?.removeEventListener('scroll', syncKb);
-      window.removeEventListener('resize', syncKb);
-      stageEl?.style.removeProperty('--puffer-vv-h');
-    };
-  }, [snapshot.phase]);
+  useEffect(() => {
+    setMobileStagePinned('puffer', kbOpen);
+    return () => setMobileStagePinned('puffer', false);
+  }, [kbOpen]);
 
   // Track hearts & joining players for crisp pop/gain/join animations
   useEffect(() => {
@@ -2309,12 +2283,14 @@ export default function PufferPartyStage({
       ref={stageRef}
       class={`pf-root pf-stage${kbOpen ? ' is-kb-open' : ''}${kbTight ? ' is-kb-tight' : ''}${isBlitz ? ' is-blitz' : ''}${stageShake ? ' ds-shake' : ''}`}
       data-phase={snapshot.phase}
-      data-mode={needsLiveRoomHub ? 'door' : snapshot.phase === 'lobby' ? 'lobby' : 'round'}
+      data-mode={needsLiveRoomHub || waitingForJoin ? 'door' : snapshot.phase === 'lobby' ? 'lobby' : 'round'}
       data-danger={snapshot.dangerStage}
       data-crowded={ringLayout.crowded ? '' : undefined}
       data-tight={ringLayout.tight ? '' : undefined}
       data-kb-open={kbOpen ? '1' : '0'}
       data-kb-tight={kbTight ? '1' : '0'}
+      data-kb-stage-pinned={kbOpen ? '1' : undefined}
+      data-kb-crowd={isLobbyCrowdKbPinned ? '1' : undefined}
     >
       {/* z:0 Full-bleed 16-bit Pixel-Art Coral-Reef Amphitheater Backdrop */}
       <div class="pf-reef" aria-hidden="true">
@@ -2940,6 +2916,16 @@ export default function PufferPartyStage({
                     type="text"
                     value={crowdPromptText}
                     maxLength={120}
+                    onFocus={() => {
+                      setCrowdInputFocused(true);
+                      requestMobileKeyboardSync();
+                    }}
+                    onBlur={() => {
+                      window.setTimeout(() => {
+                        setCrowdInputFocused(false);
+                        requestMobileKeyboardSync();
+                      }, 120);
+                    }}
                     onInput={(e) => setCrowdPromptText((e.currentTarget as HTMLInputElement).value)}
                     placeholder="Toss a round question for the group..."
                     class="ck-pixel-input"
@@ -3145,7 +3131,7 @@ export default function PufferPartyStage({
           </div>
 
           {/* Floating Status Callout above Input Dock */}
-          <div class={`pf-status${kbTight ? ' gone' : ''}`}>
+          <div class={`pf-status${kbTight || (kbOpen && Boolean(feedback.text)) ? ' gone' : ''}`}>
             {snapshot.phase === 'exploding' && snapshot.lastExplosion ? (
               snapshot.lastExplosion.squadClear ? (
                 <span>🎉 <b>PERFECT SQUAD CLEAR!</b> Next wave loading...</span>
@@ -3213,13 +3199,12 @@ export default function PufferPartyStage({
                   readOnly={snapshot.phase !== 'turn' || !isMyTurn}
                   aria-readonly={snapshot.phase !== 'turn' || !isMyTurn ? 'true' : undefined}
                   onFocus={() => {
-                    inputFocusedRef.current = true;
-                    syncKbRef.current?.();
-                    window.setTimeout(() => syncKbRef.current?.(), 60);
+                    if (showMobileFeed) setShowMobileFeed(false);
+                    requestMobileKeyboardSync();
+                    window.setTimeout(() => requestMobileKeyboardSync(), 80);
                   }}
                   onBlur={() => {
-                    inputFocusedRef.current = false;
-                    window.setTimeout(() => syncKbRef.current?.(), 60);
+                    window.setTimeout(() => requestMobileKeyboardSync(), 120);
                   }}
                   onInput={(e) => handleGuessInput((e.currentTarget as HTMLInputElement).value)}
                   placeholder={

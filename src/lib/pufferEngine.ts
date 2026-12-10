@@ -2306,3 +2306,138 @@ export function computeNextPufferAlarmMs(
   const earliest = Math.min(...candidates);
   return Number.isFinite(earliest) ? Math.max(nowMs + 40, earliest) : null;
 }
+
+export interface RingSeatLayout {
+  id: string;
+  x: number;
+  y: number;
+  faceLeft: boolean;
+  scale: number;
+  zIndex: number;
+  overflow: boolean;
+}
+
+export interface RingLayoutResult {
+  seats: RingSeatLayout[];
+  centerX: number;
+  centerY: number;
+  rx: number;
+  ry: number;
+  crowded: boolean;
+  tight: boolean;
+}
+
+function clampNum(v: number, lo: number, hi: number): number {
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
+/**
+ * Computes 360-degree elliptical coral-perch placement inside the safe reef clearing,
+ * avoiding top prompt cards, bottom input dock, and desktop right sidebar.
+ * Places up to 10 seats in the primary amphitheater oval and flags overflow seats cleanly.
+ */
+export function computeRingLayout(
+  seatIds: string[],
+  width: number,
+  height: number,
+  opts: {
+    hasRightSidebar: boolean;
+    kbOpen: boolean;
+    isLobby: boolean;
+  }
+): RingLayoutResult {
+  const safeWTotal = Math.max(320, width);
+  const safeHTotal = opts.kbOpen ? Math.max(240, height) : Math.max(380, height);
+  const isDesktop = safeWTotal >= 1100;
+
+  const leftPad = isDesktop ? 64 : 44;
+  const rightPad = opts.hasRightSidebar && isDesktop ? 286 : isDesktop ? 64 : 44;
+  const topPad = opts.kbOpen
+    ? safeHTotal <= 360
+      ? 80
+      : 94
+    : opts.isLobby
+      ? isDesktop
+        ? 188
+        : 164
+      : isDesktop
+        ? 214
+        : 204;
+  const bottomPad = opts.kbOpen
+    ? safeHTotal <= 360
+      ? 58
+      : 66
+    : opts.isLobby
+      ? isDesktop
+        ? 142
+        : 130
+      : isDesktop
+        ? 138
+        : 122;
+
+  const availW = Math.max(210, safeWTotal - leftPad - rightPad);
+  const availH = opts.kbOpen
+    ? Math.max(84, safeHTotal - topPad - bottomPad)
+    : Math.max(160, safeHTotal - topPad - bottomPad);
+  const centerX = leftPad + availW * 0.5;
+  const centerY = topPad + availH * 0.5;
+
+  const rx = clampNum(availW * 0.41, 92, isDesktop ? 410 : 210);
+  const ry = opts.kbOpen
+    ? clampNum(availH * 0.36, 32, 118)
+    : clampNum(availH * 0.39, 72, isDesktop ? 210 : 170);
+
+  const ringCount = Math.min(seatIds.length, 10);
+  const crowded = ringCount >= 7 || (!isDesktop && ringCount >= 6);
+  const tight = !isDesktop && ringCount >= 5;
+  let seatScale = ringCount >= 9 ? 0.86 : ringCount >= 7 ? 0.92 : 1;
+  if (opts.kbOpen) {
+    seatScale = Math.min(seatScale, safeHTotal <= 360 ? 0.72 : 0.82);
+  }
+
+  // Offset start angles so no seat sits directly dead-top (270deg) beneath the floating .ds-card prompt box
+  const startAngle =
+    ringCount === 2
+      ? Math.PI * 0.94
+      : ringCount === 3
+        ? Math.PI * 0.78
+        : ringCount === 4
+          ? Math.PI * 0.75
+          : ringCount === 5
+            ? Math.PI * 0.72
+            : ringCount === 6
+              ? (Math.PI * 2) / 3
+              : Math.PI * 0.72;
+
+  const seats: RingSeatLayout[] = seatIds.map((id, i) => {
+    if (i >= 10) {
+      return {
+        id,
+        x: centerX,
+        y: centerY,
+        faceLeft: false,
+        scale: seatScale,
+        zIndex: 10,
+        overflow: true,
+      };
+    }
+
+    const frac = ringCount <= 1 ? 0 : i / ringCount;
+    const ang = startAngle + frac * Math.PI * 2;
+    const x = Math.round(centerX + Math.cos(ang) * rx);
+    const y = Math.round(centerY + Math.sin(ang) * ry);
+    const faceLeft = x > centerX + 8;
+
+    return {
+      id,
+      x,
+      y,
+      faceLeft,
+      scale: seatScale,
+      zIndex: Math.max(10, Math.round(y)),
+      overflow: false,
+    };
+  });
+
+  return { seats, centerX, centerY, rx, ry, crowded, tight };
+}

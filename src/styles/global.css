@@ -797,7 +797,7 @@ dialog.ck-site-dialog:modal {
   margin: auto;
   max-width: min(560px, calc(100vw - 24px));
   width: 100%;
-  max-height: calc(100dvh - 24px);
+  max-height: calc(var(--ck-vv-h, 100dvh) - 24px);
   padding: 0;
   border: 2px solid var(--color-line);
   background: var(--color-shallow);
@@ -5478,10 +5478,14 @@ html[data-low-power="1"] .ds-crt-zap {
   }
 
   .ds-landed {
-    padding: 156px 16px 120px;
+    padding: 84px 14px 104px;
+    justify-content: flex-start;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
   }
 
   .ds-landed-core {
+    margin: auto 0;
     padding: 16px 16px 14px;
   }
 
@@ -5986,92 +5990,9 @@ html[data-low-power="1"] .ds-crt-zap {
 }
 
 /* Android / Mobile Soft Keyboard Guard (covers both resizes-content & overlay visualViewport) */
-@media (max-width: 900px) {
-  .ds-root[data-kb-open="1"] {
-    height: var(--ds-vv-h, 100dvh);
-    min-height: 0;
-  }
-
-  .ds-root[data-kb-open="1"] .ds-hud {
-    padding: 4px 10px 0;
-    min-height: 28px;
-    align-items: center;
-  }
-
-  .ds-root[data-kb-open="1"] .ds-pod {
-    min-width: 58px;
-    padding: 2px 6px;
-  }
-
-  .ds-root[data-kb-open="1"] .ds-depth-num,
-  .ds-root[data-kb-open="1"] .ds-score-num {
-    font-size: 17px;
-  }
-
-  .ds-root[data-kb-open="1"] .ds-hud-mid {
-    padding: 2px 6px;
-  }
-
-  .ds-root[data-kb-open="1"] .ds-card {
-    margin-top: 8px;
-    padding: 9px 12px;
-  }
-
-  .ds-root[data-kb-open="1"] .ds-card-top {
-    margin-bottom: 2px;
-  }
-
-  .ds-root[data-kb-open="1"] .ds-card .prompt {
-    font-size: clamp(19px, 5.2vw, 24px);
-    line-height: 1.06;
-    margin: 2px 0 4px;
-  }
-
-  .ds-root[data-kb-open="1"] .ds-card .hint {
-    font-size: 12px;
-  }
-
-  .ds-root[data-kb-tight="1"] .ds-card .hint {
-    display: none;
-  }
-
-  .ds-root[data-kb-open="1"] .ds-dock {
-    bottom: max(8px, env(safe-area-inset-bottom, 0px));
-    padding: 0 8px;
-  }
-
-  .ds-root[data-kb-open="1"] .ds-reject {
-    margin-bottom: 4px;
-    font-size: 15px;
-  }
-
-  .ds-root[data-kb-open="1"] .ds-dock-inner {
-    padding: 6px;
-    gap: 6px;
-  }
-
-  .ds-root[data-kb-open="1"] .ds-sonar-scope,
-  .ds-root[data-kb-open="1"] .ds-dive-btn {
-    height: 40px;
-  }
-
-  .ds-root[data-kb-open="1"] .ds-sonar-scope {
-    width: 40px;
-  }
-
-  .ds-root[data-kb-open="1"] .ds-time-digits {
-    font-size: 19px;
-  }
-
-  .ds-root[data-kb-open="1"] .ds-input {
-    font-size: 18px;
-    padding: 6px 8px;
-  }
-}
-
 @media (max-width: 900px) and (max-height: 560px) {
   .ds-root[data-phase="playing"]:not(.ds-root-compact) {
-    height: var(--ds-vv-h, 100dvh);
+    height: var(--ck-vv-h, 100dvh);
     min-height: 0;
   }
 
@@ -6118,6 +6039,189 @@ html[data-low-power="1"] .ds-crt-zap {
 @media (max-width: 900px) and (max-height: 420px) {
   .ds-root[data-phase="playing"]:not(.ds-root-compact) .ds-card .hint {
     display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  /* Global Mobile Soft-Keyboard Shell & Modal Fixes */
+  html[data-kb-open="1"] .ck-topbar {
+    position: relative;
+  }
+
+  html[data-kb-open="1"]:not([data-kb-stage-pinned="1"]) body {
+    padding-bottom: var(--ck-kb-overlay-h, 0px);
+  }
+
+  html[data-kb-open="1"] dialog.ck-site-dialog:modal {
+    margin: calc(var(--ck-vv-top, 0px) + 8px) auto auto;
+    max-height: calc(var(--ck-vv-h, 100dvh) - 16px);
+  }
+
+  html[data-kb-open="1"] .ck-maker-sticky-bar {
+    display: none !important;
+  }
+
+  html[data-kb-open="1"] .ck-toast-region,
+  html[data-kb-open="1"] .ck-undo-toast {
+    top: calc(var(--ck-vv-top, 0px) + 8px);
+    bottom: auto;
+  }
+
+  html[data-kb-open="1"] .ck-code-stage {
+    margin: 10px auto;
+    padding: 14px 12px;
+    gap: 10px;
+  }
+
+  /* DivePlayer Playing Stage Pinned to Visual Viewport */
+  .ds-root[data-kb-open="1"][data-phase="playing"] {
+    position: fixed;
+    top: var(--ck-vv-top, 0px);
+    left: var(--ck-vv-left, 0px);
+    width: var(--ck-vv-w, 100%);
+    height: var(--ck-vv-h, 100dvh);
+    min-height: 0;
+    z-index: 160;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-bottom: 0;
+    overscroll-behavior: contain;
+  }
+
+  .ds-root[data-kb-open="1"][data-phase="playing"] .ds-manage-chip {
+    display: none;
+  }
+
+  .ds-root[data-kb-open="1"][data-phase="playing"] .ds-hud {
+    flex: 0 0 auto;
+    width: 100%;
+    padding: 5px 10px 0;
+    min-height: 26px;
+    align-items: center;
+  }
+
+  .ds-root[data-kb-open="1"][data-phase="playing"] .ds-pod {
+    min-width: 58px;
+    padding: 2px 6px;
+  }
+
+  .ds-root[data-kb-open="1"][data-phase="playing"] .ds-depth-num,
+  .ds-root[data-kb-open="1"][data-phase="playing"] .ds-score-num {
+    font-size: 17px;
+  }
+
+  .ds-root[data-kb-open="1"][data-phase="playing"] .ds-hud-mid {
+    padding: 2px 6px;
+  }
+
+  .ds-root[data-kb-open="1"][data-phase="playing"] .ds-card {
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    margin: 6px auto 4px;
+    padding: 8px 12px;
+  }
+
+  .ds-root[data-kb-open="1"][data-phase="playing"] .ds-card-top {
+    margin-bottom: 2px;
+  }
+
+  .ds-root[data-kb-open="1"][data-phase="playing"] .ds-card .prompt {
+    font-size: clamp(19px, 5.2vw, 24px);
+    line-height: 1.06;
+    margin: 2px 0 4px;
+  }
+
+  .ds-root[data-kb-open="1"][data-phase="playing"] .ds-card .hint {
+    font-size: 12px;
+  }
+
+  .ds-root[data-kb-open="1"][data-phase="playing"] .ds-dock {
+    position: relative;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    margin-top: auto;
+    flex: 0 0 auto;
+    padding: 2px 8px max(6px, env(safe-area-inset-bottom, 0px));
+  }
+
+  .ds-root[data-kb-open="1"][data-phase="playing"] .ds-reject {
+    margin-bottom: 4px;
+    font-size: 15px;
+  }
+
+  .ds-root[data-kb-open="1"][data-phase="playing"] .ds-dock-inner {
+    padding: 6px;
+    gap: 6px;
+  }
+
+  .ds-root[data-kb-open="1"][data-phase="playing"] .ds-sonar-scope,
+  .ds-root[data-kb-open="1"][data-phase="playing"] .ds-dive-btn {
+    height: 40px;
+  }
+
+  .ds-root[data-kb-open="1"][data-phase="playing"] .ds-sonar-scope {
+    width: 40px;
+  }
+
+  .ds-root[data-kb-open="1"][data-phase="playing"] .ds-time-digits {
+    font-size: 19px;
+  }
+
+  .ds-root[data-kb-open="1"][data-phase="playing"] .ds-input {
+    font-size: 18px;
+    padding: 6px 8px;
+  }
+
+  .ds-root[data-kb-tight="1"][data-phase="playing"] .ds-pod .label,
+  .ds-root[data-kb-tight="1"][data-phase="playing"] .ds-dots,
+  .ds-root[data-kb-tight="1"][data-phase="playing"] .ds-card .hint,
+  .ds-root[data-kb-tight="1"][data-phase="playing"] .ds-mascot {
+    display: none;
+  }
+
+  /* DivePlayer Landed Last-Breath Sonar Keyboard Pin */
+  .ds-root[data-kb-open="1"][data-kb-oxygen="1"] {
+    position: fixed;
+    top: var(--ck-vv-top, 0px);
+    left: var(--ck-vv-left, 0px);
+    width: var(--ck-vv-w, 100%);
+    height: var(--ck-vv-h, 100dvh);
+    min-height: 0;
+    z-index: 160;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-bottom: 0;
+    overscroll-behavior: contain;
+  }
+
+  .ds-root[data-kb-open="1"][data-kb-oxygen="1"] .ds-hud,
+  .ds-root[data-kb-open="1"][data-kb-oxygen="1"] .ds-manage-chip,
+  .ds-root[data-kb-open="1"][data-kb-oxygen="1"] .ds-landed-icon,
+  .ds-root[data-kb-open="1"][data-kb-oxygen="1"] .ds-best-peek,
+  .ds-root[data-kb-open="1"][data-kb-oxygen="1"] .ds-landed-peek,
+  .ds-root[data-kb-open="1"][data-kb-oxygen="1"] .ds-next-wrap {
+    display: none;
+  }
+
+  .ds-root[data-kb-open="1"][data-kb-oxygen="1"] .ds-landed {
+    position: relative;
+    inset: auto;
+    flex: 1 1 auto;
+    min-height: 0;
+    justify-content: flex-start;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 10px 12px 12px;
+    pointer-events: auto;
+  }
+
+  .ds-root[data-kb-open="1"][data-kb-oxygen="1"] .ds-landed-core {
+    margin: auto 0;
   }
 }
 
@@ -8651,7 +8755,7 @@ html[data-low-power="1"] .ds-crt-zap {
 .pf-modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 200;
+  z-index: 300;
   background: rgba(2, 5, 11, 0.82);
   display: grid;
   place-items: center;
@@ -9113,25 +9217,110 @@ html[data-low-power="1"] .ds-crt-zap {
   }
 
   .pf-root.pf-stage[data-kb-open="1"] {
-    height: var(--puffer-vv-h, 100dvh);
+    position: fixed;
+    top: var(--ck-vv-top, 0px);
+    left: var(--ck-vv-left, 0px);
+    width: var(--ck-vv-w, 100%);
+    height: var(--ck-vv-h, 100dvh);
     min-height: 0;
+    z-index: 160;
+    border-bottom: 0;
+    overscroll-behavior: contain;
   }
 
-  .pf-root.pf-stage[data-kb-open="1"] .pf-corner-tools {
+  .pf-root.pf-stage[data-kb-open="1"] .pf-corner-tools,
+  .pf-root.pf-stage[data-kb-open="1"] .pf-chat-btn {
     display: none;
   }
 
   .pf-root.pf-stage[data-kb-open="1"] .ds-card {
-    top: 8px;
-    padding: 8px 12px;
+    top: 6px;
+    padding: 6px 10px;
+    max-height: 36%;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .pf-root.pf-stage[data-kb-open="1"] .ds-card .rnd {
+    font-size: 12px;
   }
 
   .pf-root.pf-stage[data-kb-open="1"] .ds-card .prompt {
-    font-size: 20px;
+    font-size: clamp(17px, 4.8vw, 21px);
+    margin: 2px 0;
   }
 
   .pf-root.pf-stage[data-kb-tight="1"] .ds-card .hint {
     display: none;
+  }
+
+  .pf-root.pf-stage[data-kb-open="1"] .ds-dock {
+    padding: 6px 8px max(6px, env(safe-area-inset-bottom, 0px));
+  }
+
+  .pf-root.pf-stage[data-kb-open="1"] .ds-sonar-scope {
+    width: 38px;
+    height: 38px;
+  }
+
+  .pf-root.pf-stage[data-kb-open="1"] .ds-time-digits {
+    font-size: 16px;
+  }
+
+  .pf-root.pf-stage[data-kb-open="1"] .ds-dock .ds-input {
+    font-size: 18px;
+    padding: 6px 8px;
+  }
+
+  .pf-root.pf-stage[data-kb-open="1"] .ds-dive-btn {
+    min-width: 72px;
+    height: 38px;
+    font-size: 15px;
+  }
+
+  .pf-root.pf-stage[data-kb-open="1"] .pf-status {
+    bottom: 58px;
+    font-size: 14px;
+  }
+
+  .pf-root.pf-stage[data-kb-open="1"] .ds-reject {
+    bottom: 62px;
+    font-size: 14px;
+  }
+
+  .pf-root.pf-stage[data-kb-open="1"] .pf-mid-toasts {
+    bottom: 82px;
+  }
+
+  .pf-root.pf-stage[data-kb-crowd="1"] .pf-lobby-title,
+  .pf-root.pf-stage[data-kb-crowd="1"] .pf-settings {
+    display: none;
+  }
+
+  .pf-root.pf-stage[data-kb-crowd="1"] .pf-lobby-foot {
+    max-height: 100%;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 10px 12px max(10px, env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-width: 900px) {
+  html[data-kb-open="1"] .pf-modal-backdrop {
+    top: var(--ck-vv-top, 0px);
+    left: var(--ck-vv-left, 0px);
+    width: var(--ck-vv-w, 100%);
+    height: var(--ck-vv-h, 100dvh);
+    right: auto;
+    bottom: auto;
+    place-items: start center;
+    padding: 8px;
+  }
+
+  html[data-kb-open="1"] .pf-drawer,
+  html[data-kb-open="1"] .pf-howto-panel {
+    max-height: calc(var(--ck-vv-h, 100dvh) - 16px);
+    overflow-y: auto;
   }
 }
 
@@ -9994,6 +10183,14 @@ html[data-low-power="1"] .pf-root .ds-edge.danger {
     height: 7px;
     border-radius: 50%;
     background: #ff9f43;
+  }
+
+  .ck-maker-form {
+    padding-bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  }
+
+  html[data-kb-open="1"] .ck-maker-form {
+    padding-bottom: 16px;
   }
 
   .ck-maker-sticky-bar {
