@@ -29,17 +29,26 @@ import {
 } from '../src/lib/mobileKeyboard.ts';
 import {
   PUFFER_BUDDIES,
+  WS_RECONNECT_DELAYS_MS,
   addBotToRoom,
   advanceAfterExplosion,
   applyHostOverride,
   beginTurnFromCountdown,
   computeNextPufferAlarmMs,
+  computeRateLimitShardName,
   computeRingLayout,
+  computeWsReconnectDelayMs,
   createHiddenFuse,
   createPufferRoomState,
+  evaluateRateLimitRules,
+  getMatchmakerCoordinatorName,
+  isReservedInternalDoName,
+  isTerminalWsCloseCode,
+  normalizeMatchmakerQueueKey,
   planBlitzBots,
   planBotTurn,
   pruneDisconnectedHumans,
+  pruneExpiredRateLimitBuckets,
   resetRoomForMatch,
   resolveFuseExplosion,
   sanitizePufferBuddy,
@@ -47,6 +56,7 @@ import {
   syncFuseDangerStage,
   toPublicRoomSnapshot,
   vetoPlayedWord,
+  type RateLimitBucketState,
 } from '../src/lib/pufferEngine.ts';
 import { diveConfigToReelScript } from '../src/lib/reelBuilder.ts';
 import { computeMetersForTier, getDepthMilestone } from '../src/lib/types.ts';
@@ -1401,6 +1411,120 @@ assert.equal(
     assert.ok(seat.y >= 80 && seat.y <= 262, `seat ${seat.id} y=${seat.y} out of safe clearing`);
     assert.ok(seat.scale <= 0.72, `seat ${seat.id} scale=${seat.scale} should compact for kb`);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Puffer WebSocket Reconnect, Sharded Matchmaker & DO Rate-Limit Helpers
+// ---------------------------------------------------------------------------
+{
+  // Terminal vs retryable WS close codes
+  assert.equal(isTerminalWsCloseCode(1000), true);
+  assert.equal(isTerminalWsCloseCode(4001), true);
+  assert.equal(isTerminalWsCloseCode(4002), true);
+  assert.equal(isTerminalWsCloseCode(4003), true);
+  assert.equal(isTerminalWsCloseCode(1006), false);
+  assert.equal(isTerminalWsCloseCode(1012), false);
+  assert.equal(isTerminalWsCloseCode(4000), false);
+
+  // Backoff schedule: first 5 attempts stay strictly under 15_000ms grace TTL, exhausted at 6
+  assert.deepEqual(
+    [0, 1, 2, 3, 4, 5].map((i) => computeWsReconnectDelayMs(i)),
+    [...WS_RECONNECT_DELAYS_MS]
+  );
+  const firstFiveTotal = WS_RECONNECT_DELAYS_MS.slice(0, 5).reduce((a, b) => a + b, 0);
+  assert.ok(firstFiveTotal < 15_000, `first 5 delays=${firstFiveTotal}ms must fit inside 15s grace window`);
+  assert.equal(computeWsReconnectDelayMs(6), null);
+  assert.equal(computeWsReconnectDelayMs(-1), null);
+  assert.equal(computeWsReconnectDelayMs(1.5), null);
+
+  // Queue key canonicalization & coordinator sharding
+  assert.equal(normalizeMatchmakerQueueKey({ scope: 'public', gameStyle: 'blitz' }), 'public:blitz');
+  assert.equal(normalizeMatchmakerQueueKey({ scope: 'public', gameStyle: 'classic' }), 'public:classic');
+  assert.equal(
+    normalizeMatchmakerQueueKey({ scope: 'dive', gameStyle: 'blitz', diveCode: 'AbC123' }),
+    'dive:abc123:blitz'
+  );
+  assert.equal(
+    normalizeMatchmakerQueueKey({ scope: 'dive', gameStyle: 'classic', diveCode: 'bad!' }),
+    'public:classic'
+  );
+  assert.equal(
+    normalizeMatchmakerQueueKey({ queueKey: 'DIVE:xyz789:CLASSIC' }),
+    'dive:xyz789:classic'
+  );
+  assert.equal(getMatchmakerCoordinatorName('public:blitz'), '__mm_v2__:public:blitz');
+  assert.equal(getMatchmakerCoordinatorName('dive:abc123:classic'), '__mm_v2__:dive:abc123:classic');
+
+  // Internal DO names must always be blocked from external room endpoints
+  assert.equal(isReservedInternalDoName('__matchmaker_v1__'), true);
+  assert.equal(isReservedInternalDoName('__mm_v2__:public:blitz'), true);
+  assert.equal(isReservedInternalDoName('__rl_v1__:room:4'), true);
+  assert.equal(isReservedInternalDoName('room:123'), true);
+  assert.equal(isReservedInternalDoName('gc53mx'), false);
+  assert.equal(isReservedInternalDoName('a7b9-c2'), false);
+
+  // Deterministic 16-shard hashing across IPs
+  const shardA = computeRateLimitShardName('room', '203.0.113.10', 16);
+  const shardA2 = computeRateLimitShardName('room', '203.0.113.10', 16);
+  assert.equal(shardA, shardA2);
+  assert.match(shardA, /^__rl_v1__:room:(?:[0-9]|1[0-5])$/);
+  const uniqueShards = new Set<string>();
+  for (let i = 0; i < 48; i++) {
+    uniqueShards.add(computeRateLimitShardName('room', `198.51.100.${i}`, 16));
+  }
+  assert.ok(uniqueShards.size >= 8, `expected deterministic spread across shards, got ${uniqueShards.size}`);
+
+  // Two-phase rate limit rules: burst (8/min) blocks without burning hourly quota (60/hr)
+  const buckets: RateLimitBucketState = {};
+  const rules = [
+    { name: 'burst', limit: 8, windowMs: 60_000 },
+    { name: 'hourly', limit: 60, windowMs: 3_600_000 },
+  ];
+  const t0 = 1_000_000;
+  for (let i = 0; i < 8; i++) {
+    const res = evaluateRateLimitRules(buckets, '1.2.3.4', rules, t0 + i * 1000);
+    assert.equal(res.allowed, true);
+    assert.equal(res.blockedBy, null);
+  }
+  const blockedBurst = evaluateRateLimitRules(buckets, '1.2.3.4', rules, t0 + 8_000);
+  assert.equal(blockedBurst.allowed, false);
+  assert.equal(blockedBurst.blockedBy, 'burst');
+  assert.equal(blockedBurst.retryAfterSec, 52);
+  // Hourly counter must remain 8 (not 9!) after burst rejection
+  assert.equal(buckets['1.2.3.4:hourly'].count, 8);
+
+  // Burst resets after 60_000ms while hourly accumulates across waves up to 60
+  let totalAllowed = 8;
+  for (let wave = 1; wave <= 7; wave++) {
+    const waveStart = t0 + wave * 65_000;
+    for (let i = 0; i < 8; i++) {
+      const r = evaluateRateLimitRules(buckets, '1.2.3.4', rules, waveStart + i * 500);
+      if (r.allowed) {
+        totalAllowed += 1;
+      } else {
+        assert.equal(r.blockedBy, 'hourly');
+        assert.equal(totalAllowed, 60);
+      }
+    }
+  }
+  assert.equal(totalAllowed, 60);
+  const blockedHourly = evaluateRateLimitRules(buckets, '1.2.3.4', rules, t0 + 8 * 65_000);
+  assert.equal(blockedHourly.allowed, false);
+  assert.equal(blockedHourly.blockedBy, 'hourly');
+
+  // Pruning expired buckets and capping max entries
+  const mixedBuckets: RateLimitBucketState = {
+    old1: { count: 3, resetAtMs: 500 },
+    old2: { count: 5, resetAtMs: 999 },
+    live1: { count: 2, resetAtMs: 2000 },
+    live2: { count: 1, resetAtMs: 3000 },
+    live3: { count: 1, resetAtMs: 4000 },
+  };
+  assert.equal(pruneExpiredRateLimitBuckets(mixedBuckets, 1000, 2), true);
+  assert.equal('old1' in mixedBuckets, false);
+  assert.equal('old2' in mixedBuckets, false);
+  assert.equal('live1' in mixedBuckets, false); // evicted as oldest live entry above maxEntries=2
+  assert.equal(Object.keys(mixedBuckets).length, 2);
 }
 
 console.log('✅ All CustomKrillion core engine tests passed!');

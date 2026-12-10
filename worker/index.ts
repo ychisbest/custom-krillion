@@ -23,6 +23,12 @@ import {
 import { formatScoresCsv, type ScoreExportRow } from '../src/lib/csvExport.ts';
 import { normalizeGuess } from '../src/lib/matcher.ts';
 import { containsBlockedContent } from '../src/lib/moderation.ts';
+import {
+  computeRateLimitShardName,
+  getMatchmakerCoordinatorName,
+  isReservedInternalDoName,
+  normalizeMatchmakerQueueKey,
+} from '../src/lib/pufferEngine.ts';
 import { extractDirtyShortCode } from '../src/lib/shareHelpers.ts';
 import { renderDynamicOgPng, renderPufferOgPng } from './ogPng.ts';
 import { PufferRoom, type PufferRoomMeta } from './pufferRoom.ts';
@@ -76,6 +82,59 @@ function checkMemoryRateLimit(key: string, maxRequests: number, windowMs: number
   if (cur.count >= maxRequests) return false;
   cur.count += 1;
   return true;
+}
+
+const ROOM_CREATE_RATE_RULES = [
+  { name: 'burst', limit: 8, windowMs: 60_000 },
+  { name: 'hourly', limit: 60, windowMs: 3_600_000 },
+];
+
+/**
+ * Checks global room-creation rate limits across a 16-way IP-sharded Durable Object pool,
+ * falling back cleanly to per-isolate memory buckets if the DO RPC transiently fails.
+ */
+async function checkGlobalRoomRateLimit(
+  env: Env,
+  ip: string
+): Promise<{ allowed: boolean; retryAfterSec: number; blockedBy: string | null }> {
+  if (env.PUFFER_ROOM) {
+    try {
+      const shardName = computeRateLimitShardName('room', ip, 16);
+      const stub = env.PUFFER_ROOM.get(env.PUFFER_ROOM.idFromName(shardName));
+      const res = await stub.fetch('https://puffer.internal/rl/check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key: ip, rules: ROOM_CREATE_RATE_RULES }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          ok?: boolean;
+          allowed?: boolean;
+          retryAfterSec?: number;
+          blockedBy?: string | null;
+        };
+        if (typeof data.allowed === 'boolean') {
+          return {
+            allowed: data.allowed,
+            retryAfterSec: Math.max(0, Number(data.retryAfterSec ?? 60)),
+            blockedBy: data.blockedBy ?? null,
+          };
+        }
+      }
+    } catch {
+      // Fall back to isolate-local limiter on unexpected DO RPC failure
+    }
+  }
+
+  const burstOk = checkMemoryRateLimit(`puffer_room_burst:${ip}`, 8, 60_000);
+  if (!burstOk) {
+    return { allowed: false, retryAfterSec: 60, blockedBy: 'burst' };
+  }
+  const hourlyOk = checkMemoryRateLimit(`puffer_room:${ip}`, 60, 3_600_000);
+  if (!hourlyOk) {
+    return { allowed: false, retryAfterSec: 300, blockedBy: 'hourly' };
+  }
+  return { allowed: true, retryAfterSec: 0, blockedBy: null };
 }
 
 const MIRROR_EVENTS = new Set([
@@ -1510,6 +1569,9 @@ export default {
     const pufferOgMatch = pathname.match(/^\/og\/puffer-([A-Za-z0-9_-]{4,16})\.png$/);
     if (pufferOgMatch && (request.method === 'GET' || request.method === 'HEAD')) {
       const code = pufferOgMatch[1].toLowerCase();
+      if (isReservedInternalDoName(code)) {
+        return new Response('Not found', { status: 404 });
+      }
       const cache = getEdgeCache();
       const cacheKey = new Request(url.toString(), { method: 'GET' });
       if (cache) {
@@ -1702,18 +1764,19 @@ export default {
         return handleAnalyticsSummary(request, env, ctx, url);
       }
 
-      // Puffer Party Online Matchmaking (/api/puffer/matchmake) — decoupled from D1 availability
+      // Puffer Party Online Matchmaking (/api/puffer/matchmake) — decoupled from D1 availability & sharded per queueKey
       if (pathname === '/api/puffer/matchmake') {
         if (!env.PUFFER_ROOM) {
           return jsonResp({ ok: false, error: 'Live Puffer matchmaking is unavailable.' }, 503);
         }
+        const pufferNs = env.PUFFER_ROOM;
 
         if (request.method === 'GET') {
           const diveCodeParam = sanitizeCodeParam(url.searchParams.get('diveCode')) || '';
-          const qKeyParam = (url.searchParams.get('queueKey') || '').trim().slice(0, 48);
+          const qKeyParam = (url.searchParams.get('queueKey') || '').trim().slice(0, 48).toLowerCase();
           const cache = getEdgeCache();
           const cacheKey = new Request(
-            `https://cache.internal/v1/mm-status?q=${encodeURIComponent(qKeyParam)}&d=${encodeURIComponent(diveCodeParam)}`,
+            `https://cache.internal/v2/mm-status?q=${encodeURIComponent(qKeyParam)}&d=${encodeURIComponent(diveCodeParam)}`,
             { method: 'GET' }
           );
           if (cache) {
@@ -1728,12 +1791,88 @@ export default {
             } catch {}
           }
 
-          const stub = env.PUFFER_ROOM.get(env.PUFFER_ROOM.idFromName('__matchmaker_v1__'));
-          const statusRes = await stub.fetch(
-            `https://puffer.internal/mm/status?queueKey=${encodeURIComponent(qKeyParam)}&diveCode=${encodeURIComponent(diveCodeParam)}`
+          let targetQueueKeys: string[];
+          if (
+            qKeyParam &&
+            /^(?:public:(?:blitz|classic)|dive:(?!__)[a-z0-9_-]{4,16}:(?:blitz|classic))$/.test(qKeyParam)
+          ) {
+            targetQueueKeys = [qKeyParam];
+          } else if (diveCodeParam && !isReservedInternalDoName(diveCodeParam)) {
+            targetQueueKeys = [`dive:${diveCodeParam}:blitz`, `dive:${diveCodeParam}:classic`];
+          } else {
+            targetQueueKeys = ['public:blitz', 'public:classic'];
+          }
+
+          const shardResponses = await Promise.all(
+            targetQueueKeys.map(async (qk) => {
+              try {
+                const coordName = getMatchmakerCoordinatorName(qk);
+                const stub = pufferNs.get(pufferNs.idFromName(coordName));
+                const res = await stub.fetch(
+                  `https://puffer.internal/mm/status?queueKey=${encodeURIComponent(qk)}${diveCodeParam ? `&diveCode=${encodeURIComponent(diveCodeParam)}` : ''}`
+                );
+                if (!res.ok) return null;
+                return (await res.json()) as {
+                  ok?: boolean;
+                  activeHumans?: number;
+                  openRoomCount?: number;
+                  rooms?: Array<{
+                    code: string;
+                    title: string;
+                    queueKey: string;
+                    phase: string;
+                    humanCount: number;
+                    maxPlayers: number;
+                    gameStyle: string;
+                  }>;
+                };
+              } catch {
+                return null;
+              }
+            })
           );
-          const statusText = await statusRes.text();
-          if (cache && statusRes.ok) {
+
+          const validShards = shardResponses.filter((s): s is NonNullable<typeof s> => Boolean(s && s.ok));
+          if (validShards.length === 0) {
+            return jsonResp({ ok: false, error: 'Matchmaking unavailable.' }, 503);
+          }
+
+          let activeHumans = 0;
+          let openRoomCount = 0;
+          const mergedRooms: Array<{
+            code: string;
+            title: string;
+            queueKey: string;
+            phase: string;
+            humanCount: number;
+            maxPlayers: number;
+            gameStyle: string;
+          }> = [];
+          const seenCodes = new Set<string>();
+          for (const shard of validShards) {
+            activeHumans += Number(shard.activeHumans ?? 0);
+            openRoomCount += Number(shard.openRoomCount ?? 0);
+            if (Array.isArray(shard.rooms)) {
+              for (const rm of shard.rooms) {
+                if (rm?.code && !seenCodes.has(rm.code)) {
+                  seenCodes.add(rm.code);
+                  mergedRooms.push(rm);
+                }
+              }
+            }
+          }
+          mergedRooms.sort((a, b) => b.humanCount - a.humanCount);
+
+          const statusText = JSON.stringify({
+            ok: true,
+            ...(qKeyParam && targetQueueKeys.length === 1 ? { queueKey: targetQueueKeys[0] } : {}),
+            ...(diveCodeParam ? { diveCode: diveCodeParam } : {}),
+            activeHumans,
+            roomCount: mergedRooms.length,
+            openRoomCount,
+            rooms: mergedRooms,
+          });
+          if (cache) {
             try {
               ctx.waitUntil(
                 cache.put(
@@ -1747,7 +1886,7 @@ export default {
             } catch {}
           }
           return new Response(statusText, {
-            status: statusRes.status,
+            status: 200,
             headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
           });
         }
@@ -1767,14 +1906,26 @@ export default {
             buddy?: string;
           };
 
-          const stub = env.PUFFER_ROOM.get(env.PUFFER_ROOM.idFromName('__matchmaker_v1__'));
+          const scope: 'public' | 'dive' = body.scope === 'dive' ? 'dive' : 'public';
+          const cleanDiveCode = scope === 'dive' ? sanitizeCodeParam(body.diveCode) : null;
+          if (scope === 'dive' && (!cleanDiveCode || isReservedInternalDoName(cleanDiveCode))) {
+            return jsonResp({ ok: false, error: 'Invalid dive code for matchmaking.' }, 400);
+          }
+          const gameStyle: 'classic' | 'blitz' = body.gameStyle === 'classic' ? 'classic' : 'blitz';
+          const queueKey = normalizeMatchmakerQueueKey({
+            scope,
+            gameStyle,
+            diveCode: cleanDiveCode || undefined,
+          });
+          const coordName = getMatchmakerCoordinatorName(queueKey);
+          const stub = pufferNs.get(pufferNs.idFromName(coordName));
           const mmRes = await stub.fetch('https://puffer.internal/mm/matchmake', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              scope: body.scope === 'dive' ? 'dive' : 'public',
-              gameStyle: body.gameStyle === 'classic' ? 'classic' : 'blitz',
-              diveCode: sanitizeCodeParam(body.diveCode) || undefined,
+              scope,
+              gameStyle,
+              diveCode: cleanDiveCode || undefined,
               globalOnly: Boolean(body.globalOnly),
               playerName: String(body.playerName || 'Diver').slice(0, 20),
               buddy: typeof body.buddy === 'string' ? body.buddy : undefined,
@@ -1800,9 +1951,17 @@ export default {
           return jsonResp({ ok: false, error: 'Live Puffer rooms are unavailable in this runtime.' }, 503);
         }
         const ip = getClientIp(request);
-        const allowed = checkMemoryRateLimit(`puffer_room:${ip}`, 60, 3600_000);
-        if (!allowed) {
-          return jsonResp({ ok: false, error: 'Room rate limit reached (max 60/hour).' }, 429);
+        const rl = await checkGlobalRoomRateLimit(env, ip);
+        if (!rl.allowed) {
+          const msg =
+            rl.blockedBy === 'burst'
+              ? 'Too many rooms created at once (max 8/minute). Please wait a moment.'
+              : 'Room rate limit reached (max 60/hour).';
+          return jsonResp(
+            { ok: false, error: msg, retryAfterSec: rl.retryAfterSec },
+            429,
+            { 'Retry-After': String(Math.max(1, rl.retryAfterSec)) }
+          );
         }
 
         const body = (await request.json().catch(() => ({}))) as {
@@ -1900,6 +2059,9 @@ export default {
           return jsonResp({ ok: false, error: 'Live Puffer rooms are unavailable.' }, 503);
         }
         const code = pufferRoomRoute[1].toLowerCase();
+        if (isReservedInternalDoName(code)) {
+          return jsonResp({ ok: false, error: 'Invalid room code.' }, 400);
+        }
         const isWs = pufferRoomRoute[2] === 'ws';
         const stub = env.PUFFER_ROOM.get(env.PUFFER_ROOM.idFromName(code));
 
@@ -2498,7 +2660,7 @@ export default {
       if (pufferMatch) {
         const code = pufferMatch[1].toLowerCase();
         let meta: PufferRoomMeta | null = null;
-        if (env.PUFFER_ROOM) {
+        if (env.PUFFER_ROOM && !isReservedInternalDoName(code)) {
           try {
             const stub = env.PUFFER_ROOM.get(env.PUFFER_ROOM.idFromName(code));
             const mRes = await stub.fetch(`https://puffer.internal/meta?code=${encodeURIComponent(code)}`);

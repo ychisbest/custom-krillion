@@ -14,9 +14,14 @@ import {
   computeNextPufferAlarmMs,
   computeWaveClaimMode,
   createPufferRoomState,
+  evaluateRateLimitRules,
+  getMatchmakerCoordinatorName,
+  isReservedInternalDoName,
+  normalizeMatchmakerQueueKey,
   packsToPromptStates,
   planBotTurn,
   pruneDisconnectedHumans,
+  pruneExpiredRateLimitBuckets,
   removeOneBotFromRoom,
   resetRoomForMatch,
   resolveFuseExplosion,
@@ -35,12 +40,14 @@ import {
   type PufferRoomPhase,
   type PufferRoomState,
   type PufferRules,
+  type RateLimitBucketState,
+  type RateLimitRule,
 } from '../src/lib/pufferEngine.ts';
 import type { AnswerEntry } from '../src/lib/types.ts';
 import type { Env } from './index.ts';
 
-const MM_COORDINATOR_NAME = '__matchmaker_v1__';
 const MM_STORAGE_KEY = 'mm_slots_v1';
+const RL_STORAGE_KEY = 'rl_buckets_v1';
 const MM_SLOT_TTL_MS = 12 * 60_000;
 const MM_RATE_LIMIT_MAX = 120;
 const MM_RATE_LIMIT_WINDOW_MS = 60_000;
@@ -168,10 +175,11 @@ export class PufferRoom extends DurableObject<Env> {
   private typingAtByPlayer = new Map<string, number>();
   private tauntAtByPlayer = new Map<string, number>();
 
-  // Coordinator-only ephemeral state (__matchmaker_v1__)
+  // Coordinator-only ephemeral state (__mm_v2__:<queueKey>) & sharded rate-limit state (__rl_v1__:<ns>:<bucket>)
   private mmSlots: Record<string, MmSlotRecord> | null = null;
   private queueLocks = new Map<string, Promise<unknown>>();
   private mmIpBuckets = new Map<string, { count: number; resetAtMs: number }>();
+  private rlBuckets: RateLimitBucketState | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -237,9 +245,10 @@ export class PufferRoom extends DurableObject<Env> {
 
   private async reportToMatchmaker(room: PufferRoomState, closed = false): Promise<void> {
     const pufferNs = this.env.PUFFER_ROOM;
-    if (!room.isMatchmade || !room.queueKey || room.code === MM_COORDINATOR_NAME || !pufferNs) return;
+    if (!room.isMatchmade || !room.queueKey || isReservedInternalDoName(room.code) || !pufferNs) return;
     try {
-      const stub = pufferNs.get(pufferNs.idFromName(MM_COORDINATOR_NAME));
+      const coordName = getMatchmakerCoordinatorName(room.queueKey);
+      const stub = pufferNs.get(pufferNs.idFromName(coordName));
       const humanCount = room.players.filter((p) => !p.isBot).length;
       await stub.fetch('https://do.internal/mm/report', {
         method: 'POST',
@@ -384,6 +393,16 @@ export class PufferRoom extends DurableObject<Env> {
     }
   }
 
+  /** Sends an explicit terminal close reason JSON frame before closing so proxies cannot strip the reason code. */
+  private closeSocketWithNotice(sock: WebSocket, code: number, reason: string): void {
+    try {
+      sock.send(JSON.stringify({ type: 'session_closed', code, reason }));
+    } catch {}
+    try {
+      sock.close(code, reason);
+    } catch {}
+  }
+
   private async scheduleNextAlarm(room: PufferRoomState): Promise<void> {
     const nextMs = computeNextPufferAlarmMs(room, this.ctx.getWebSockets().length, Date.now(), {
       disconnectGraceMs: DISCONNECT_GRACE_MS,
@@ -402,7 +421,7 @@ export class PufferRoom extends DurableObject<Env> {
     if (pathname === '/mm/report' && request.method === 'POST') {
       const body = (await request.json().catch(() => ({}))) as Partial<MmSlotRecord> & { closed?: boolean };
       const code = String(body.code || '').toLowerCase();
-      if (!code || code === MM_COORDINATOR_NAME) {
+      if (!code || isReservedInternalDoName(code)) {
         return Response.json({ ok: true });
       }
       const slots = await this.loadMmSlots(nowMs);
@@ -485,7 +504,8 @@ export class PufferRoom extends DurableObject<Env> {
       }
 
       const scope: 'public' | 'dive' = body.scope === 'dive' && body.diveCode ? 'dive' : 'public';
-      const diveCode = scope === 'dive' ? String(body.diveCode || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '') : null;
+      const diveCodeRaw = scope === 'dive' ? String(body.diveCode || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '') : '';
+      const diveCode = scope === 'dive' && /^[a-z0-9_-]{4,16}$/.test(diveCodeRaw) && !isReservedInternalDoName(diveCodeRaw) ? diveCodeRaw : null;
       if (scope === 'dive' && !diveCode) {
         return Response.json({ ok: false, error: 'Invalid dive code for matchmaking.' }, { status: 400 });
       }
@@ -500,7 +520,7 @@ export class PufferRoom extends DurableObject<Env> {
             : 'blitz';
 
       const maxPlayers = scope === 'dive' && gameStyle === 'blitz' ? 24 : 8;
-      const queueKey = scope === 'dive' ? `dive:${diveCode}:${gameStyle}` : `public:${gameStyle}`;
+      const queueKey = normalizeMatchmakerQueueKey({ scope, gameStyle, diveCode });
 
       const rawName = sanitizePufferName(body.playerName || 'Diver', 'Diver');
       const playerName = containsBlockedContent(rawName, scope === 'public') ? 'Diver' : rawName;
@@ -621,7 +641,7 @@ export class PufferRoom extends DurableObject<Env> {
 
         for (let attempt = 0; attempt < 5; attempt++) {
           const candCode = randomRoomCode(6);
-          if (candCode === MM_COORDINATOR_NAME || slots[candCode]) continue;
+          if (isReservedInternalDoName(candCode) || slots[candCode]) continue;
           const stub = pufferNs.get(pufferNs.idFromName(candCode));
           const initRes = await stub.fetch('https://do.internal/init', {
             method: 'POST',
@@ -710,12 +730,52 @@ export class PufferRoom extends DurableObject<Env> {
     return new Response('Unknown coordinator endpoint', { status: 404 });
   }
 
+  /** Evaluates sharded fixed-window rate limits with durable storage persistence across hibernation. */
+  private async handleRateLimitFetch(request: Request): Promise<Response> {
+    const body = (await request.json().catch(() => ({}))) as {
+      key?: string;
+      rules?: RateLimitRule[];
+    };
+    const key = String(body.key || 'anon').trim().slice(0, 128);
+    if (!key) {
+      return Response.json({ ok: false, error: 'Missing rate-limit key' }, { status: 400 });
+    }
+    const rawRules = Array.isArray(body.rules) ? body.rules.slice(0, 5) : [];
+    const rules: RateLimitRule[] = [];
+    for (const r of rawRules) {
+      const name = String(r?.name || '').trim().slice(0, 24);
+      const limit = Math.trunc(Number(r?.limit ?? 0));
+      const windowMs = Math.trunc(Number(r?.windowMs ?? 0));
+      if (name && limit > 0 && windowMs >= 1000) {
+        rules.push({ name, limit, windowMs });
+      }
+    }
+    if (rules.length === 0) {
+      return Response.json({ ok: false, error: 'Invalid rate-limit rules' }, { status: 400 });
+    }
+
+    if (!this.rlBuckets) {
+      this.rlBuckets = (await this.ctx.storage.get<RateLimitBucketState>(RL_STORAGE_KEY)) || {};
+    }
+    const nowMs = Date.now();
+    const pruned = pruneExpiredRateLimitBuckets(this.rlBuckets, nowMs, 2500);
+    const result = evaluateRateLimitRules(this.rlBuckets, key, rules, nowMs);
+    if (result.allowed || pruned) {
+      await this.ctx.storage.put(RL_STORAGE_KEY, this.rlBuckets);
+    }
+    return Response.json({ ok: true, ...result });
+  }
+
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const pathname = url.pathname;
 
     if (pathname.startsWith('/mm/')) {
       return this.handleCoordinatorFetch(request, url);
+    }
+
+    if (pathname === '/rl/check' && request.method === 'POST') {
+      return this.handleRateLimitFetch(request);
     }
 
     if (pathname === '/init' && request.method === 'POST') {
@@ -739,14 +799,17 @@ export class PufferRoom extends DurableObject<Env> {
         autoStartAtMs?: number;
       };
 
+      const code = String(body.code || 'room01').toLowerCase();
+      if (isReservedInternalDoName(code)) {
+        return Response.json({ ok: false, error: 'Invalid room code' }, { status: 400 });
+      }
+
       if (body.failIfExists) {
         const existing = await this.loadRoom();
         if (existing) {
           return Response.json({ ok: false, error: 'Room code already active' }, { status: 409 });
         }
       }
-
-      const code = String(body.code || 'room01').toLowerCase();
       const isPublicMatch = Boolean(body.isPublicMatch);
       const rawHostName = sanitizePufferName(body.hostName || 'Host', 'Host');
       const hostName = containsBlockedContent(rawHostName, isPublicMatch) ? 'Host' : rawHostName;
@@ -933,9 +996,7 @@ export class PufferRoom extends DurableObject<Env> {
           player.buddy = requestedBuddy;
         }
         for (const oldSock of this.ctx.getWebSockets(assignedPlayerId)) {
-          try {
-            oldSock.close(4001, 'Replaced by reconnected session');
-          } catch {}
+          this.closeSocketWithNotice(oldSock, 4001, 'Replaced by reconnected session');
         }
       } else {
         const cap = room.rules.maxPlayers || 8;
@@ -1335,9 +1396,7 @@ export class PufferRoom extends DurableObject<Env> {
           const [removed] = room.players.splice(idx, 1);
           delete room.sessionTokens[removed.id];
           for (const sock of this.ctx.getWebSockets(removed.id)) {
-            try {
-              sock.close(4002, 'Removed by room host');
-            } catch {}
+            this.closeSocketWithNotice(sock, 4002, 'Removed by room host');
           }
           if (room.phase === 'turn' && room.rules.gameStyle === 'classic' && room.turnPlayerId === removed.id) {
             const nextAlive = findClockwiseAlivePlayer(room, idx);
@@ -1625,9 +1684,7 @@ export class PufferRoom extends DurableObject<Env> {
       await this.flushPromotedWords(room);
       if (room.isMatchmade) await this.reportToMatchmaker(room, true);
       for (const sock of sockets) {
-        try {
-          sock.close(4003, 'Room closed due to inactivity');
-        } catch {}
+        this.closeSocketWithNotice(sock, 4003, 'Room closed due to inactivity');
       }
       this.room = null;
       await this.ctx.storage.deleteAll();

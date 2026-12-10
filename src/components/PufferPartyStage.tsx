@@ -24,7 +24,9 @@ import {
   advanceAfterExplosion,
   applyHostOverride,
   beginTurnFromCountdown,
+  computeWsReconnectDelayMs,
   createPufferRoomState,
+  isTerminalWsCloseCode,
   resetRoomForMatch,
   resolveFuseExplosion,
   sanitizePufferBuddy,
@@ -297,7 +299,9 @@ export default function PufferPartyStage({
   const [joinName, setJoinName] = useState<string>('You');
   const [selectedBuddy, setSelectedBuddy] = useState<PufferBuddyId>('krill');
   const [passNamesText, setPassNamesText] = useState<string>('Player 1, Player 2, Player 3');
-  const [wsStatus, setWsStatus] = useState<'idle' | 'connecting' | 'open' | 'closed' | 'error'>('idle');
+  const [wsStatus, setWsStatus] = useState<'idle' | 'connecting' | 'open' | 'reconnecting' | 'closed' | 'error'>('idle');
+  const [reconnectAttempt, setReconnectAttempt] = useState<number>(0);
+  const [canManualReconnect, setCanManualReconnect] = useState<boolean>(false);
   const [liveError, setLiveError] = useState<string>('');
   const [creatingRoom, setCreatingRoom] = useState<boolean>(false);
   const [isMatchmaking, setIsMatchmaking] = useState<boolean>(false);
@@ -307,6 +311,28 @@ export default function PufferPartyStage({
   const wsRef = useRef<WebSocket | null>(null);
   const tokenRef = useRef<string>('');
   const lastTypingSentMsRef = useRef<number>(0);
+  const wsGenRef = useRef<number>(0);
+  const wsIntentionalCloseRef = useRef<boolean>(false);
+  const wsParamsRef = useRef<{
+    code: string;
+    token: string;
+    playerName: string;
+    buddy: PufferBuddyId;
+  } | null>(null);
+  const reconnectTimerRef = useRef<number | null>(null);
+  const heartbeatTimerRef = useRef<number | null>(null);
+  const pongTimerRef = useRef<number | null>(null);
+  const snapshotCodeRef = useRef<string>(snapshot.code);
+  snapshotCodeRef.current = snapshot.code;
+  const connectWebSocketRef = useRef<
+    (
+      code: string,
+      token: string,
+      playerName: string,
+      buddyOverride?: PufferBuddyId,
+      opts?: { attempt?: number; isReconnect?: boolean }
+    ) => void
+  >(() => {});
 
   // Arena & Per-Seat Visual State
   const [guessText, setGuessText] = useState<string>('');
@@ -828,40 +854,116 @@ export default function PufferPartyStage({
     setPassRevealBanner('');
   }
 
-  function connectWebSocket(code: string, token: string, playerName: string, buddyOverride?: PufferBuddyId) {
-    if (typeof window === 'undefined') return;
-    if (wsRef.current) {
-      try {
-        wsRef.current.close();
-      } catch {}
-      wsRef.current = null;
+  function clearWsTimers() {
+    if (reconnectTimerRef.current !== null) {
+      window.clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
     }
-    setWsStatus('connecting');
-    setLiveError('');
+    if (heartbeatTimerRef.current !== null) {
+      window.clearInterval(heartbeatTimerRef.current);
+      heartbeatTimerRef.current = null;
+    }
+    if (pongTimerRef.current !== null) {
+      window.clearTimeout(pongTimerRef.current);
+      pongTimerRef.current = null;
+    }
+  }
+
+  function clearPongWatchdog() {
+    if (pongTimerRef.current !== null) {
+      window.clearTimeout(pongTimerRef.current);
+      pongTimerRef.current = null;
+    }
+  }
+
+  function closeActiveSocket(intentional = true) {
+    wsIntentionalCloseRef.current = intentional;
+    wsGenRef.current += 1;
+    clearWsTimers();
+    const cur = wsRef.current;
+    wsRef.current = null;
+    if (cur) {
+      try {
+        cur.close(1000, intentional ? 'User left room' : 'Replacing socket');
+      } catch {}
+    }
+    if (intentional) {
+      wsParamsRef.current = null;
+      setReconnectAttempt(0);
+      setCanManualReconnect(false);
+      setWsStatus('idle');
+    }
+  }
+
+  function armPongWatchdog(ws: WebSocket, gen: number, timeoutMs = 6000) {
+    if (pongTimerRef.current !== null) return;
+    pongTimerRef.current = window.setTimeout(() => {
+      pongTimerRef.current = null;
+      if (gen === wsGenRef.current && wsRef.current === ws && ws.readyState === WebSocket.OPEN) {
+        try {
+          ws.close(4000, 'Heartbeat timeout');
+        } catch {}
+      }
+    }, timeoutMs);
+  }
+
+  function connectWebSocket(
+    code: string,
+    token: string,
+    playerName: string,
+    buddyOverride?: PufferBuddyId,
+    opts?: { attempt?: number; isReconnect?: boolean }
+  ) {
+    if (typeof window === 'undefined') return;
+    const attempt = opts?.attempt ?? 0;
+    const isReconnect = Boolean(opts?.isReconnect);
+    const resolvedBuddy = buddyOverride || selectedBuddy;
+
+    closeActiveSocket(false);
+    wsIntentionalCloseRef.current = false;
+    const gen = ++wsGenRef.current;
+    wsParamsRef.current = { code, token, playerName, buddy: resolvedBuddy };
+
+    setWsStatus(isReconnect ? 'reconnecting' : 'connecting');
+    setReconnectAttempt(attempt);
+    if (!isReconnect) {
+      setCanManualReconnect(false);
+      setLiveError('');
+    }
 
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const qs = new URLSearchParams();
     if (token) qs.set('token', token);
     if (playerName) qs.set('name', playerName);
-    qs.set('buddy', buddyOverride || selectedBuddy);
+    qs.set('buddy', resolvedBuddy);
     const wsUrl = `${proto}//${window.location.host}/api/puffer/rooms/${encodeURIComponent(code)}/ws?${qs.toString()}`;
 
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
+    let opened = false;
 
-    const heartbeatId = window.setInterval(() => {
-      if (ws.readyState === WebSocket.OPEN) {
+    heartbeatTimerRef.current = window.setInterval(() => {
+      if (gen === wsGenRef.current && ws.readyState === WebSocket.OPEN) {
         try {
           ws.send('ping');
+          armPongWatchdog(ws, gen, 6000);
         } catch {}
       }
     }, 22_000);
 
     ws.addEventListener('open', () => {
+      if (gen !== wsGenRef.current) return;
+      clearPongWatchdog();
+      opened = true;
       setWsStatus('open');
+      setReconnectAttempt(0);
+      setCanManualReconnect(false);
+      setLiveError('');
     });
 
     ws.addEventListener('message', (ev) => {
+      if (gen !== wsGenRef.current) return;
+      clearPongWatchdog();
       if (typeof ev.data !== 'string' || ev.data === 'pong') return;
       let msg: Record<string, unknown>;
       try {
@@ -876,6 +978,9 @@ export default function PufferPartyStage({
         myPlayerIdRef.current = pid;
         setMyPlayerId(pid);
         tokenRef.current = tok;
+        if (tok && wsParamsRef.current?.code === code) {
+          wsParamsRef.current = { ...wsParamsRef.current, token: tok };
+        }
         try {
           if (tok) window.sessionStorage.setItem(`${PUFFER_TOKEN_PREFIX}${code}`, tok);
         } catch {}
@@ -885,7 +990,9 @@ export default function PufferPartyStage({
           setRules(snap.rules);
           prevPhaseRef.current = snap.phase;
         }
-        trackEvent('puffer_room_join', { mode: 'live', room_code: code });
+        if (!isReconnect) {
+          trackEvent('puffer_room_join', { mode: 'live', room_code: code });
+        }
         return;
       }
 
@@ -1080,26 +1187,152 @@ export default function PufferPartyStage({
         return;
       }
 
+      if (msg.type === 'session_closed') {
+        const closeCode = Number(msg.code ?? 0);
+        const reason = String(msg.reason || '');
+        wsIntentionalCloseRef.current = true;
+        clearWsTimers();
+        if (wsRef.current === ws) wsRef.current = null;
+        setWsStatus('closed');
+        setCanManualReconnect(false);
+        if (closeCode === 4002 || closeCode === 4003) {
+          tokenRef.current = '';
+          wsParamsRef.current = null;
+          try {
+            window.sessionStorage.removeItem(`${PUFFER_TOKEN_PREFIX}${code}`);
+          } catch {}
+        }
+        if (closeCode === 4001) {
+          setLiveError('Connected in another tab.');
+        } else if (closeCode === 4002) {
+          setLiveError('You were removed from the room by host.');
+        } else if (closeCode === 4003) {
+          setLiveError('Room closed after 20 minutes of inactivity.');
+        } else {
+          setLiveError(reason || 'Disconnected from live room.');
+        }
+        try {
+          ws.close(1000, 'Acknowledged session_closed');
+        } catch {}
+        return;
+      }
+
       if (msg.type === 'error') {
         setLiveError(String(msg.error || 'Room error'));
       }
     });
 
     ws.addEventListener('close', (ev) => {
-      window.clearInterval(heartbeatId);
-      setWsStatus('closed');
-      if (ev.code === 4002) {
-        setLiveError('You were removed from the room by host.');
-      } else if (ev.code === 4003) {
-        setLiveError('Room closed after 20 minutes of inactivity.');
-      } else {
-        setLiveError((prev) => prev || 'Room disconnected or expired.');
+      if (gen === wsGenRef.current) {
+        if (heartbeatTimerRef.current !== null) {
+          window.clearInterval(heartbeatTimerRef.current);
+          heartbeatTimerRef.current = null;
+        }
+        clearPongWatchdog();
       }
+      if (gen !== wsGenRef.current || wsIntentionalCloseRef.current) return;
+      if (wsRef.current === ws) wsRef.current = null;
+
+      if (isTerminalWsCloseCode(ev.code)) {
+        setWsStatus('closed');
+        setCanManualReconnect(false);
+        if (ev.code === 4002 || ev.code === 4003) {
+          tokenRef.current = '';
+          wsParamsRef.current = null;
+          try {
+            window.sessionStorage.removeItem(`${PUFFER_TOKEN_PREFIX}${code}`);
+          } catch {}
+        }
+        if (ev.code === 4001) {
+          setLiveError('Connected in another tab.');
+        } else if (ev.code === 4002) {
+          setLiveError('You were removed from the room by host.');
+        } else if (ev.code === 4003) {
+          setLiveError('Room closed after 20 minutes of inactivity.');
+        } else {
+          setLiveError('Disconnected from live room.');
+        }
+        return;
+      }
+
+      const scheduleNextRetry = () => {
+        if (gen !== wsGenRef.current || wsIntentionalCloseRef.current) return;
+        const delay = computeWsReconnectDelayMs(attempt);
+        if (delay !== null) {
+          setWsStatus('reconnecting');
+          setReconnectAttempt(attempt + 1);
+          setCanManualReconnect(true);
+          reconnectTimerRef.current = window.setTimeout(() => {
+            reconnectTimerRef.current = null;
+            if (gen !== wsGenRef.current || wsIntentionalCloseRef.current) return;
+            const params = wsParamsRef.current;
+            if (!params) return;
+            connectWebSocketRef.current(params.code, params.token, params.playerName, params.buddy, {
+              attempt: attempt + 1,
+              isReconnect: true,
+            });
+          }, delay);
+        } else {
+          setWsStatus('closed');
+          setCanManualReconnect(true);
+          setLiveError('Connection lost. Tap Reconnect to rejoin the room.');
+        }
+      };
+
+      // Fast-fail if initial handshake failed and room DO already expired / 404'd
+      if (!opened && snapshotCodeRef.current === 'local1') {
+        fetch(`/api/puffer/rooms/${encodeURIComponent(code)}`)
+          .then((r) => r.json() as Promise<PufferInitialMeta>)
+          .then((m) => {
+            if (gen !== wsGenRef.current || wsIntentionalCloseRef.current) return;
+            if (m?.ok && !m.exists) {
+              tokenRef.current = '';
+              wsParamsRef.current = null;
+              try {
+                window.sessionStorage.removeItem(`${PUFFER_TOKEN_PREFIX}${code}`);
+              } catch {}
+              setWsStatus('closed');
+              setCanManualReconnect(false);
+              setLiveError('Room not found or expired.');
+              return;
+            }
+            scheduleNextRetry();
+          })
+          .catch(() => {
+            scheduleNextRetry();
+          });
+        return;
+      }
+
+      scheduleNextRetry();
     });
 
     ws.addEventListener('error', () => {
-      setWsStatus('error');
-      setLiveError((prev) => prev || 'Unable to connect to live room WebSocket.');
+      if (gen !== wsGenRef.current || wsIntentionalCloseRef.current) return;
+      setWsStatus((prev) => (prev === 'reconnecting' || prev === 'connecting' ? prev : 'error'));
+    });
+  }
+
+  connectWebSocketRef.current = connectWebSocket;
+
+  function handleManualReconnect() {
+    const params = wsParamsRef.current || (roomCode
+      ? {
+          code: roomCode,
+          token: tokenRef.current,
+          playerName: sanitizePufferName(joinName || 'Diver', 'Diver'),
+          buddy: selectedBuddy,
+        }
+      : null);
+    if (!params) return;
+    if (reconnectTimerRef.current !== null) {
+      window.clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+    setLiveError('');
+    connectWebSocket(params.code, params.token, params.playerName, params.buddy, {
+      attempt: 0,
+      isReconnect: true,
     });
   }
 
@@ -1302,7 +1535,7 @@ export default function PufferPartyStage({
         connectWebSocket(initialRoomCode, storedTok, saved || 'Host', savedBuddy);
       }
       return () => {
-        wsRef.current?.close();
+        closeActiveSocket(true);
       };
     }
 
@@ -1311,7 +1544,7 @@ export default function PufferPartyStage({
       setRules((prev) => sanitizePufferRules({ ...prev, gameStyle: targetStyle }));
       void handleQuickMatch('public', targetStyle, undefined, saved || 'Diver');
       return () => {
-        wsRef.current?.close();
+        closeActiveSocket(true);
       };
     }
 
@@ -1330,7 +1563,9 @@ export default function PufferPartyStage({
               gameStyleOverride: styleParam || 'blitz',
               hostNameOverride: saved || 'Host',
             });
-            return;
+            return () => {
+              closeActiveSocket(true);
+            };
           }
         }
       } catch {}
@@ -1340,7 +1575,9 @@ export default function PufferPartyStage({
       if (isAutoMatchParam) {
         const targetStyle = styleParam || 'blitz';
         void handleQuickMatch('dive', targetStyle, diveParam, saved || 'Diver');
-        return;
+        return () => {
+          closeActiveSocket(true);
+        };
       }
       if (isAutoLiveParam) {
         void handleHostLiveRoom({
@@ -1348,7 +1585,9 @@ export default function PufferPartyStage({
           gameStyleOverride: styleParam || 'blitz',
           hostNameOverride: saved || 'Host',
         });
-        return;
+        return () => {
+          closeActiveSocket(true);
+        };
       }
 
       fetch(`/api/dives/${encodeURIComponent(diveParam)}`)
@@ -1391,7 +1630,53 @@ export default function PufferPartyStage({
     }
 
     return () => {
-      wsRef.current?.close();
+      closeActiveSocket(true);
+    };
+  }, []);
+
+  // Proactive mobile visibilitychange / online recovery + zombie-socket heartbeat watchdog
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    const recoverIfNeeded = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (modeRef.current !== 'live' || wsIntentionalCloseRef.current || !wsParamsRef.current) return;
+      const cur = wsRef.current;
+      if (!cur || cur.readyState === WebSocket.CLOSED || cur.readyState === WebSocket.CLOSING) {
+        if (reconnectTimerRef.current !== null) {
+          window.clearTimeout(reconnectTimerRef.current);
+          reconnectTimerRef.current = null;
+        }
+        const params = wsParamsRef.current;
+        connectWebSocketRef.current(params.code, params.token, params.playerName, params.buddy, {
+          attempt: 0,
+          isReconnect: true,
+        });
+        return;
+      }
+      if (cur.readyState === WebSocket.OPEN) {
+        try {
+          cur.send('ping');
+          armPongWatchdog(cur, wsGenRef.current, 4000);
+        } catch {
+          try {
+            cur.close(4000, 'Resume check failed');
+          } catch {}
+        }
+      }
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        recoverIfNeeded();
+      }
+    };
+    const handleOnline = () => {
+      recoverIfNeeded();
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('online', handleOnline);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('online', handleOnline);
     };
   }, []);
 
@@ -2202,11 +2487,7 @@ export default function PufferPartyStage({
   }
 
   function switchLocalMode(next: 'bots' | 'pass') {
-    if (wsRef.current) {
-      try {
-        wsRef.current.close();
-      } catch {}
-    }
+    closeActiveSocket(true);
     setMode(next);
     setRoomCode('');
     rebuildLocalMatch({
@@ -2229,12 +2510,7 @@ export default function PufferPartyStage({
   }
 
   function handleLeaveLiveRoom() {
-    if (wsRef.current) {
-      try {
-        wsRef.current.close();
-      } catch {}
-      wsRef.current = null;
-    }
+    closeActiveSocket(true);
     if (window.location.pathname.startsWith('/p/')) {
       window.location.href = '/p/';
     } else {
@@ -2608,6 +2884,22 @@ export default function PufferPartyStage({
         </button>
       )}
 
+      {/* Non-blocking auto-reconnect / connection recovery pill during active live room */}
+      {isActiveMatchPhase &&
+        mode === 'live' &&
+        (wsStatus === 'reconnecting' || ((wsStatus === 'closed' || wsStatus === 'error') && canManualReconnect)) && (
+          <div class="pf-reconnect-banner" role="status" aria-live="polite">
+            <span class="pf-reconnect-text">
+              {wsStatus === 'reconnecting'
+                ? `↻ RECONNECTING (${Math.max(1, reconnectAttempt)}/6)...`
+                : '⚠ CONNECTION LOST'}
+            </span>
+            <button type="button" class="pf-reconnect-btn" onClick={handleManualReconnect}>
+              {wsStatus === 'reconnecting' ? 'RETRY NOW' : '↻ RECONNECT'}
+            </button>
+          </div>
+        )}
+
       {/* =====================================================================
          VIEW 1: STREAMLINED LIVE ENTRY HUB (/p/)
          ===================================================================== */}
@@ -2873,9 +3165,18 @@ export default function PufferPartyStage({
 
       {connectingOrFailedLive && (
         <div class="pf-loading">
-          {wsStatus === 'connecting'
-            ? `CONNECTING TO ROOM ${roomCode.toUpperCase()}...`
-            : liveError || `ROOM ${roomCode.toUpperCase()} EXPIRED OR UNAVAILABLE`}
+          <div>
+            {wsStatus === 'connecting'
+              ? `CONNECTING TO ROOM ${roomCode.toUpperCase()}...`
+              : wsStatus === 'reconnecting'
+                ? `RECONNECTING TO ROOM ${roomCode.toUpperCase()} (${Math.max(1, reconnectAttempt)}/6)...`
+                : liveError || `ROOM ${roomCode.toUpperCase()} EXPIRED OR UNAVAILABLE`}
+          </div>
+          {canManualReconnect && wsStatus !== 'connecting' && wsStatus !== 'reconnecting' && (
+            <button type="button" class="pf-reconnect-btn" style={{ marginTop: '12px' }} onClick={handleManualReconnect}>
+              ↻ RECONNECT
+            </button>
+          )}
         </div>
       )}
 

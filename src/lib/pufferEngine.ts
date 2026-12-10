@@ -2441,3 +2441,157 @@ export function computeRingLayout(
 
   return { seats, centerX, centerY, rx, ry, crowded, tight };
 }
+
+// ============================================================================
+// WebSocket Auto-Reconnect, Sharded Matchmaking & DO Rate-Limit Helpers
+// ============================================================================
+
+export const WS_RECONNECT_DELAYS_MS = [500, 1000, 1800, 3000, 4500, 6000] as const;
+
+/**
+ * Returns true for WebSocket close codes that should NOT auto-reconnect
+ * (intentional clean close, superseded tab session, host kick, or room idle TTL).
+ */
+export function isTerminalWsCloseCode(code: number): boolean {
+  return code === 1000 || code === 4001 || code === 4002 || code === 4003;
+}
+
+/**
+ * Returns the backoff delay in milliseconds for a 0-based reconnect attempt index,
+ * or null once automatic retries are exhausted. First 5 delays total 10.8s (< 15s grace TTL).
+ */
+export function computeWsReconnectDelayMs(attempt: number): number | null {
+  if (!Number.isInteger(attempt) || attempt < 0 || attempt >= WS_RECONNECT_DELAYS_MS.length) {
+    return null;
+  }
+  return WS_RECONNECT_DELAYS_MS[attempt];
+}
+
+/**
+ * Canonicalizes a matchmaking queue key so public/dive Blitz & Classic shards use deterministic names.
+ */
+export function normalizeMatchmakerQueueKey(input: {
+  scope?: 'public' | 'dive';
+  gameStyle?: 'classic' | 'blitz';
+  diveCode?: string | null;
+  queueKey?: string | null;
+}): string {
+  const rawQueue = typeof input.queueKey === 'string' ? input.queueKey.trim().toLowerCase() : '';
+  if (/^(?:public:(?:blitz|classic)|dive:(?!__)[a-z0-9_-]{4,16}:(?:blitz|classic))$/.test(rawQueue)) {
+    return rawQueue;
+  }
+  const style: PufferGameStyle = input.gameStyle === 'classic' ? 'classic' : 'blitz';
+  const cleanDive = String(input.diveCode || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, '');
+  if (input.scope === 'dive' && cleanDive.length >= 4 && cleanDive.length <= 16 && !cleanDive.startsWith('__')) {
+    return `dive:${cleanDive}:${style}`;
+  }
+  return `public:${style}`;
+}
+
+/** Maps a canonical queueKey to its dedicated sharded Durable Object coordinator name. */
+export function getMatchmakerCoordinatorName(queueKey: string): string {
+  return `__mm_v2__:${normalizeMatchmakerQueueKey({ queueKey })}`;
+}
+
+/**
+ * Returns true if a room code / identifier looks like a reserved internal Durable Object name
+ * (coordinator or rate-limit shard) that must never be reachable from public room routes.
+ */
+export function isReservedInternalDoName(code: string): boolean {
+  const trimmed = String(code || '').trim();
+  return trimmed.startsWith('__') || trimmed.includes(':');
+}
+
+/** Deterministically maps an IP/client key onto N sharded Durable Object rate-limiter instances. */
+export function computeRateLimitShardName(namespace: string, key: string, shardCount = 16): string {
+  const ns =
+    String(namespace || 'default')
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, '') || 'default';
+  const shards = Math.max(1, Math.min(64, Math.trunc(shardCount) || 16));
+  const composite = `${ns}:${String(key || 'anon')}`;
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < composite.length; i += 1) {
+    hash ^= composite.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  const bucket = (hash >>> 0) % shards;
+  return `__rl_v1__:${ns}:${bucket}`;
+}
+
+export interface RateLimitRule {
+  name: string;
+  limit: number;
+  windowMs: number;
+}
+
+export interface RateLimitBucket {
+  count: number;
+  resetAtMs: number;
+}
+
+export type RateLimitBucketState = Record<string, RateLimitBucket>;
+
+/** Removes expired rate-limit windows and caps stored entries to keep DO storage compact. */
+export function pruneExpiredRateLimitBuckets(
+  buckets: RateLimitBucketState,
+  nowMs: number,
+  maxEntries = 2500
+): boolean {
+  let changed = false;
+  for (const [k, entry] of Object.entries(buckets)) {
+    if (!entry || nowMs >= entry.resetAtMs) {
+      delete buckets[k];
+      changed = true;
+    }
+  }
+  const remaining = Object.entries(buckets);
+  if (remaining.length > maxEntries) {
+    remaining.sort((a, b) => a[1].resetAtMs - b[1].resetAtMs);
+    const excess = remaining.length - maxEntries;
+    for (let i = 0; i < excess; i += 1) {
+      delete buckets[remaining[i][0]];
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+/**
+ * Evaluates multiple fixed-window rate limit rules atomically for a key:
+ * rejects before mutating any window so burst-blocked calls do not burn hourly quota.
+ */
+export function evaluateRateLimitRules(
+  buckets: RateLimitBucketState,
+  key: string,
+  rules: RateLimitRule[],
+  nowMs: number
+): { allowed: boolean; retryAfterSec: number; blockedBy: string | null } {
+  for (const rule of rules) {
+    const bucketKey = `${key}:${rule.name}`;
+    const existing = buckets[bucketKey];
+    if (existing && nowMs < existing.resetAtMs && existing.count >= rule.limit) {
+      return {
+        allowed: false,
+        retryAfterSec: Math.max(1, Math.ceil((existing.resetAtMs - nowMs) / 1000)),
+        blockedBy: rule.name,
+      };
+    }
+  }
+
+  for (const rule of rules) {
+    const bucketKey = `${key}:${rule.name}`;
+    const existing = buckets[bucketKey];
+    if (!existing || nowMs >= existing.resetAtMs) {
+      buckets[bucketKey] = { count: 1, resetAtMs: nowMs + rule.windowMs };
+    } else {
+      existing.count += 1;
+    }
+  }
+
+  return { allowed: true, retryAfterSec: 0, blockedBy: null };
+}
+

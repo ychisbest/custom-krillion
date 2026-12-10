@@ -8369,6 +8369,63 @@ html[data-low-power="1"] .ds-crt-zap {
   letter-spacing: 0.28em;
   color: var(--pf-drift);
   text-transform: uppercase;
+  padding: 0 16px;
+}
+
+.pf-reconnect-banner {
+  position: absolute;
+  top: 46px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 22;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 24px);
+  padding: 5px 12px;
+  background: rgba(8, 15, 28, 0.94);
+  box-shadow:
+    0 0 0 2px #050a14,
+    0 0 0 3px #ffd166,
+    0 6px 20px rgba(0, 0, 0, 0.55);
+  color: #ffd166;
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.pf-reconnect-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pf-reconnect-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 9px;
+  border: 1px solid rgba(77, 227, 255, 0.65);
+  background: rgba(77, 227, 255, 0.16);
+  color: #4de3ff;
+  font-family: var(--font-pixel);
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.pf-reconnect-btn:hover,
+.pf-reconnect-btn:focus-visible {
+  background: rgba(77, 227, 255, 0.28);
+  color: #e8f1ff;
+  outline: 2px solid #4de3ff;
+  outline-offset: 1px;
+}
+
+.pf-root.pf-stage[data-kb-open="1"] .pf-reconnect-banner {
+  top: 8px;
 }
 
 /* --------------------------------------------------------------------------
