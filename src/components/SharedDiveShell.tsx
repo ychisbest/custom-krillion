@@ -68,6 +68,7 @@ export default function SharedDiveShell() {
   const [magicStatus, setMagicStatus] = useState('');
   const [initialLeaderboard, setInitialLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [initialTopMissed, setInitialTopMissed] = useState<MissedWordStat[]>([]);
+  const [initialTotalScores, setInitialTotalScores] = useState<number>(0);
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -126,6 +127,9 @@ export default function SharedDiveShell() {
           }
           if (Array.isArray(window.__INITIAL_STATS__.topMissed)) {
             setInitialTopMissed(window.__INITIAL_STATS__.topMissed);
+          }
+          if (typeof window.__INITIAL_STATS__.totalScores === 'number') {
+            setInitialTotalScores(window.__INITIAL_STATS__.totalScores);
           }
         }
         const rawPlays = Number((window.__INITIAL_DIVE__ as Record<string, unknown>).plays || 0);
@@ -298,6 +302,7 @@ export default function SharedDiveShell() {
         lineage={lineage}
         initialLeaderboard={initialLeaderboard}
         initialTopMissed={initialTopMissed}
+        initialTotalScores={initialTotalScores}
         onDivePatched={(updated) => setDive(updated)}
       />
     </>

@@ -64,6 +64,50 @@ export function findEditTokenForDive(diveId: string): string | null {
   return found?.editToken || null;
 }
 
+export async function exportDiveScoresCsv(
+  diveId: string,
+  editToken: string
+): Promise<{ ok: boolean; count: number; error?: string }> {
+  const cleanId = diveId.trim();
+  const cleanToken = editToken.trim();
+  if (!cleanId || !cleanToken) {
+    return { ok: false, count: 0, error: 'Missing creator token for this dive.' };
+  }
+  try {
+    const res = await fetch(`/api/dives/${encodeURIComponent(cleanId)}/export.csv`, {
+      method: 'GET',
+      headers: {
+        'X-Edit-Token': cleanToken,
+      },
+    });
+    if (!res.ok) {
+      let msg = `Export failed (${res.status})`;
+      try {
+        const errData = (await res.json()) as { error?: string };
+        if (errData?.error) msg = errData.error;
+      } catch {}
+      return { ok: false, count: 0, error: msg };
+    }
+    const blob = await res.blob();
+    const totalHdr = Number(res.headers.get('X-Total-Scores') || '0');
+    const safeSlug = cleanId.replace(/[^a-z0-9_-]/gi, '');
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `krillion-${safeSlug}-scores.csv`;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    window.setTimeout(() => {
+      a.remove();
+      URL.revokeObjectURL(url);
+    }, 1000);
+    return { ok: true, count: Number.isFinite(totalHdr) ? totalHdr : 0 };
+  } catch {
+    return { ok: false, count: 0, error: 'Network error while exporting CSV.' };
+  }
+}
+
 export function attachDialogLightDismissFallback(dialog: HTMLDialogElement | null): void {
   if (!dialog || typeof window === 'undefined') return;
   if (!('closedBy' in HTMLDialogElement.prototype)) {

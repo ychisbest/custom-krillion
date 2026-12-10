@@ -5,6 +5,7 @@ import { trackEvent } from '../lib/analytics.ts';
 import {
   attachDialogLightDismissFallback,
   copyTextSafe,
+  exportDiveScoresCsv,
   findEditTokenForDive,
   formatVoiceOverSafeStatus,
   getOwnedDives,
@@ -88,6 +89,8 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   const [ownedDives, setOwnedDives] = useState<OwnedDiveRecord[]>([]);
   const [editingDiveId, setEditingDiveId] = useState<string | null>(null);
   const [editingToken, setEditingToken] = useState<string | null>(null);
+  const [exportingCsvId, setExportingCsvId] = useState<string | null>(null);
+  const [ownedCsvStatus, setOwnedCsvStatus] = useState('');
 
   const [publishing, setPublishing] = useState(false);
   const [publishedUrl, setPublishedUrl] = useState('');
@@ -312,6 +315,30 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
         }
       }
     } catch {}
+  }
+
+  async function handleExportOwnedCsv(id: string, token: string) {
+    if (exportingCsvId) return;
+    setExportingCsvId(id);
+    setOwnedCsvStatus(`Exporting /d/${id}/ scores…`);
+    const res = await exportDiveScoresCsv(id, token);
+    setExportingCsvId(null);
+    if (res.ok) {
+      setOwnedCsvStatus(
+        formatVoiceOverSafeStatus(
+          res.count > 0
+            ? `Exported ${res.count.toLocaleString()} scores for /d/${id}/`
+            : `Downloaded CSV for /d/${id}/ (0 scores yet)`
+        )
+      );
+      trackEvent('creator_csv_export', {
+        dive_id: id,
+        placement: 'maker_owned',
+        total_scores: res.count,
+      });
+    } else {
+      setOwnedCsvStatus(formatVoiceOverSafeStatus(res.error || `Failed to export /d/${id}/ CSV.`));
+    }
   }
 
   function resetWorkspaceDraft(nextTemplateId: string, nextConfig: DiveConfig, statusLabel: string) {
@@ -1258,7 +1285,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
             <Icon name="key" size={14} /> RECENT SHORT LINKS:
           </span>
           <div class="ck-owned-chips">
-            {ownedDives.slice(0, 4).map((d) => (
+            {ownedDives.slice(0, 10).map((d) => (
               <div key={d.id} class="ck-owned-item">
                 <button
                   type="button"
@@ -1276,9 +1303,25 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                 >
                   🐡 Host Live
                 </a>
+                <button
+                  type="button"
+                  class="ck-owned-csv-btn"
+                  disabled={exportingCsvId === d.id}
+                  onClick={() => {
+                    void handleExportOwnedCsv(d.id, d.editToken);
+                  }}
+                  title={`Export all saved scores for /d/${d.id}/ as CSV`}
+                >
+                  {exportingCsvId === d.id ? 'CSV…' : '⬇ CSV'}
+                </button>
               </div>
             ))}
           </div>
+          {ownedCsvStatus && (
+            <span class="ck-copy-tip-inline" role="status">
+              {ownedCsvStatus}
+            </span>
+          )}
         </div>
       )}
 

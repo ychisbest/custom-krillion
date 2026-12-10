@@ -43,6 +43,7 @@ interface Window {
       displayWord: string;
       hits: number;
     }>;
+    totalScores?: number;
   } | null;
   __LINEAGE__?: DiveLineage | null;
   __INITIAL_PUFFER_CODE__?: string | null;

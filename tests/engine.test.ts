@@ -22,6 +22,7 @@ import {
   parseBulkAnswers,
 } from '../src/lib/matcher.ts';
 import { containsBlockedContent } from '../src/lib/moderation.ts';
+import { escapeCsvCell, formatScoresCsv } from '../src/lib/csvExport.ts';
 import {
   PUFFER_BUDDIES,
   addBotToRoom,
@@ -1168,6 +1169,48 @@ assert.equal(
   assert.ok(boom);
   assert.equal(blitzRoom.players.find((p) => p.id === 'p1')?.alive, false);
   assert.equal(blitzRoom.phase, 'finished', 'local bot game ends when last alive human loses final heart');
+}
+
+// =========================================================================
+// 11. CSV score export formatting & formula-injection neutralization tests
+// =========================================================================
+{
+  assert.equal(escapeCsvCell('=SUM(1,1)'), '"\'=SUM(1,1)"');
+  assert.equal(escapeCsvCell('+1+2'), "'+1+2");
+  assert.equal(escapeCsvCell('-cmd'), "'-cmd");
+  assert.equal(escapeCsvCell('@evil'), "'@evil");
+  assert.equal(escapeCsvCell('  =IMPORTXML("x")'), '"\'  =IMPORTXML(""x"")"');
+  assert.equal(escapeCsvCell('\tleading_tab'), "'\tleading_tab");
+  assert.equal(escapeCsvCell('Kyle, "Champ"'), '"Kyle, ""Champ"""');
+  assert.equal(escapeCsvCell(285), '285');
+  assert.equal(escapeCsvCell(null), '');
+
+  const csv = formatScoresCsv([
+    {
+      playerName: 'Kyle, "Champ"',
+      depth: 310,
+      score: 1240,
+      gridText: '🐡💎🔥',
+      funnyMiss: '=HYPERLINK("https://evil.test","click")',
+      createdAt: '2026-12-10 12:00:00',
+    },
+    {
+      playerName: '=SUM(1,1)',
+      depth: 120,
+      score: 420,
+      gridText: '🌊❌',
+      funnyMiss: 'a, "b"\nline2',
+      createdAt: '2026-12-10 12:01:00',
+    },
+  ]);
+
+  assert.ok(csv.startsWith('\uFEFFrank,player_name,depth_m,score_pts,round_grid,top_no_echo,submitted_at_utc\r\n'));
+  assert.ok(csv.endsWith('\r\n'));
+  assert.ok(csv.includes('1,"Kyle, ""Champ""",310,1240,🐡💎🔥,"\'=HYPERLINK(""https://evil.test"",""click"")",2026-12-10 12:00:00\r\n'));
+  assert.ok(csv.includes('2,"\'=SUM(1,1)",120,420,🌊❌,"a, ""b""\nline2",2026-12-10 12:01:00\r\n'));
+
+  const emptyCsv = formatScoresCsv([]);
+  assert.equal(emptyCsv, '\uFEFFrank,player_name,depth_m,score_pts,round_grid,top_no_echo,submitted_at_utc\r\n');
 }
 
 console.log('✅ All CustomKrillion core engine tests passed!');

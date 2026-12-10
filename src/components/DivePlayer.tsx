@@ -6,6 +6,7 @@ import { encodeDiveFallbackPayload } from '../lib/codec.ts';
 import {
   attachDialogLightDismissFallback,
   copyTextSafe,
+  exportDiveScoresCsv,
   findEditTokenForDive,
   formatVoiceOverSafeStatus,
   saveOwnedDive,
@@ -49,6 +50,7 @@ interface Props {
   lineage?: ClientLineage | null;
   initialLeaderboard?: LeaderboardEntry[];
   initialTopMissed?: MissedWordStat[];
+  initialTotalScores?: number;
   compact?: boolean;
   isHeroHome?: boolean;
   verticalEyebrow?: string;
@@ -135,6 +137,7 @@ export default function DivePlayer({
   lineage = null,
   initialLeaderboard = [],
   initialTopMissed = [],
+  initialTotalScores = 0,
   compact = false,
   isHeroHome = false,
   verticalEyebrow,
@@ -189,6 +192,7 @@ export default function DivePlayer({
   const [beatPercent, setBeatPercent] = useState<number | null>(null);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>(initialLeaderboard);
   const [topMissed, setTopMissed] = useState<MissedWordStat[]>(initialTopMissed);
+  const [totalScores, setTotalScores] = useState<number>(initialTotalScores || initialLeaderboard.length);
   const [expandedCatchIdx, setExpandedCatchIdx] = useState<number | null>(null);
   const [showAllLeaderboard, setShowAllLeaderboard] = useState(false);
   const [autoRemixOnPost, setAutoRemixOnPost] = useState(false);
@@ -205,6 +209,8 @@ export default function DivePlayer({
   const [shoutStatus, setShoutStatus] = useState('');
   const [privCopied, setPrivCopied] = useState(false);
   const [privStatus, setPrivStatus] = useState('');
+  const [exportingCsv, setExportingCsv] = useState(false);
+  const [csvExportStatus, setCsvExportStatus] = useState('');
   const creatorDialogRef = useRef<HTMLDialogElement | null>(null);
 
   // 15-second inline Revenge Remix drawer
@@ -378,7 +384,10 @@ export default function DivePlayer({
     if (initialTopMissed.length > 0 && topMissed.length === 0) {
       setTopMissed(initialTopMissed);
     }
-  }, [initialLeaderboard, initialTopMissed]);
+    if (initialTotalScores > 0) {
+      setTotalScores((prev) => Math.max(prev, initialTotalScores));
+    }
+  }, [initialLeaderboard, initialTopMissed, initialTotalScores]);
 
   useEffect(() => {
     if (creatorDialogRef.current) {
@@ -419,10 +428,13 @@ export default function DivePlayer({
         ok?: boolean;
         leaderboard?: LeaderboardEntry[];
         topMissed?: MissedWordStat[];
+        totalScores?: number;
       };
       if (data.ok && seq === statsSeqRef.current) {
-        setLeaderboard(data.leaderboard || []);
+        const nextLb = data.leaderboard || [];
+        setLeaderboard(nextLb);
         setTopMissed(data.topMissed || []);
+        setTotalScores(typeof data.totalScores === 'number' ? data.totalScores : nextLb.length);
       }
     } catch {}
   }
@@ -852,11 +864,13 @@ export default function DivePlayer({
         ok?: boolean;
         leaderboard?: LeaderboardEntry[];
         topMissed?: MissedWordStat[];
+        totalScores?: number;
       };
       if (data.ok && statsSeqRef.current === baseSeq) {
         statsSeqRef.current += 1;
         if (Array.isArray(data.leaderboard)) setLeaderboard(data.leaderboard);
         if (Array.isArray(data.topMissed)) setTopMissed(data.topMissed);
+        if (typeof data.totalScores === 'number') setTotalScores(data.totalScores);
       }
     } catch {}
   }
@@ -1471,6 +1485,7 @@ export default function DivePlayer({
         beatPercent?: number;
         leaderboard?: LeaderboardEntry[];
         topMissed?: MissedWordStat[];
+        totalScores?: number;
       };
       if (data.ok) {
         setScoreSubmitted(true);
@@ -1483,6 +1498,7 @@ export default function DivePlayer({
         if (typeof data.beatPercent === 'number') setBeatPercent(data.beatPercent);
         if (Array.isArray(data.leaderboard)) setLeaderboard(data.leaderboard);
         if (Array.isArray(data.topMissed)) setTopMissed(data.topMissed);
+        if (typeof data.totalScores === 'number') setTotalScores(data.totalScores);
         trackEvent('dive_score_post', {
           mode: playerMode,
           depth: totalDepth,
@@ -1575,6 +1591,33 @@ export default function DivePlayer({
       setPrivCopied(false);
       setPrivStatus('');
     }, 2200);
+  }
+
+  async function handleExportCsv() {
+    if (!diveCode || !editToken || exportingCsv) return;
+    setExportingCsv(true);
+    setCsvExportStatus('Exporting CSV…');
+    const res = await exportDiveScoresCsv(diveCode, editToken);
+    setExportingCsv(false);
+    if (res.ok) {
+      if (res.count > 0) {
+        setTotalScores((prev) => Math.max(prev, res.count));
+      }
+      setCsvExportStatus(
+        formatVoiceOverSafeStatus(
+          res.count > 0
+            ? `Downloaded ${res.count.toLocaleString()} scores to CSV.`
+            : 'Downloaded CSV (0 scores recorded yet).'
+        )
+      );
+      trackEvent('creator_csv_export', {
+        dive_id: diveCode,
+        placement: 'manage_modal',
+        total_scores: res.count,
+      });
+    } else {
+      setCsvExportStatus(formatVoiceOverSafeStatus(res.error || 'CSV export failed.'));
+    }
   }
 
   const lastRound = rounds[rounds.length - 1];
@@ -2575,6 +2618,12 @@ export default function DivePlayer({
                         {showAllLeaderboard ? 'SHOW TOP 3 ▲' : `SHOW ALL ${leaderboard.length} DIVERS ▾`}
                       </button>
                     )}
+                    {totalScores > leaderboard.length && (
+                      <p class="ds-lb-total-note">
+                        Showing top {leaderboard.length} of {totalScores.toLocaleString()} saved scores
+                        {editToken ? ' · Export all via Manage' : ''}
+                      </p>
+                    )}
                   </>
                 )}
               </section>
@@ -3098,7 +3147,7 @@ export default function DivePlayer({
           <header class="ck-site-dialog-header">
             <div>
               <p class="ck-site-dialog-eyebrow">CREATOR CONSOLE</p>
-              <h2 id={`${uid}-creator-title`}>Top Missed Words</h2>
+              <h2 id={`${uid}-creator-title`}>Manage Dive &amp; Export Results</h2>
             </div>
             <form method="dialog">
               <button type="submit" value="close" class="ck-site-dialog-close" aria-label="Close creator dashboard">
@@ -3106,6 +3155,33 @@ export default function DivePlayer({
               </button>
             </form>
           </header>
+
+          {diveCode && editToken && (
+            <div class="ck-creator-export-box">
+              <div class="ck-creator-export-meta">
+                <strong>
+                  {Math.max(totalScores, leaderboard.length).toLocaleString()} SAVED{' '}
+                  {Math.max(totalScores, leaderboard.length) === 1 ? 'SCORE' : 'SCORES'}
+                </strong>
+                <span>Public board shows top 20 · CSV exports all saved entries (capacity 10,000/dive).</span>
+              </div>
+              <div class="ck-creator-export-actions">
+                <button
+                  type="button"
+                  class="btn-cyan ck-btn-compact"
+                  disabled={exportingCsv}
+                  onClick={handleExportCsv}
+                >
+                  {exportingCsv ? 'EXPORTING…' : '⬇ EXPORT ALL SCORES (CSV)'}
+                </button>
+                {csvExportStatus && (
+                  <span class="ck-copy-tip-inline" role="status">
+                    {csvExportStatus}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
 
           <p class="ck-dialog-copy">
             See what friends typed that got <code>no echo</code>. Approve any answer live — your{' '}

@@ -6346,6 +6346,13 @@ html[data-low-power="1"] .ds-crt-zap {
   outline: none;
 }
 
+.ds-lb-total-note {
+  margin: 8px 0 0;
+  font-size: 15px;
+  color: var(--color-drift);
+  line-height: 1.4;
+}
+
 .ds-catch-details {
   border: 1px solid var(--color-line);
   background: rgba(10, 21, 35, 0.85);
@@ -6407,6 +6414,40 @@ html[data-low-power="1"] .ds-crt-zap {
   letter-spacing: 0.14em;
   color: var(--tier-krillion);
   text-transform: uppercase;
+}
+
+.ck-creator-export-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  border: 1px solid rgba(77, 227, 255, 0.35);
+  background: rgba(10, 21, 35, 0.78);
+}
+
+.ck-creator-export-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 15px;
+  color: var(--color-drift);
+}
+
+.ck-creator-export-meta strong {
+  font-family: var(--font-pixel);
+  font-size: 16px;
+  color: var(--color-lumen-cyan);
+  letter-spacing: 0.04em;
+}
+
+.ck-creator-export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .ck-shoutback-bar {
@@ -9597,6 +9638,32 @@ html[data-low-power="1"] .pf-root .ds-edge.danger {
 .ck-owned-live-pill:hover {
   background: rgba(77, 227, 255, 0.24);
   color: #fff;
+}
+
+.ck-owned-csv-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 2px 8px;
+  background: rgba(255, 198, 92, 0.12);
+  border: 1px solid rgba(255, 198, 92, 0.45);
+  color: var(--color-krillion-gold);
+  font-family: var(--font-pixel);
+  font-size: 14px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ck-owned-csv-btn:hover:not(:disabled),
+.ck-owned-csv-btn:focus-visible:not(:disabled) {
+  background: rgba(255, 198, 92, 0.24);
+  color: #fff;
+  outline: none;
+}
+
+.ck-owned-csv-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
 }
 
 .ck-round-pills-mobile {

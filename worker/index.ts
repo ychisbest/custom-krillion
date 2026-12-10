@@ -20,6 +20,7 @@ import {
   MAX_DIVE_RAW_BODY_CHARS,
   normalizeImportedDiveJson,
 } from '../src/lib/codec.ts';
+import { formatScoresCsv, type ScoreExportRow } from '../src/lib/csvExport.ts';
 import { normalizeGuess } from '../src/lib/matcher.ts';
 import { containsBlockedContent } from '../src/lib/moderation.ts';
 import { extractDirtyShortCode } from '../src/lib/shareHelpers.ts';
@@ -52,6 +53,11 @@ interface DiveRow {
 const CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 const BOT_UA_RE = /bot|crawl|spider|headless|lighthouse|pingdom|curl|python|wget|uptime|slurp|bingpreview|ahrefs|semrush|discordbot|twitterbot|facebookexternalhit|whatsapp|telegrambot|slackbot|applebot|imessage/i;
 const ALLOWED_ORIGIN_RE = /^https:\/\/(?:www\.)?customkrillion\.com$|^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/i;
+const MAX_SCORES_PER_DIVE = 10_000;
+const EXPORT_CSV_BATCH_SIZE = 2_500;
+const POST_SCORE_RATE_LIMIT_PER_HOUR = 600;
+const CREATE_DIVE_RATE_LIMIT_PER_HOUR = 30;
+const EXPORT_CSV_RATE_LIMIT_PER_HOUR = 60;
 
 const MEMORY_RATE_BUCKETS = new Map<string, { count: number; resetAtMs: number }>();
 
@@ -400,36 +406,43 @@ function bumpDivePlaysAsync(
 }
 
 async function getStatsPayload(db: D1Database, diveId: string) {
-  const lbRows = await db
-    .prepare(
-      `SELECT player_name AS playerName, depth, score, grid_text AS gridText, funny_miss AS funnyMiss, created_at AS createdAt
-       FROM scores WHERE dive_id = ?
-       ORDER BY depth DESC, score DESC, id ASC
-       LIMIT 20`
-    )
-    .bind(diveId)
-    .all<{
-      playerName: string;
-      depth: number;
-      score: number;
-      gridText: string;
-      funnyMiss?: string;
-      createdAt?: string;
-    }>();
+  const [lbRows, missedRows, countRow] = await Promise.all([
+    db
+      .prepare(
+        `SELECT player_name AS playerName, depth, score, grid_text AS gridText, funny_miss AS funnyMiss, created_at AS createdAt
+         FROM scores WHERE dive_id = ?
+         ORDER BY depth DESC, score DESC, id ASC
+         LIMIT 20`
+      )
+      .bind(diveId)
+      .all<{
+        playerName: string;
+        depth: number;
+        score: number;
+        gridText: string;
+        funnyMiss?: string;
+        createdAt?: string;
+      }>(),
+    db
+      .prepare(
+        `SELECT prompt_idx AS promptIdx, word, display_word AS displayWord, hits
+         FROM missed_answers WHERE dive_id = ?
+         ORDER BY hits DESC, updated_at DESC
+         LIMIT 24`
+      )
+      .bind(diveId)
+      .all<{ promptIdx: number; word: string; displayWord: string; hits: number }>(),
+    db
+      .prepare('SELECT COUNT(*) AS cnt FROM scores WHERE dive_id = ?')
+      .bind(diveId)
+      .first<{ cnt: number }>(),
+  ]);
 
-  const missedRows = await db
-    .prepare(
-      `SELECT prompt_idx AS promptIdx, word, display_word AS displayWord, hits
-       FROM missed_answers WHERE dive_id = ?
-       ORDER BY hits DESC, updated_at DESC
-       LIMIT 24`
-    )
-    .bind(diveId)
-    .all<{ promptIdx: number; word: string; displayWord: string; hits: number }>();
-
+  const results = lbRows.results || [];
   return {
-    leaderboard: lbRows.results || [],
+    leaderboard: results,
     topMissed: missedRows.results || [],
+    totalScores: Number(countRow?.cnt ?? results.length),
   };
 }
 
@@ -444,11 +457,16 @@ async function getCachedStatsPayload(env: Env, ctx: ExecutionContext, diveId: st
           ok?: boolean;
           leaderboard?: Array<{ playerName: string; depth: number; score: number; gridText: string; funnyMiss?: string; createdAt?: string }>;
           topMissed?: Array<{ promptIdx: number; word: string; displayWord: string; hits: number }>;
+          totalScores?: number;
         };
         if (parsed && Array.isArray(parsed.leaderboard)) {
           return {
             leaderboard: parsed.leaderboard,
             topMissed: parsed.topMissed || [],
+            totalScores:
+              typeof parsed.totalScores === 'number'
+                ? parsed.totalScores
+                : parsed.leaderboard.length,
           };
         }
       }
@@ -1916,9 +1934,9 @@ export default {
         // POST /api/dives
         if (pathname === '/api/dives' && request.method === 'POST') {
           const ip = getClientIp(request);
-          const allowed = await checkRateLimit(env.DB, 'create_dive', ip, 20);
+          const allowed = await checkRateLimit(env.DB, 'create_dive', ip, CREATE_DIVE_RATE_LIMIT_PER_HOUR);
           if (!allowed) {
-            return jsonResp({ ok: false, error: 'Rate limit reached (max 20 dives/hour). Try again soon.' }, 429);
+            return jsonResp({ ok: false, error: 'Rate limit reached (max 30 dives/hour). Try again soon.' }, 429);
           }
 
           const rawText = await request.text();
@@ -2028,8 +2046,8 @@ export default {
           });
         }
 
-        // Match /api/dives/:id, /api/dives/:id/scores, /api/dives/:id/stats
-        const diveRoute = pathname.match(/^\/api\/dives\/([A-Za-z0-9_-]{4,16})(?:\/(scores|stats))?$/);
+        // Match /api/dives/:id, /api/dives/:id/scores, /api/dives/:id/stats, /api/dives/:id/export.csv
+        const diveRoute = pathname.match(/^\/api\/dives\/([A-Za-z0-9_-]{4,16})(?:\/(scores|stats|export\.csv))?$/);
         if (diveRoute) {
           const diveId = diveRoute[1].toLowerCase();
           const subAction = diveRoute[2] || '';
@@ -2137,6 +2155,63 @@ export default {
             return jsonResp({ ok: true, id: diveId });
           }
 
+          if (subAction === 'export.csv' && request.method === 'GET') {
+            const providedToken = (request.headers.get('X-Edit-Token') || '').trim();
+            if (!providedToken) {
+              return jsonResp({ ok: false, error: 'Missing X-Edit-Token header' }, 401);
+            }
+
+            const ip = getClientIp(request);
+            const allowed = await checkRateLimit(env.DB, 'export_csv', ip, EXPORT_CSV_RATE_LIMIT_PER_HOUR);
+            if (!allowed) {
+              return jsonResp(
+                { ok: false, error: 'Rate limit reached (max 60 exports/hour). Try again soon.' },
+                429
+              );
+            }
+
+            const row = await env.DB.prepare('SELECT id, edit_token_hash FROM dives WHERE id = ?')
+              .bind(diveId)
+              .first<{ id: string; edit_token_hash: string }>();
+            if (!row) {
+              return jsonResp({ ok: false, error: 'Dive not found' }, 404);
+            }
+
+            const providedHash = await sha256Hex(providedToken);
+            if (!timingSafeHexEqual(providedHash, row.edit_token_hash)) {
+              return jsonResp({ ok: false, error: 'Invalid creator edit token' }, 403);
+            }
+
+            const allRows: ScoreExportRow[] = [];
+            for (let offset = 0; offset < MAX_SCORES_PER_DIVE; offset += EXPORT_CSV_BATCH_SIZE) {
+              const batchLimit = Math.min(EXPORT_CSV_BATCH_SIZE, MAX_SCORES_PER_DIVE - offset);
+              const batch = await env.DB.prepare(
+                `SELECT player_name AS playerName, depth, score, grid_text AS gridText, funny_miss AS funnyMiss, created_at AS createdAt
+                 FROM scores WHERE dive_id = ?
+                 ORDER BY depth DESC, score DESC, id ASC
+                 LIMIT ? OFFSET ?`
+              )
+                .bind(diveId, batchLimit, offset)
+                .all<ScoreExportRow>();
+              const rows = batch.results || [];
+              allRows.push(...rows);
+              if (rows.length < batchLimit) break;
+            }
+
+            const csvBody = formatScoresCsv(allRows);
+            const safeFilename = `krillion-${diveId.replace(/[^a-z0-9_-]/gi, '')}-scores.csv`;
+            return new Response(csvBody, {
+              status: 200,
+              headers: {
+                'Content-Type': 'text/csv; charset=utf-8',
+                'Content-Disposition': `attachment; filename="${safeFilename}"`,
+                'Cache-Control': 'no-store',
+                'X-Robots-Tag': 'noindex, nofollow',
+                'X-Total-Scores': String(allRows.length),
+              },
+            });
+          }
+
           if (subAction === 'stats' && request.method === 'GET') {
             const bypassCache = url.searchParams.get('fresh') === '1';
             const cache = getEdgeCache();
@@ -2185,7 +2260,7 @@ export default {
 
           if (subAction === 'scores' && request.method === 'POST') {
             const ip = getClientIp(request);
-            const allowed = await checkRateLimit(env.DB, 'post_score', ip, 60);
+            const allowed = await checkRateLimit(env.DB, 'post_score', ip, POST_SCORE_RATE_LIMIT_PER_HOUR);
             if (!allowed) {
               return jsonResp({ ok: false, error: 'Too many submissions. Try again later.' }, 429);
             }
@@ -2245,7 +2320,7 @@ export default {
                 .first<{ cnt: number }>();
               const preCount = Number(preRow?.cnt || 0);
 
-              if (preCount < 500) {
+              if (preCount < MAX_SCORES_PER_DIVE) {
                 await env.DB.prepare(
                   `INSERT OR IGNORE INTO scores (dive_id, player_name, depth, score, grid_text, funny_miss, client_run_id)
                    VALUES (?, ?, ?, ?, ?, ?, ?)`
@@ -2317,7 +2392,7 @@ export default {
         try {
           const [row, stats] = await Promise.all([
             readDiveCached(env, ctx, code),
-            getCachedStatsPayload(env, ctx, code).catch(() => ({ leaderboard: [], topMissed: [] })),
+            getCachedStatsPayload(env, ctx, code).catch(() => ({ leaderboard: [], topMissed: [], totalScores: 0 })),
           ]);
           if (row) {
             const nextPlays = bumpDivePlaysAsync(env, ctx, code, row.plays, ua);
