@@ -56,6 +56,7 @@ const DIVE_AUTOSTART_MS = 5_000;
 const MATCHMADE_REMATCH_MS = 10_000;
 
 const DISCONNECT_GRACE_MS = 15_000;
+const KICKED_TOKEN_TTL_MS = 10 * 60_000;
 const IDLE_CLEANUP_MS = 10 * 60_000;
 const IDLE_SOCKET_CLOSE_MS = IDLE_CLEANUP_MS * 2;
 const ROOM_CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -247,7 +248,13 @@ export class PufferRoom extends DurableObject<Env> {
     const pufferNs = this.env.PUFFER_ROOM;
     if (!room.isMatchmade || !room.queueKey || isReservedInternalDoName(room.code) || !pufferNs) return;
     try {
-      const coordName = getMatchmakerCoordinatorName(room.queueKey);
+      const normalizedKey = normalizeMatchmakerQueueKey({
+        queueKey: room.queueKey,
+        scope: room.customDiveCode ? 'dive' : 'public',
+        gameStyle: room.rules.gameStyle,
+        diveCode: room.customDiveCode,
+      });
+      const coordName = getMatchmakerCoordinatorName(normalizedKey);
       const stub = pufferNs.get(pufferNs.idFromName(coordName));
       const humanCount = room.players.filter((p) => !p.isBot).length;
       await stub.fetch('https://do.internal/mm/report', {
@@ -255,8 +262,8 @@ export class PufferRoom extends DurableObject<Env> {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           code: room.code,
-          queueKey: room.queueKey,
-          scope: room.isCustomDeck ? 'dive' : 'public',
+          queueKey: normalizedKey,
+          scope: room.customDiveCode ? 'dive' : 'public',
           gameStyle: room.rules.gameStyle,
           diveCode: room.customDiveCode,
           title: room.title,
@@ -424,27 +431,39 @@ export class PufferRoom extends DurableObject<Env> {
       if (!code || isReservedInternalDoName(code)) {
         return Response.json({ ok: true });
       }
-      const slots = await this.loadMmSlots(nowMs);
-      if (body.closed) {
-        delete slots[code];
-      } else {
-        slots[code] = {
-          code,
-          queueKey: String(body.queueKey || 'public:blitz'),
-          scope: body.scope === 'dive' ? 'dive' : 'public',
-          gameStyle: body.gameStyle === 'classic' ? 'classic' : 'blitz',
-          diveCode: body.diveCode || null,
-          title: String(body.title || 'Puffer Arena'),
-          phase: String(body.phase || 'lobby'),
-          humanCount: Math.max(0, Number(body.humanCount ?? 0)),
-          maxPlayers: Math.max(2, Math.min(24, Number(body.maxPlayers ?? 8))),
-          autoStartAtMs: Number(body.autoStartAtMs ?? 0),
-          createdAtMs: slots[code]?.createdAtMs || nowMs,
-          updatedAtMs: nowMs,
-        };
-      }
-      await this.saveMmSlots(slots);
-      return Response.json({ ok: true });
+      const normalizedKey = normalizeMatchmakerQueueKey({
+        queueKey: typeof body.queueKey === 'string' ? body.queueKey : undefined,
+        scope: body.scope === 'dive' ? 'dive' : 'public',
+        gameStyle: body.gameStyle === 'classic' ? 'classic' : 'blitz',
+        diveCode: body.diveCode || undefined,
+      });
+      return this.withQueueLock(normalizedKey, async () => {
+        const innerNow = Date.now();
+        const slots = await this.loadMmSlots(innerNow);
+        if (body.closed) {
+          if (!slots[code]) {
+            return Response.json({ ok: true });
+          }
+          delete slots[code];
+        } else {
+          slots[code] = {
+            code,
+            queueKey: normalizedKey,
+            scope: body.scope === 'dive' ? 'dive' : 'public',
+            gameStyle: body.gameStyle === 'classic' ? 'classic' : 'blitz',
+            diveCode: body.diveCode || null,
+            title: String(body.title || 'Puffer Arena'),
+            phase: String(body.phase || 'lobby'),
+            humanCount: Math.max(0, Number(body.humanCount ?? 0)),
+            maxPlayers: Math.max(2, Math.min(24, Number(body.maxPlayers ?? 8))),
+            autoStartAtMs: Number(body.autoStartAtMs ?? 0),
+            createdAtMs: slots[code]?.createdAtMs || innerNow,
+            updatedAtMs: innerNow,
+          };
+        }
+        await this.saveMmSlots(slots);
+        return Response.json({ ok: true });
+      });
     }
 
     if (pathname === '/mm/status' && request.method === 'GET') {
@@ -528,6 +547,7 @@ export class PufferRoom extends DurableObject<Env> {
       return this.withQueueLock(queueKey, async () => {
         const innerNow = Date.now();
         const slots = await this.loadMmSlots(innerNow);
+        let slotsDirty = false;
 
         // Sort candidate rooms in this strict queue: lobby/countdown first, then active turn/exploding, preferring fullest room to consolidate players
         const candidates = Object.values(slots)
@@ -553,6 +573,8 @@ export class PufferRoom extends DurableObject<Env> {
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ name: playerName, buddy: body.buddy }),
             });
+            const postNow = Date.now();
+            const latest = slots[cand.code];
             if (res.ok) {
               const data = (await res.json()) as {
                 ok: true;
@@ -563,11 +585,12 @@ export class PufferRoom extends DurableObject<Env> {
                 maxPlayers: number;
                 autoStartAtMs: number;
               };
+              const baseSlot = latest || cand;
               slots[cand.code] = {
-                ...cand,
+                ...baseSlot,
                 humanCount: data.humanCount,
                 autoStartAtMs: data.autoStartAtMs,
-                updatedAtMs: innerNow,
+                updatedAtMs: postNow,
               };
               await this.saveMmSlots(slots);
               return Response.json({
@@ -582,17 +605,24 @@ export class PufferRoom extends DurableObject<Env> {
                 maxPlayers: data.maxPlayers,
                 autoStartAtMs: data.autoStartAtMs,
                 gameStyle,
-                title: cand.title,
+                title: baseSlot.title,
               });
             }
             // Expired or full -> evict/update stale candidate
             if (res.status === 404) {
-              delete slots[cand.code];
-            } else if (res.status === 409) {
-              slots[cand.code] = { ...cand, humanCount: cand.maxPlayers, updatedAtMs: innerNow };
+              if (slots[cand.code]) {
+                delete slots[cand.code];
+                slotsDirty = true;
+              }
+            } else if (res.status === 409 && latest) {
+              slots[cand.code] = { ...latest, humanCount: latest.maxPlayers, updatedAtMs: postNow };
+              slotsDirty = true;
             }
           } catch {
-            delete slots[cand.code];
+            if (slots[cand.code]) {
+              delete slots[cand.code];
+              slotsDirty = true;
+            }
           }
         }
 
@@ -608,21 +638,21 @@ export class PufferRoom extends DurableObject<Env> {
               .bind(diveCode)
               .first<{ id: string; title: string; config_json: string }>();
           } catch {
-            await this.saveMmSlots(slots);
+            if (slotsDirty) await this.saveMmSlots(slots);
             return Response.json(
               { ok: false, error: 'Database temporarily unavailable for linked /d/ quiz.' },
               { status: 503 }
             );
           }
           if (!row) {
-            await this.saveMmSlots(slots);
+            if (slotsDirty) await this.saveMmSlots(slots);
             return Response.json({ ok: false, error: `Quiz /d/${diveCode.toUpperCase()}/ was not found.` }, { status: 404 });
           }
           const parsed = normalizeImportedDiveJson(JSON.parse(row.config_json), {
             allowOpenPrompts: true,
           });
           if (!parsed) {
-            await this.saveMmSlots(slots);
+            if (slotsDirty) await this.saveMmSlots(slots);
             return Response.json({ ok: false, error: 'Custom quiz config could not be loaded.' }, { status: 400 });
           }
           customPacks = diveConfigToPufferPacks(parsed, diveCode, true);
@@ -675,7 +705,7 @@ export class PufferRoom extends DurableObject<Env> {
           if (initRes.status === 409) continue;
           if (!initRes.ok) {
             const errTxt = await initRes.text().catch(() => 'Matchmaker init failed');
-            await this.saveMmSlots(slots);
+            if (slotsDirty) await this.saveMmSlots(slots);
             return Response.json({ ok: false, error: errTxt }, { status: 500 });
           }
           initPayload = (await initRes.json()) as {
@@ -689,7 +719,7 @@ export class PufferRoom extends DurableObject<Env> {
         }
 
         if (!initPayload || !assignedCode) {
-          await this.saveMmSlots(slots);
+          if (slotsDirty) await this.saveMmSlots(slots);
           return Response.json({ ok: false, error: 'Could not allocate match room. Retry.' }, { status: 503 });
         }
 
@@ -967,6 +997,10 @@ export class PufferRoom extends DurableObject<Env> {
       pruneDisconnectedHumans(room, nowMs, DISCONNECT_GRACE_MS);
 
       const providedToken = (url.searchParams.get('token') || '').trim();
+      const revokedAtMs = providedToken ? room.kickedTokens?.[providedToken] : undefined;
+      if (revokedAtMs && nowMs - revokedAtMs < KICKED_TOKEN_TTL_MS) {
+        return Response.json({ ok: false, error: 'You were removed from this room by the host.' }, { status: 403 });
+      }
       const requestedNameRaw = sanitizePufferName(url.searchParams.get('name') || '', '');
       const requestedName = containsBlockedContent(requestedNameRaw, room.isPublicMatch) ? '' : requestedNameRaw;
       const requestedBuddyParam = (url.searchParams.get('buddy') || '').trim();
@@ -1394,7 +1428,20 @@ export class PufferRoom extends DurableObject<Env> {
         const idx = room.players.findIndex((p) => p.id === msg.targetId);
         if (idx !== -1) {
           const [removed] = room.players.splice(idx, 1);
+          const revokedToken = room.sessionTokens[removed.id];
           delete room.sessionTokens[removed.id];
+          if (revokedToken) {
+            const kickedMap = room.kickedTokens || {};
+            for (const [tok, ts] of Object.entries(kickedMap)) {
+              if (nowMs - ts >= KICKED_TOKEN_TTL_MS) delete kickedMap[tok];
+            }
+            const keys = Object.keys(kickedMap);
+            if (keys.length >= 50) {
+              delete kickedMap[keys[0]];
+            }
+            kickedMap[revokedToken] = nowMs;
+            room.kickedTokens = kickedMap;
+          }
           for (const sock of this.ctx.getWebSockets(removed.id)) {
             this.closeSocketWithNotice(sock, 4002, 'Removed by room host');
           }
@@ -1443,6 +1490,9 @@ export class PufferRoom extends DurableObject<Env> {
           incoming.customJudgeMode = 'strict_list';
           incoming.maxPlayers = Math.min(8, Number(incoming.maxPlayers || room.rules.maxPlayers || 8));
         }
+        if (room.isMatchmade) {
+          incoming.gameStyle = room.rules.gameStyle;
+        }
         const nextRules = sanitizePufferRules({
           ...room.rules,
           ...incoming,
@@ -1473,6 +1523,10 @@ export class PufferRoom extends DurableObject<Env> {
       }
 
       if (action === 'set_packs' && (room.phase === 'lobby' || room.phase === 'finished')) {
+        if (room.isPublicMatch || room.isMatchmade) {
+          ws.send(JSON.stringify({ type: 'error', error: 'Matchmade arenas use a locked queue deck.' }));
+          return;
+        }
         const packIds = Array.isArray(msg.packIds) ? msg.packIds.map((x) => String(x)) : [];
         const packs = getPufferPacksByIds(packIds, room.rules.globalOnly);
         room.customDiveCode = null;
@@ -1489,7 +1543,7 @@ export class PufferRoom extends DurableObject<Env> {
         return;
       }
 
-      if (action === 'set_custom_deck' && !room.isPublicMatch && (room.phase === 'lobby' || room.phase === 'finished')) {
+      if (action === 'set_custom_deck' && !room.isPublicMatch && !room.isMatchmade && (room.phase === 'lobby' || room.phase === 'finished')) {
         const rawPrompts = Array.isArray(msg.prompts) ? msg.prompts.slice(0, 20) : [];
         const preparedPrompts = rawPrompts
           .map((item, idx) => {
@@ -1551,7 +1605,7 @@ export class PufferRoom extends DurableObject<Env> {
         return;
       }
 
-      if (action === 'load_dive_code' && !room.isPublicMatch && (room.phase === 'lobby' || room.phase === 'finished')) {
+      if (action === 'load_dive_code' && !room.isPublicMatch && !room.isMatchmade && (room.phase === 'lobby' || room.phase === 'finished')) {
         const cleanCode = String(msg.diveCode || '')
           .trim()
           .toLowerCase()
@@ -1692,15 +1746,14 @@ export class PufferRoom extends DurableObject<Env> {
     }
 
     let dirty = false;
+    let shouldReportMm = false;
     const prevPhase = room.phase;
 
     // 1. Prune ALL humans disconnected beyond 15s (prevents stale zombie entries & host/alarm deadlocks)
     const prunedIds = pruneDisconnectedHumans(room, nowMs, DISCONNECT_GRACE_MS);
     if (prunedIds.length > 0) {
       dirty = true;
-      if (room.isMatchmade) {
-        this.ctx.waitUntil(this.reportToMatchmaker(room));
-      }
+      shouldReportMm = true;
     }
 
     const connectedHumans = room.players.filter((p) => !p.isBot && p.connected);
@@ -1874,6 +1927,9 @@ export class PufferRoom extends DurableObject<Env> {
               suddenDeathTriggered: outcome.suddenDeathTriggered,
             });
             this.broadcast({ type: 'snapshot', snapshot: toPublicRoomSnapshot(room) });
+            if (room.isMatchmade && (shouldReportMm || room.phase !== prevPhase)) {
+              this.ctx.waitUntil(this.reportToMatchmaker(room));
+            }
             return;
           }
         }
@@ -1885,15 +1941,18 @@ export class PufferRoom extends DurableObject<Env> {
         room.autoRematchAtMs = nowMs + MATCHMADE_REMATCH_MS;
       }
       this.ctx.waitUntil(this.flushPromotedWords(room));
-      if (room.isMatchmade) this.ctx.waitUntil(this.reportToMatchmaker(room));
+      shouldReportMm = true;
       dirty = true;
-    } else if (room.phase !== prevPhase && room.isMatchmade) {
-      this.ctx.waitUntil(this.reportToMatchmaker(room));
+    } else if (room.phase !== prevPhase) {
+      shouldReportMm = true;
     }
 
     if (dirty) {
       await this.saveRoom(room);
       this.broadcast({ type: 'snapshot', snapshot: toPublicRoomSnapshot(room) });
+    }
+    if (room.isMatchmade && shouldReportMm) {
+      this.ctx.waitUntil(this.reportToMatchmaker(room));
     }
     await this.scheduleNextAlarm(room);
   }

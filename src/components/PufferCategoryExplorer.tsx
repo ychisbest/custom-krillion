@@ -15,6 +15,7 @@ export default function PufferCategoryExplorer() {
     'foods-dishes-drinks',
   ]);
   const [hosting, setHosting] = useState(false);
+  const [hostError, setHostError] = useState('');
 
   const visiblePacks = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -50,6 +51,7 @@ export default function PufferCategoryExplorer() {
   async function hostRoomWithSelection() {
     if (hosting) return;
     setHosting(true);
+    setHostError('');
     try {
       const res = await fetch('/api/puffer/rooms', {
         method: 'POST',
@@ -61,11 +63,12 @@ export default function PufferCategoryExplorer() {
           initialBots: 1,
         }),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
         code?: string;
         sessionToken?: string;
         roomUrl?: string;
+        error?: string;
       };
       if (data.ok && data.code && data.sessionToken) {
         trackEvent('puffer_room_create', { source: 'category_explorer', packs: selectedIds.length });
@@ -73,8 +76,12 @@ export default function PufferCategoryExplorer() {
           window.sessionStorage.setItem(`ck_puffer_tok_${data.code}`, data.sessionToken);
         } catch {}
         window.location.href = data.roomUrl || `/p/${encodeURIComponent(data.code)}/`;
+        return;
       }
-    } catch {}
+      setHostError(data.error || 'Could not create private room right now. Retry shortly.');
+    } catch {
+      setHostError('Network error creating room. Please try again.');
+    }
     setHosting(false);
   }
 
@@ -102,6 +109,11 @@ export default function PufferCategoryExplorer() {
             {hosting ? 'CREATING...' : 'HOST PRIVATE ROOM →'}
           </button>
         </div>
+        {hostError && (
+          <p class="pf-err" role="alert" style={{ width: '100%', margin: '4px 0 0' }}>
+            {hostError}
+          </p>
+        )}
       </div>
 
       <div class="pf-cat-filters">

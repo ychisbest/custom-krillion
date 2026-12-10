@@ -244,6 +244,7 @@ export interface PufferRoomState {
   rules: PufferRules;
   players: PufferPlayer[];
   sessionTokens: Record<string, string>;
+  kickedTokens?: Record<string, number>;
   prompts: PufferPromptState[];
   currentPromptIdx: number;
   turnPlayerId: string;
@@ -2550,7 +2551,8 @@ export function pruneExpiredRateLimitBuckets(
   }
   const remaining = Object.entries(buckets);
   if (remaining.length > maxEntries) {
-    remaining.sort((a, b) => a[1].resetAtMs - b[1].resetAtMs);
+    // Evict lowest-count passersby first so high-hit active burst/hourly entries are preserved during surges
+    remaining.sort((a, b) => a[1].count - b[1].count || a[1].resetAtMs - b[1].resetAtMs);
     const excess = remaining.length - maxEntries;
     for (let i = 0; i < excess; i += 1) {
       delete buckets[remaining[i][0]];
@@ -2562,7 +2564,8 @@ export function pruneExpiredRateLimitBuckets(
 
 /**
  * Evaluates multiple fixed-window rate limit rules atomically for a key:
- * rejects before mutating any window so burst-blocked calls do not burn hourly quota.
+ * rejects before mutating any window so burst-blocked calls do not burn hourly quota,
+ * and returns the longest retryAfterSec when multiple rules are simultaneously saturated.
  */
 export function evaluateRateLimitRules(
   buckets: RateLimitBucketState,
@@ -2570,16 +2573,23 @@ export function evaluateRateLimitRules(
   rules: RateLimitRule[],
   nowMs: number
 ): { allowed: boolean; retryAfterSec: number; blockedBy: string | null } {
+  let blockedResult: { allowed: false; retryAfterSec: number; blockedBy: string } | null = null;
   for (const rule of rules) {
     const bucketKey = `${key}:${rule.name}`;
     const existing = buckets[bucketKey];
     if (existing && nowMs < existing.resetAtMs && existing.count >= rule.limit) {
-      return {
-        allowed: false,
-        retryAfterSec: Math.max(1, Math.ceil((existing.resetAtMs - nowMs) / 1000)),
-        blockedBy: rule.name,
-      };
+      const retryAfterSec = Math.max(1, Math.ceil((existing.resetAtMs - nowMs) / 1000));
+      if (!blockedResult || retryAfterSec > blockedResult.retryAfterSec) {
+        blockedResult = {
+          allowed: false,
+          retryAfterSec,
+          blockedBy: rule.name,
+        };
+      }
     }
+  }
+  if (blockedResult) {
+    return blockedResult;
   }
 
   for (const rule of rules) {

@@ -302,6 +302,7 @@ export default function PufferPartyStage({
   const [wsStatus, setWsStatus] = useState<'idle' | 'connecting' | 'open' | 'reconnecting' | 'closed' | 'error'>('idle');
   const [reconnectAttempt, setReconnectAttempt] = useState<number>(0);
   const [canManualReconnect, setCanManualReconnect] = useState<boolean>(false);
+  const [terminalCloseCode, setTerminalCloseCode] = useState<number | null>(null);
   const [liveError, setLiveError] = useState<string>('');
   const [creatingRoom, setCreatingRoom] = useState<boolean>(false);
   const [isMatchmaking, setIsMatchmaking] = useState<boolean>(false);
@@ -314,6 +315,12 @@ export default function PufferPartyStage({
   const wsGenRef = useRef<number>(0);
   const wsIntentionalCloseRef = useRef<boolean>(false);
   const wsParamsRef = useRef<{
+    code: string;
+    token: string;
+    playerName: string;
+    buddy: PufferBuddyId;
+  } | null>(null);
+  const supersededParamsRef = useRef<{
     code: string;
     token: string;
     playerName: string;
@@ -889,8 +896,10 @@ export default function PufferPartyStage({
     }
     if (intentional) {
       wsParamsRef.current = null;
+      supersededParamsRef.current = null;
       setReconnectAttempt(0);
       setCanManualReconnect(false);
+      setTerminalCloseCode(null);
       setWsStatus('idle');
     }
   }
@@ -899,10 +908,18 @@ export default function PufferPartyStage({
     if (pongTimerRef.current !== null) return;
     pongTimerRef.current = window.setTimeout(() => {
       pongTimerRef.current = null;
-      if (gen === wsGenRef.current && wsRef.current === ws && ws.readyState === WebSocket.OPEN) {
-        try {
-          ws.close(4000, 'Heartbeat timeout');
-        } catch {}
+      if (gen === wsGenRef.current && wsRef.current === ws && !wsIntentionalCloseRef.current) {
+        const params = wsParamsRef.current;
+        if (params) {
+          connectWebSocketRef.current(params.code, params.token, params.playerName, params.buddy, {
+            attempt: 0,
+            isReconnect: true,
+          });
+        } else {
+          try {
+            ws.close(4000, 'Heartbeat timeout');
+          } catch {}
+        }
       }
     }, timeoutMs);
   }
@@ -915,17 +932,19 @@ export default function PufferPartyStage({
     opts?: { attempt?: number; isReconnect?: boolean }
   ) {
     if (typeof window === 'undefined') return;
-    const attempt = opts?.attempt ?? 0;
+    let attempt = opts?.attempt ?? 0;
     const isReconnect = Boolean(opts?.isReconnect);
     const resolvedBuddy = buddyOverride || selectedBuddy;
 
     closeActiveSocket(false);
     wsIntentionalCloseRef.current = false;
+    supersededParamsRef.current = null;
     const gen = ++wsGenRef.current;
     wsParamsRef.current = { code, token, playerName, buddy: resolvedBuddy };
 
     setWsStatus(isReconnect ? 'reconnecting' : 'connecting');
     setReconnectAttempt(attempt);
+    setTerminalCloseCode(null);
     if (!isReconnect) {
       setCanManualReconnect(false);
       setLiveError('');
@@ -955,9 +974,11 @@ export default function PufferPartyStage({
       if (gen !== wsGenRef.current) return;
       clearPongWatchdog();
       opened = true;
+      attempt = 0;
       setWsStatus('open');
       setReconnectAttempt(0);
       setCanManualReconnect(false);
+      setTerminalCloseCode(null);
       setLiveError('');
     });
 
@@ -1195,9 +1216,11 @@ export default function PufferPartyStage({
         if (wsRef.current === ws) wsRef.current = null;
         setWsStatus('closed');
         setCanManualReconnect(false);
+        setTerminalCloseCode(closeCode || 1000);
+        supersededParamsRef.current = closeCode === 4001 ? wsParamsRef.current : null;
+        wsParamsRef.current = null;
         if (closeCode === 4002 || closeCode === 4003) {
           tokenRef.current = '';
-          wsParamsRef.current = null;
           try {
             window.sessionStorage.removeItem(`${PUFFER_TOKEN_PREFIX}${code}`);
           } catch {}
@@ -1234,11 +1257,14 @@ export default function PufferPartyStage({
       if (wsRef.current === ws) wsRef.current = null;
 
       if (isTerminalWsCloseCode(ev.code)) {
+        wsIntentionalCloseRef.current = true;
         setWsStatus('closed');
         setCanManualReconnect(false);
+        setTerminalCloseCode(ev.code);
+        supersededParamsRef.current = ev.code === 4001 ? wsParamsRef.current : null;
+        wsParamsRef.current = null;
         if (ev.code === 4002 || ev.code === 4003) {
           tokenRef.current = '';
-          wsParamsRef.current = null;
           try {
             window.sessionStorage.removeItem(`${PUFFER_TOKEN_PREFIX}${code}`);
           } catch {}
@@ -1279,13 +1305,26 @@ export default function PufferPartyStage({
         }
       };
 
-      // Fast-fail if initial handshake failed and room DO already expired / 404'd
-      if (!opened && snapshotCodeRef.current === 'local1') {
-        fetch(`/api/puffer/rooms/${encodeURIComponent(code)}`)
-          .then((r) => r.json() as Promise<PufferInitialMeta>)
-          .then((m) => {
+      // Fast-fail if handshake failed (!opened) and room DO is missing/404, invalid/400, or full/409
+      if (!opened && (snapshotCodeRef.current === 'local1' || attempt === 0)) {
+        const hadToken = Boolean(wsParamsRef.current?.token);
+        fetch(`/api/puffer/rooms/${encodeURIComponent(code)}`, { cache: 'no-store' })
+          .then(async (r) => {
+            const m = (await r.json().catch(() => null)) as PufferInitialMeta | null;
+            return { status: r.status, m };
+          })
+          .then(({ status, m }) => {
             if (gen !== wsGenRef.current || wsIntentionalCloseRef.current) return;
+            if (status === 400) {
+              wsIntentionalCloseRef.current = true;
+              wsParamsRef.current = null;
+              setWsStatus('closed');
+              setCanManualReconnect(false);
+              setLiveError('Invalid room code.');
+              return;
+            }
             if (m?.ok && !m.exists) {
+              wsIntentionalCloseRef.current = true;
               tokenRef.current = '';
               wsParamsRef.current = null;
               try {
@@ -1294,6 +1333,16 @@ export default function PufferPartyStage({
               setWsStatus('closed');
               setCanManualReconnect(false);
               setLiveError('Room not found or expired.');
+              return;
+            }
+            const hCount = m?.humanCount ?? 0;
+            const mPlayers = m?.maxPlayers ?? 8;
+            if (!hadToken && m?.ok && m.exists && hCount >= mPlayers) {
+              wsIntentionalCloseRef.current = true;
+              wsParamsRef.current = null;
+              setWsStatus('closed');
+              setCanManualReconnect(false);
+              setLiveError(`Room is full (${hCount}/${mPlayers} players).`);
               return;
             }
             scheduleNextRetry();
@@ -1316,7 +1365,7 @@ export default function PufferPartyStage({
   connectWebSocketRef.current = connectWebSocket;
 
   function handleManualReconnect() {
-    const params = wsParamsRef.current || (roomCode
+    const params = wsParamsRef.current || supersededParamsRef.current || (roomCode
       ? {
           code: roomCode,
           token: tokenRef.current,
@@ -1658,9 +1707,17 @@ export default function PufferPartyStage({
           cur.send('ping');
           armPongWatchdog(cur, wsGenRef.current, 4000);
         } catch {
-          try {
-            cur.close(4000, 'Resume check failed');
-          } catch {}
+          const params = wsParamsRef.current;
+          if (params) {
+            connectWebSocketRef.current(params.code, params.token, params.playerName, params.buddy, {
+              attempt: 0,
+              isReconnect: true,
+            });
+          } else {
+            try {
+              cur.close(4000, 'Resume check failed');
+            } catch {}
+          }
         }
       }
     };
@@ -2884,19 +2941,37 @@ export default function PufferPartyStage({
         </button>
       )}
 
-      {/* Non-blocking auto-reconnect / connection recovery pill during active live room */}
+      {/* Non-blocking connection recovery & terminal disconnect notice during active live room */}
       {isActiveMatchPhase &&
         mode === 'live' &&
-        (wsStatus === 'reconnecting' || ((wsStatus === 'closed' || wsStatus === 'error') && canManualReconnect)) && (
-          <div class="pf-reconnect-banner" role="status" aria-live="polite">
+        (wsStatus === 'reconnecting' || wsStatus === 'closed' || wsStatus === 'error') && (
+          <div
+            class={`pf-reconnect-banner${!canManualReconnect && wsStatus !== 'reconnecting' ? ' is-terminal' : ''}`}
+            role="status"
+            aria-live="polite"
+          >
             <span class="pf-reconnect-text">
               {wsStatus === 'reconnecting'
                 ? `↻ RECONNECTING (${Math.max(1, reconnectAttempt)}/6)...`
-                : '⚠ CONNECTION LOST'}
+                : canManualReconnect
+                  ? '⚠ CONNECTION LOST'
+                  : `⚠ ${liveError || 'DISCONNECTED'}`}
             </span>
-            <button type="button" class="pf-reconnect-btn" onClick={handleManualReconnect}>
-              {wsStatus === 'reconnecting' ? 'RETRY NOW' : '↻ RECONNECT'}
-            </button>
+            {(wsStatus === 'reconnecting' || canManualReconnect) && (
+              <button type="button" class="pf-reconnect-btn" onClick={handleManualReconnect}>
+                {wsStatus === 'reconnecting' ? 'RETRY NOW' : '↻ RECONNECT'}
+              </button>
+            )}
+            {!canManualReconnect && wsStatus !== 'reconnecting' && terminalCloseCode === 4001 && (
+              <button type="button" class="pf-reconnect-btn" onClick={handleManualReconnect}>
+                USE THIS TAB
+              </button>
+            )}
+            {!canManualReconnect && wsStatus !== 'reconnecting' && (
+              <button type="button" class="pf-reconnect-btn" onClick={handleLeaveLiveRoom}>
+                ← LEAVE
+              </button>
+            )}
           </div>
         )}
 
@@ -3172,10 +3247,17 @@ export default function PufferPartyStage({
                 ? `RECONNECTING TO ROOM ${roomCode.toUpperCase()} (${Math.max(1, reconnectAttempt)}/6)...`
                 : liveError || `ROOM ${roomCode.toUpperCase()} EXPIRED OR UNAVAILABLE`}
           </div>
-          {canManualReconnect && wsStatus !== 'connecting' && wsStatus !== 'reconnecting' && (
-            <button type="button" class="pf-reconnect-btn" style={{ marginTop: '12px' }} onClick={handleManualReconnect}>
-              ↻ RECONNECT
-            </button>
+          {(wsStatus === 'closed' || wsStatus === 'error') && (
+            <div style={{ display: 'inline-flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center', marginTop: '12px' }}>
+              {canManualReconnect && (
+                <button type="button" class="pf-reconnect-btn" onClick={handleManualReconnect}>
+                  ↻ RECONNECT
+                </button>
+              )}
+              <button type="button" class="pf-reconnect-btn" onClick={handleLeaveLiveRoom}>
+                ← BACK TO HUB
+              </button>
+            </div>
           )}
         </div>
       )}
@@ -3271,7 +3353,8 @@ export default function PufferPartyStage({
                     <button
                       type="button"
                       onClick={() => updateRule('gameStyle', isBlitz ? 'classic' : 'blitz')}
-                      disabled={!isHost}
+                      disabled={!isHost || snapshot.isMatchmade}
+                      title={snapshot.isMatchmade ? 'Matchmade queue locks game style' : undefined}
                     >
                       {isBlitz ? 'BLITZ' : 'PASS'}
                     </button>
@@ -3672,7 +3755,8 @@ export default function PufferPartyStage({
                   <div class="val">
                     <button
                       type="button"
-                      disabled={!isHost}
+                      disabled={!isHost || snapshot.isMatchmade}
+                      title={snapshot.isMatchmade ? 'Matchmade queue locks game style' : undefined}
                       onClick={() => updateRule('gameStyle', isBlitz ? 'classic' : 'blitz')}
                     >
                       {isBlitz ? 'BLITZ' : 'CLASSIC'}

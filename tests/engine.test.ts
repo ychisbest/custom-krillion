@@ -1512,18 +1512,40 @@ assert.equal(
   assert.equal(blockedHourly.allowed, false);
   assert.equal(blockedHourly.blockedBy, 'hourly');
 
-  // Pruning expired buckets and capping max entries
+  // Simultaneous saturation of burst + hourly -> returns stricter hourly block with max retryAfterSec
+  const dualSaturated: RateLimitBucketState = {
+    '9.9.9.9:burst': { count: 8, resetAtMs: t0 + 25_000 },
+    '9.9.9.9:hourly': { count: 60, resetAtMs: t0 + 1_800_000 },
+  };
+  const dualBlocked = evaluateRateLimitRules(dualSaturated, '9.9.9.9', rules, t0);
+  assert.equal(dualBlocked.allowed, false);
+  assert.equal(dualBlocked.blockedBy, 'hourly');
+  assert.equal(dualBlocked.retryAfterSec, 1800);
+
+  // Guard against __-prefixed diveCode & queueKey injection
+  assert.equal(
+    normalizeMatchmakerQueueKey({ scope: 'dive', gameStyle: 'blitz', diveCode: '__evil' }),
+    'public:blitz'
+  );
+  assert.equal(
+    normalizeMatchmakerQueueKey({ queueKey: 'dive:__evil:classic', gameStyle: 'classic' }),
+    'public:classic'
+  );
+
+  // Pruning expired buckets and capping max entries preserves hotter burst/hourly entries over 1-hit passersby
   const mixedBuckets: RateLimitBucketState = {
     old1: { count: 3, resetAtMs: 500 },
     old2: { count: 5, resetAtMs: 999 },
-    live1: { count: 2, resetAtMs: 2000 },
-    live2: { count: 1, resetAtMs: 3000 },
-    live3: { count: 1, resetAtMs: 4000 },
+    hotBurst: { count: 7, resetAtMs: 2000 },
+    lowPasser: { count: 1, resetAtMs: 3000 },
+    hotHourly: { count: 40, resetAtMs: 4000 },
   };
   assert.equal(pruneExpiredRateLimitBuckets(mixedBuckets, 1000, 2), true);
   assert.equal('old1' in mixedBuckets, false);
   assert.equal('old2' in mixedBuckets, false);
-  assert.equal('live1' in mixedBuckets, false); // evicted as oldest live entry above maxEntries=2
+  assert.equal('lowPasser' in mixedBuckets, false); // evicted lowest-count passerby first
+  assert.equal('hotBurst' in mixedBuckets, true);
+  assert.equal('hotHourly' in mixedBuckets, true);
   assert.equal(Object.keys(mixedBuckets).length, 2);
 }
 
