@@ -28,6 +28,7 @@ import {
   advanceAfterExplosion,
   applyHostOverride,
   beginTurnFromCountdown,
+  computeNextPufferAlarmMs,
   createHiddenFuse,
   createPufferRoomState,
   planBotTurn,
@@ -57,6 +58,7 @@ import {
 } from '../src/lib/analyticsCore.ts';
 import {
   aggregateRawAnalyticsRows,
+  createAnalyticsDayAccumulator,
   formatUtcDay,
   listUtcDaysInRange,
   mergeDayRollups,
@@ -1025,5 +1027,53 @@ assert.equal(
   mergedRollup.events.find((e) => e.event === 'page_view')?.count,
   3
 );
+
+// Regression tests: PufferRoom alarm scheduling never spins at 40ms when idle deadline has elapsed
+{
+  const baseNow = 1_700_000_000_000;
+  const idleRoom = createPufferRoomState({
+    code: 'idle01',
+    title: 'Idle Test Room',
+    hostId: 'p1',
+    hostName: 'Host',
+    hostToken: 'tok_host',
+    hostConnected: true,
+    packs: PUFFER_PACKS.slice(0, 1),
+    rules: { gameStyle: 'classic' },
+    initialBots: 1,
+    nowMs: baseNow,
+  });
+
+  // Active socket idle past 20 min must NOT return nowMs + 40ms
+  const elapsedPast20m = baseNow + 25 * 60_000;
+  const nextActiveIdle = computeNextPufferAlarmMs(idleRoom, 1, elapsedPast20m);
+  assert.ok(nextActiveIdle !== null && nextActiveIdle >= elapsedPast20m + 15_000, 'past idle deadline must back off >= 15s');
+
+  // 0 active sockets before 10 min schedules exactly lastActivityMs + 10 min
+  const checkAt5m = baseNow + 5 * 60_000;
+  assert.equal(computeNextPufferAlarmMs(idleRoom, 0, checkAt5m), baseNow + 10 * 60_000);
+
+  // Active classic turn schedules upcoming fuse swelling stage (or bot plan if earlier)
+  assert.equal(resetRoomForMatch(idleRoom, baseNow, true), true);
+  assert.equal(idleRoom.phase, 'turn');
+  assert.ok(idleRoom.fuse, 'turn has active fuse');
+  const expectedTurnNext =
+    idleRoom.botPlan && idleRoom.botPlan.submitAtMs < idleRoom.fuse!.swellingAtMs
+      ? idleRoom.botPlan.submitAtMs
+      : idleRoom.fuse!.swellingAtMs;
+  assert.equal(computeNextPufferAlarmMs(idleRoom, 1, baseNow + 100), expectedTurnNext);
+}
+
+// Regression test: chunked streaming analytics accumulator matches single-pass aggregateRawAnalyticsRows
+{
+  const combinedRows = [...day1Rows, ...day2Rows];
+  const singlePass = aggregateRawAnalyticsRows('2026-12-30', combinedRows);
+  const acc = createAnalyticsDayAccumulator('2026-12-30');
+  acc.ingest(combinedRows.slice(0, 3));
+  acc.ingest(combinedRows.slice(3, 9));
+  acc.ingest(combinedRows.slice(9));
+  assert.equal(acc.count, combinedRows.length);
+  assert.deepEqual(acc.finalize(), singlePass);
+}
 
 console.log('✅ All CustomKrillion core engine tests passed!');

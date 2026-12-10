@@ -11,6 +11,7 @@ import {
   applyHostOverride,
   beginTurnFromCountdown,
   buildMatchSummary,
+  computeNextPufferAlarmMs,
   computeWaveClaimMode,
   createPufferRoomState,
   packsToPromptStates,
@@ -49,6 +50,7 @@ const MATCHMADE_REMATCH_MS = 10_000;
 
 const DISCONNECT_GRACE_MS = 15_000;
 const IDLE_CLEANUP_MS = 10 * 60_000;
+const IDLE_SOCKET_CLOSE_MS = IDLE_CLEANUP_MS * 2;
 const ROOM_CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 
 export interface PufferRoomMeta {
@@ -383,49 +385,13 @@ export class PufferRoom extends DurableObject<Env> {
   }
 
   private async scheduleNextAlarm(room: PufferRoomState): Promise<void> {
-    const nowMs = Date.now();
-    const candidates: number[] = [];
-
-    if (room.phase === 'lobby' && room.autoStartAtMs > 0) {
-      candidates.push(room.autoStartAtMs);
-    } else if (room.phase === 'countdown' && room.countdownEndsAtMs > 0) {
-      candidates.push(room.countdownEndsAtMs);
-    } else if (room.phase === 'exploding' && room.explodingEndsAtMs > 0) {
-      candidates.push(room.explodingEndsAtMs);
-    } else if (room.phase === 'finished' && room.autoRematchAtMs > 0) {
-      candidates.push(room.autoRematchAtMs);
-    } else if (room.phase === 'turn' && room.fuse) {
-      candidates.push(room.fuse.explodeAtMs);
-      if (room.rules.gameStyle === 'classic') {
-        if (nowMs < room.fuse.swellingAtMs) candidates.push(room.fuse.swellingAtMs);
-        if (nowMs < room.fuse.criticalAtMs) candidates.push(room.fuse.criticalAtMs);
-        if (room.botPlan && room.botPlan.turnSeq === room.turnSeq && nowMs < room.botPlan.submitAtMs) {
-          candidates.push(room.botPlan.submitAtMs);
-        }
-      } else if (room.botPlans.length > 0) {
-        for (const plan of room.botPlans) {
-          if (plan.turnSeq === room.turnSeq && nowMs < plan.submitAtMs && plan.submitAtMs < room.fuse.explodeAtMs) {
-            candidates.push(plan.submitAtMs);
-          }
-        }
-      }
-    }
-
-    // Only schedule disconnect-grace alarms when the deadline hasn't passed yet (alarm() prunes expired humans)
-    for (const p of room.players) {
-      if (p.isBot || p.connected || p.disconnectedAtMs === null) continue;
-      const deadline = p.disconnectedAtMs + DISCONNECT_GRACE_MS;
-      if (deadline > nowMs) {
-        candidates.push(deadline);
-      }
-    }
-
-    const activeSockets = this.ctx.getWebSockets().length;
-    candidates.push(room.lastActivityMs + (activeSockets === 0 ? IDLE_CLEANUP_MS : IDLE_CLEANUP_MS * 2));
-
-    const earliest = Math.min(...candidates);
-    if (Number.isFinite(earliest)) {
-      await this.ctx.storage.setAlarm(Math.max(nowMs + 40, earliest));
+    const nextMs = computeNextPufferAlarmMs(room, this.ctx.getWebSockets().length, Date.now(), {
+      disconnectGraceMs: DISCONNECT_GRACE_MS,
+      idleCleanupMs: IDLE_CLEANUP_MS,
+      idleSocketCloseMs: IDLE_SOCKET_CLOSE_MS,
+    });
+    if (nextMs !== null) {
+      await this.ctx.storage.setAlarm(nextMs);
     }
   }
 
@@ -616,9 +582,18 @@ export class PufferRoom extends DurableObject<Env> {
           gameStyle === 'classic' ? 'Public Classic Pass Arena' : 'Public Simultaneous Blitz Arena';
 
         if (scope === 'dive' && diveCode) {
-          const row = await this.env.DB.prepare('SELECT id, title, config_json FROM dives WHERE id = ?')
-            .bind(diveCode)
-            .first<{ id: string; title: string; config_json: string }>();
+          let row: { id: string; title: string; config_json: string } | null = null;
+          try {
+            row = await this.env.DB.prepare('SELECT id, title, config_json FROM dives WHERE id = ?')
+              .bind(diveCode)
+              .first<{ id: string; title: string; config_json: string }>();
+          } catch {
+            await this.saveMmSlots(slots);
+            return Response.json(
+              { ok: false, error: 'Database temporarily unavailable for linked /d/ quiz.' },
+              { status: 503 }
+            );
+          }
           if (!row) {
             await this.saveMmSlots(slots);
             return Response.json({ ok: false, error: `Quiz /d/${diveCode.toUpperCase()}/ was not found.` }, { status: 404 });
@@ -1527,9 +1502,15 @@ export class PufferRoom extends DurableObject<Env> {
           ws.send(JSON.stringify({ type: 'error', error: 'Enter a valid /d/CODE/ quiz code.' }));
           return;
         }
-        const row = await this.env.DB.prepare('SELECT id, title, config_json FROM dives WHERE id = ?')
-          .bind(cleanCode)
-          .first<{ id: string; title: string; config_json: string }>();
+        let row: { id: string; title: string; config_json: string } | null = null;
+        try {
+          row = await this.env.DB.prepare('SELECT id, title, config_json FROM dives WHERE id = ?')
+            .bind(cleanCode)
+            .first<{ id: string; title: string; config_json: string }>();
+        } catch {
+          ws.send(JSON.stringify({ type: 'error', error: 'Database temporarily unavailable. Try again shortly.' }));
+          return;
+        }
         if (!row) {
           ws.send(JSON.stringify({ type: 'error', error: `Quiz /d/${cleanCode.toUpperCase()}/ was not found.` }));
           return;
@@ -1634,10 +1615,20 @@ export class PufferRoom extends DurableObject<Env> {
     if (!room) return;
     const nowMs = Date.now();
 
-    const activeSockets = this.ctx.getWebSockets().length;
-    if (activeSockets === 0 && nowMs - room.lastActivityMs >= IDLE_CLEANUP_MS) {
+    const sockets = this.ctx.getWebSockets();
+    const activeSockets = sockets.length;
+    const idleExpired =
+      activeSockets === 0
+        ? nowMs - room.lastActivityMs >= IDLE_CLEANUP_MS
+        : nowMs - room.lastActivityMs >= IDLE_SOCKET_CLOSE_MS;
+    if (idleExpired) {
       await this.flushPromotedWords(room);
       if (room.isMatchmade) await this.reportToMatchmaker(room, true);
+      for (const sock of sockets) {
+        try {
+          sock.close(4003, 'Room closed due to inactivity');
+        } catch {}
+      }
       this.room = null;
       await this.ctx.storage.deleteAll();
       return;
@@ -1671,6 +1662,9 @@ export class PufferRoom extends DurableObject<Env> {
         }
         if (resetRoomForMatch(room, nowMs, false)) {
           dirty = true;
+        } else {
+          room.autoStartAtMs = 0;
+          dirty = true;
         }
       }
     }
@@ -1685,6 +1679,9 @@ export class PufferRoom extends DurableObject<Env> {
           addBotToRoom(room, 'varsity', true);
         }
         if (resetRoomForMatch(room, nowMs, false)) {
+          dirty = true;
+        } else {
+          room.autoRematchAtMs = 0;
           dirty = true;
         }
       }
@@ -1714,6 +1711,9 @@ export class PufferRoom extends DurableObject<Env> {
     const hasHumans = room.players.some((p) => !p.isBot);
     if (room.phase === 'exploding' && nowMs >= room.explodingEndsAtMs) {
       if (advanceAfterExplosion(room, nowMs, Math.random, hasHumans)) {
+        dirty = true;
+      } else {
+        room.explodingEndsAtMs = 0;
         dirty = true;
       }
     }

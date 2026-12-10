@@ -147,6 +147,7 @@ async function resolveEffectiveDays(queryD1, fallbackDays) {
 
 function detectSummaryFriction(data, days, effectiveDays = days) {
   const findings = [];
+  const sinceIso = new Date(Date.now() - days * 86400_000).toISOString();
   const ov = data.overview || {};
   const sessions = Number(ov.unique_sessions || 0);
   const dailyAvg = sessions / Math.max(1, effectiveDays);
@@ -171,7 +172,7 @@ function detectSummaryFriction(data, days, effectiveDays = days) {
       threshold: '< 5% at >= 10 finished sessions',
       component: 'src/components/DivePlayer.tsx (DoneView action hierarchy)',
       hypothesis: 'Completed players exit without starting their own dive; audit finished-by-mode split and above-the-fold CTA competition.',
-      sql: `SELECT json_extract(props_json,'$.mode') mode, COUNT(*) fin, COUNT(DISTINCT session_id) s FROM analytics_events WHERE event='dive_finish' AND ts_utc>=datetime('now','-${days} days') GROUP BY mode;`,
+      sql: `SELECT json_extract(props_json,'$.mode') mode, COUNT(*) fin, COUNT(DISTINCT session_id) s FROM analytics_events WHERE event='dive_finish' AND ts_utc>='${sinceIso}' GROUP BY mode;`,
     });
   }
 
@@ -184,7 +185,7 @@ function detectSummaryFriction(data, days, effectiveDays = days) {
       threshold: '< 5% leaderboard submit rate',
       component: 'src/components/DivePlayer.tsx (Friend leaderboard placement)',
       hypothesis: 'Score submission sits below Catch list inside nested scroll; test moving nickname/rank prompt higher or one-tap autofill.',
-      sql: `SELECT e.event, COUNT(*) cnt FROM analytics_events e JOIN (SELECT session_id, MIN(ts_utc) t FROM analytics_events WHERE event='dive_finish' AND ts_utc>=datetime('now','-${days} days') GROUP BY session_id) f ON e.session_id=f.session_id AND e.ts_utc>f.t GROUP BY e.event ORDER BY cnt DESC;`,
+      sql: `SELECT e.event, COUNT(*) cnt FROM analytics_events e JOIN (SELECT session_id, MIN(ts_utc) t FROM analytics_events WHERE event='dive_finish' AND ts_utc>='${sinceIso}' GROUP BY session_id) f ON e.session_id=f.session_id AND e.ts_utc>f.t GROUP BY e.event ORDER BY cnt DESC;`,
     });
   }
 
@@ -199,7 +200,7 @@ function detectSummaryFriction(data, days, effectiveDays = days) {
       threshold: '< 25% edit-to-publish completion',
       component: 'src/components/MakerStudio.tsx',
       hypothesis: 'Creators start editing then abandon before publish; check template overwrite/hesitation or remove friction.',
-      sql: `SELECT COUNT(DISTINCT session_id) edits, COUNT(DISTINCT CASE WHEN session_id IN (SELECT session_id FROM analytics_events WHERE event='maker_publish_success') THEN session_id END) pubs FROM analytics_events WHERE event='maker_first_edit' AND ts_utc>=datetime('now','-${days} days');`,
+      sql: `SELECT COUNT(DISTINCT session_id) edits, COUNT(DISTINCT CASE WHEN session_id IN (SELECT session_id FROM analytics_events WHERE event='maker_publish_success') THEN session_id END) pubs FROM analytics_events WHERE event='maker_first_edit' AND ts_utc>='${sinceIso}';`,
     });
   }
 

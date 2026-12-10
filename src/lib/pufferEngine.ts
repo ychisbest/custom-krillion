@@ -2238,3 +2238,63 @@ export function toPublicRoomSnapshot(state: PufferRoomState): PublicPufferSnapsh
     summary: state.summary ? { ...state.summary } : null,
   };
 }
+
+/**
+ * Computes the next Durable Object alarm timestamp (ms) while guaranteeing a past idle
+ * deadline never causes a 40ms spin loop.
+ */
+export function computeNextPufferAlarmMs(
+  room: PufferRoomState,
+  activeSockets: number,
+  nowMs: number,
+  opts?: {
+    disconnectGraceMs?: number;
+    idleCleanupMs?: number;
+    idleSocketCloseMs?: number;
+  }
+): number | null {
+  const disconnectGraceMs = opts?.disconnectGraceMs ?? 15_000;
+  const idleCleanupMs = opts?.idleCleanupMs ?? 10 * 60_000;
+  const idleSocketCloseMs = opts?.idleSocketCloseMs ?? idleCleanupMs * 2;
+  const candidates: number[] = [];
+
+  if (room.phase === 'lobby' && room.autoStartAtMs > 0) {
+    candidates.push(room.autoStartAtMs);
+  } else if (room.phase === 'countdown' && room.countdownEndsAtMs > 0) {
+    candidates.push(room.countdownEndsAtMs);
+  } else if (room.phase === 'exploding' && room.explodingEndsAtMs > 0) {
+    candidates.push(room.explodingEndsAtMs);
+  } else if (room.phase === 'finished' && room.autoRematchAtMs > 0) {
+    candidates.push(room.autoRematchAtMs);
+  } else if (room.phase === 'turn' && room.fuse) {
+    candidates.push(room.fuse.explodeAtMs);
+    if (room.rules.gameStyle === 'classic') {
+      if (nowMs < room.fuse.swellingAtMs) candidates.push(room.fuse.swellingAtMs);
+      if (nowMs < room.fuse.criticalAtMs) candidates.push(room.fuse.criticalAtMs);
+      if (room.botPlan && room.botPlan.turnSeq === room.turnSeq && nowMs < room.botPlan.submitAtMs) {
+        candidates.push(room.botPlan.submitAtMs);
+      }
+    } else if (room.botPlans.length > 0) {
+      for (const plan of room.botPlans) {
+        if (plan.turnSeq === room.turnSeq && nowMs < plan.submitAtMs && plan.submitAtMs < room.fuse.explodeAtMs) {
+          candidates.push(plan.submitAtMs);
+        }
+      }
+    }
+  }
+
+  for (const p of room.players) {
+    if (p.isBot || p.connected || p.disconnectedAtMs === null) continue;
+    const deadline = p.disconnectedAtMs + disconnectGraceMs;
+    if (deadline > nowMs) {
+      candidates.push(deadline);
+    }
+  }
+
+  const idleDeadline = room.lastActivityMs + (activeSockets === 0 ? idleCleanupMs : idleSocketCloseMs);
+  candidates.push(idleDeadline <= nowMs ? nowMs + disconnectGraceMs : idleDeadline);
+
+  if (candidates.length === 0) return null;
+  const earliest = Math.min(...candidates);
+  return Number.isFinite(earliest) ? Math.max(nowMs + 40, earliest) : null;
+}

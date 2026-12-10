@@ -153,10 +153,14 @@ function bumpBucket<K extends string | number>(
   entry.sessions.add(sessionId);
 }
 
-/** Aggregates raw analytics_events rows into a single compact per-day rollup in one pass. */
-export function aggregateRawAnalyticsRows(day: string, rows: RawAnalyticsRow[]): AnalyticsDayRollup {
-  if (!rows || rows.length === 0) return emptyDayRollup(day);
+export interface AnalyticsDayAccumulator {
+  readonly count: number;
+  ingest(rows: RawAnalyticsRow[]): void;
+  finalize(): AnalyticsDayRollup;
+}
 
+/** Creates a streaming per-day analytics accumulator so chunked D1 scans match single-pass results identically. */
+export function createAnalyticsDayAccumulator(day: string): AnalyticsDayAccumulator {
   interface SessState {
     totalCnt: number;
     nonPassiveCnt: number;
@@ -177,142 +181,170 @@ export function aggregateRawAnalyticsRows(day: string, rows: RawAnalyticsRow[]):
   const scrollMap = new Map<number, Set<string>>();
   const errors: Array<{ ts_utc: string; path: string; device: string; props_json: string }> = [];
 
+  let totalRows = 0;
   let pageViews = 0;
 
-  for (let i = 0; i < rows.length; i += 1) {
-    const r = rows[i];
-    const event = r.event || 'unknown';
-    const sid = r.session_id || 'anon';
-    const isPv = event === 'page_view';
-    if (isPv) pageViews += 1;
+  function ingest(rows: RawAnalyticsRow[]): void {
+    if (!rows || rows.length === 0) return;
 
-    const props = PROPS_PARSE_EVENTS.has(event) ? safeParseProps(r.props_json) : {};
+    for (let i = 0; i < rows.length; i += 1) {
+      const r = rows[i];
+      totalRows += 1;
+      const event = r.event || 'unknown';
+      const sid = r.session_id || 'anon';
+      const isPv = event === 'page_view';
+      if (isPv) pageViews += 1;
 
-    let sess = sessions.get(sid);
-    if (!sess) {
-      sess = {
-        totalCnt: 0,
-        nonPassiveCnt: 0,
-        isReturn: false,
-        isViralEntry: false,
-        isSharedFinish: false,
-      };
-      sessions.set(sid, sess);
-    }
-    sess.totalCnt += 1;
-    if (!PASSIVE_EVENTS.has(event)) sess.nonPassiveCnt += 1;
+      const props = PROPS_PARSE_EVENTS.has(event) ? safeParseProps(r.props_json) : {};
 
-    if (isPv && (props.is_return === true || props.is_return === 1)) {
-      sess.isReturn = true;
-    }
-    if (
-      (isPv || event === 'shared_dive_load') &&
-      ((typeof props.ch === 'string' && props.ch !== '' && props.ch !== 'direct') ||
-        Number(props.gen || 0) >= 1)
-    ) {
-      sess.isViralEntry = true;
-    }
-    if (event === 'dive_finish' && (r.path === '/d/:code/' || props.mode === 'shared')) {
-      sess.isSharedFinish = true;
-    }
-
-    bumpBucket(eventMap, event, sid, false);
-    bumpBucket(routeMap, r.route_group || 'other', sid, isPv);
-
-    if (isPv) {
-      bumpBucket(sourceMap, r.source || 'direct', sid, false);
-      bumpBucket(deviceMap, r.device || 'desktop', sid, false);
-      bumpBucket(countryMap, r.country || 'XX', sid, false);
-    }
-
-    if (event === 'dive_round_complete') {
-      const outcome = String(props.outcome || 'unknown');
-      outcomeMap.set(outcome, (outcomeMap.get(outcome) || 0) + 1);
-    } else if (event === 'maker_template_select') {
-      const tpl = String(props.template_id || 'unknown');
-      templateMap.set(tpl, (templateMap.get(tpl) || 0) + 1);
-    } else if (PACK_EVENTS.has(event)) {
-      const packId = String(props.pack_id || 'unknown');
-      packMap.set(packId, (packMap.get(packId) || 0) + 1);
-    } else if (event === 'scroll_depth') {
-      const pct = Math.trunc(Number(props.pct) || 0);
-      let set = scrollMap.get(pct);
-      if (!set) {
-        set = new Set<string>();
-        scrollMap.set(pct, set);
+      let sess = sessions.get(sid);
+      if (!sess) {
+        sess = {
+          totalCnt: 0,
+          nonPassiveCnt: 0,
+          isReturn: false,
+          isViralEntry: false,
+          isSharedFinish: false,
+        };
+        sessions.set(sid, sess);
       }
-      set.add(sid);
-    } else if (event === 'client_error') {
-      errors.push({
-        ts_utc: r.ts_utc,
-        path: r.path || '/',
-        device: r.device || 'desktop',
-        props_json: r.props_json || '{}',
-      });
+      sess.totalCnt += 1;
+      if (!PASSIVE_EVENTS.has(event)) sess.nonPassiveCnt += 1;
+
+      if (isPv && (props.is_return === true || props.is_return === 1)) {
+        sess.isReturn = true;
+      }
+      if (
+        (isPv || event === 'shared_dive_load') &&
+        ((typeof props.ch === 'string' && props.ch !== '' && props.ch !== 'direct') ||
+          Number(props.gen || 0) >= 1)
+      ) {
+        sess.isViralEntry = true;
+      }
+      if (event === 'dive_finish' && (r.path === '/d/:code/' || props.mode === 'shared')) {
+        sess.isSharedFinish = true;
+      }
+
+      bumpBucket(eventMap, event, sid, false);
+      bumpBucket(routeMap, r.route_group || 'other', sid, isPv);
+
+      if (isPv) {
+        bumpBucket(sourceMap, r.source || 'direct', sid, false);
+        bumpBucket(deviceMap, r.device || 'desktop', sid, false);
+        bumpBucket(countryMap, r.country || 'XX', sid, false);
+      }
+
+      if (event === 'dive_round_complete') {
+        const outcome = String(props.outcome || 'unknown');
+        outcomeMap.set(outcome, (outcomeMap.get(outcome) || 0) + 1);
+      } else if (event === 'maker_template_select') {
+        const tpl = String(props.template_id || 'unknown');
+        templateMap.set(tpl, (templateMap.get(tpl) || 0) + 1);
+      } else if (PACK_EVENTS.has(event)) {
+        const packId = String(props.pack_id || 'unknown');
+        packMap.set(packId, (packMap.get(packId) || 0) + 1);
+      } else if (event === 'scroll_depth') {
+        const pct = Math.trunc(Number(props.pct) || 0);
+        let set = scrollMap.get(pct);
+        if (!set) {
+          set = new Set<string>();
+          scrollMap.set(pct, set);
+        }
+        set.add(sid);
+      } else if (event === 'client_error') {
+        errors.push({
+          ts_utc: r.ts_utc,
+          path: r.path || '/',
+          device: r.device || 'desktop',
+          props_json: r.props_json || '{}',
+        });
+      }
     }
   }
 
-  let engagedSessions = 0;
-  let singleEventSessions = 0;
-  let returningSessions = 0;
-  let viralEntrySessions = 0;
-  let sharedFinishSessions = 0;
+  function finalize(): AnalyticsDayRollup {
+    if (totalRows === 0) return emptyDayRollup(day);
 
-  for (const s of sessions.values()) {
-    if (s.nonPassiveCnt > 0) engagedSessions += 1;
-    if (s.totalCnt <= 1) singleEventSessions += 1;
-    if (s.isReturn) returningSessions += 1;
-    if (s.isViralEntry) viralEntrySessions += 1;
-    if (s.isSharedFinish) sharedFinishSessions += 1;
+    let engagedSessions = 0;
+    let singleEventSessions = 0;
+    let returningSessions = 0;
+    let viralEntrySessions = 0;
+    let sharedFinishSessions = 0;
+
+    for (const s of sessions.values()) {
+      if (s.nonPassiveCnt > 0) engagedSessions += 1;
+      if (s.totalCnt <= 1) singleEventSessions += 1;
+      if (s.isReturn) returningSessions += 1;
+      if (s.isViralEntry) viralEntrySessions += 1;
+      if (s.isSharedFinish) sharedFinishSessions += 1;
+    }
+
+    const sortedErrors = [...errors].sort((a, b) =>
+      a.ts_utc > b.ts_utc ? -1 : a.ts_utc < b.ts_utc ? 1 : 0
+    );
+
+    return {
+      v: 1,
+      day,
+      overview: {
+        total_events: totalRows,
+        unique_sessions: sessions.size,
+        page_views: pageViews,
+        engaged_sessions: engagedSessions,
+        single_event_sessions: singleEventSessions,
+        returning_sessions: returningSessions,
+        viral_entry_sessions: viralEntrySessions,
+        shared_finish_sessions: sharedFinishSessions,
+      },
+      events: Array.from(eventMap.entries())
+        .map(([event, e]) => ({ event, count: e.total, sessions: e.sessions.size }))
+        .sort((a, b) => b.count - a.count || a.event.localeCompare(b.event)),
+      routes: Array.from(routeMap.entries())
+        .map(([route_group, e]) => ({ route_group, sessions: e.sessions.size, views: e.selected }))
+        .sort((a, b) => b.views - a.views || b.sessions - a.sessions || a.route_group.localeCompare(b.route_group)),
+      sources: Array.from(sourceMap.entries())
+        .map(([source, e]) => ({ source, sessions: e.sessions.size, events: e.total }))
+        .sort((a, b) => b.sessions - a.sessions || b.events - a.events || a.source.localeCompare(b.source)),
+      devices: Array.from(deviceMap.entries())
+        .map(([device, e]) => ({ device, sessions: e.sessions.size, views: e.total }))
+        .sort((a, b) => b.sessions - a.sessions || b.views - a.views || a.device.localeCompare(b.device)),
+      countries: Array.from(countryMap.entries())
+        .map(([country, e]) => ({ country, sessions: e.sessions.size, views: e.total }))
+        .sort((a, b) => b.sessions - a.sessions || b.views - a.views || a.country.localeCompare(b.country))
+        .slice(0, 30),
+      outcomes: Array.from(outcomeMap.entries())
+        .map(([outcome, count]) => ({ outcome, count }))
+        .sort((a, b) => b.count - a.count || a.outcome.localeCompare(b.outcome)),
+      templates: Array.from(templateMap.entries())
+        .map(([template_id, count]) => ({ template_id, count }))
+        .sort((a, b) => b.count - a.count || a.template_id.localeCompare(b.template_id))
+        .slice(0, 15),
+      packs: Array.from(packMap.entries())
+        .map(([pack_id, count]) => ({ pack_id, count }))
+        .sort((a, b) => b.count - a.count || a.pack_id.localeCompare(b.pack_id))
+        .slice(0, 20),
+      scroll: Array.from(scrollMap.entries())
+        .map(([pct, set]) => ({ pct, sessions: set.size }))
+        .sort((a, b) => a.pct - b.pct),
+      errors: sortedErrors.slice(0, 20),
+    };
   }
-
-  errors.sort((a, b) => (a.ts_utc > b.ts_utc ? -1 : a.ts_utc < b.ts_utc ? 1 : 0));
 
   return {
-    v: 1,
-    day,
-    overview: {
-      total_events: rows.length,
-      unique_sessions: sessions.size,
-      page_views: pageViews,
-      engaged_sessions: engagedSessions,
-      single_event_sessions: singleEventSessions,
-      returning_sessions: returningSessions,
-      viral_entry_sessions: viralEntrySessions,
-      shared_finish_sessions: sharedFinishSessions,
+    get count() {
+      return totalRows;
     },
-    events: Array.from(eventMap.entries())
-      .map(([event, e]) => ({ event, count: e.total, sessions: e.sessions.size }))
-      .sort((a, b) => b.count - a.count || a.event.localeCompare(b.event)),
-    routes: Array.from(routeMap.entries())
-      .map(([route_group, e]) => ({ route_group, sessions: e.sessions.size, views: e.selected }))
-      .sort((a, b) => b.views - a.views || b.sessions - a.sessions || a.route_group.localeCompare(b.route_group)),
-    sources: Array.from(sourceMap.entries())
-      .map(([source, e]) => ({ source, sessions: e.sessions.size, events: e.total }))
-      .sort((a, b) => b.sessions - a.sessions || b.events - a.events || a.source.localeCompare(b.source)),
-    devices: Array.from(deviceMap.entries())
-      .map(([device, e]) => ({ device, sessions: e.sessions.size, views: e.total }))
-      .sort((a, b) => b.sessions - a.sessions || b.views - a.views || a.device.localeCompare(b.device)),
-    countries: Array.from(countryMap.entries())
-      .map(([country, e]) => ({ country, sessions: e.sessions.size, views: e.total }))
-      .sort((a, b) => b.sessions - a.sessions || b.views - a.views || a.country.localeCompare(b.country))
-      .slice(0, 30),
-    outcomes: Array.from(outcomeMap.entries())
-      .map(([outcome, count]) => ({ outcome, count }))
-      .sort((a, b) => b.count - a.count || a.outcome.localeCompare(b.outcome)),
-    templates: Array.from(templateMap.entries())
-      .map(([template_id, count]) => ({ template_id, count }))
-      .sort((a, b) => b.count - a.count || a.template_id.localeCompare(b.template_id))
-      .slice(0, 15),
-    packs: Array.from(packMap.entries())
-      .map(([pack_id, count]) => ({ pack_id, count }))
-      .sort((a, b) => b.count - a.count || a.pack_id.localeCompare(b.pack_id))
-      .slice(0, 20),
-    scroll: Array.from(scrollMap.entries())
-      .map(([pct, set]) => ({ pct, sessions: set.size }))
-      .sort((a, b) => a.pct - b.pct),
-    errors: errors.slice(0, 20),
+    ingest,
+    finalize,
   };
+}
+
+/** Aggregates raw analytics_events rows into a single compact per-day rollup in one pass. */
+export function aggregateRawAnalyticsRows(day: string, rows: RawAnalyticsRow[]): AnalyticsDayRollup {
+  if (!rows || rows.length === 0) return emptyDayRollup(day);
+  const acc = createAnalyticsDayAccumulator(day);
+  acc.ingest(rows);
+  return acc.finalize();
 }
 
 /** Merges multiple per-day rollups into an aggregate multi-day window preserving limits and sort orders. */

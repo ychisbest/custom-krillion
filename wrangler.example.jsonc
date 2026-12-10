@@ -45,5 +45,8 @@
       "database_id": "<YOUR_CLOUDFLARE_D1_DATABASE_ID>",
       "migrations_dir": "migrations"
     }
-  ]
+  ],
+  "triggers": {
+    "crons": ["15 3 * * *"]
+  }
 }

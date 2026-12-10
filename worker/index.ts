@@ -1,6 +1,6 @@
 import { diveConfigToPufferPacks } from '../src/data/pufferPacks.ts';
 import {
-  aggregateRawAnalyticsRows,
+  createAnalyticsDayAccumulator,
   formatUtcDay,
   listUtcDaysInRange,
   mergeDayRollups,
@@ -93,6 +93,7 @@ const MIRROR_EVENTS = new Set([
 ]);
 
 let schemaReady = false;
+let schemaPromise: Promise<void> | null = null;
 
 async function ensureColumn(
   db: D1Database,
@@ -111,81 +112,91 @@ async function ensureColumn(
 
 async function ensureSchema(db: D1Database): Promise<void> {
   if (schemaReady) return;
-  await db.batch([
-    db.prepare(`CREATE TABLE IF NOT EXISTS dives (
-      id TEXT PRIMARY KEY,
-      edit_token_hash TEXT NOT NULL,
-      title TEXT NOT NULL,
-      creator_name TEXT NOT NULL DEFAULT 'Diver',
-      config_json TEXT NOT NULL,
-      visibility TEXT NOT NULL DEFAULT 'unlisted',
-      plays INTEGER NOT NULL DEFAULT 0,
-      parent_dive_id TEXT,
-      root_dive_id TEXT,
-      gen INTEGER NOT NULL DEFAULT 0,
-      share_channel TEXT NOT NULL DEFAULT 'direct',
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-    )`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS scores (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      dive_id TEXT NOT NULL,
-      player_name TEXT NOT NULL,
-      depth INTEGER NOT NULL,
-      score INTEGER NOT NULL,
-      grid_text TEXT NOT NULL DEFAULT '',
-      funny_miss TEXT NOT NULL DEFAULT '',
-      client_run_id TEXT,
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
-    )`),
-    db.prepare(`CREATE INDEX IF NOT EXISTS idx_scores_dive_rank ON scores(dive_id, depth DESC, score DESC, id ASC)`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS missed_answers (
-      dive_id TEXT NOT NULL,
-      prompt_idx INTEGER NOT NULL,
-      word TEXT NOT NULL,
-      display_word TEXT NOT NULL,
-      hits INTEGER NOT NULL DEFAULT 1,
-      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-      PRIMARY KEY (dive_id, prompt_idx, word)
-    )`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS rate_limits (
-      bucket_key TEXT PRIMARY KEY,
-      hits INTEGER NOT NULL DEFAULT 1,
-      window_start INTEGER NOT NULL
-    )`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS analytics_events (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      ts_utc TEXT NOT NULL,
-      session_id TEXT NOT NULL,
-      event TEXT NOT NULL,
-      path TEXT NOT NULL DEFAULT '/',
-      route_group TEXT NOT NULL DEFAULT 'other',
-      source TEXT NOT NULL DEFAULT 'direct',
-      device TEXT NOT NULL DEFAULT 'desktop',
-      country TEXT NOT NULL DEFAULT 'XX',
-      props_json TEXT NOT NULL DEFAULT '{}'
-    )`),
-    db.prepare(`CREATE INDEX IF NOT EXISTS idx_analytics_ts_event ON analytics_events(ts_utc, event)`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS analytics_daily_snapshots (
-      day TEXT PRIMARY KEY,
-      payload_json TEXT NOT NULL,
-      computed_at TEXT NOT NULL DEFAULT (datetime('now'))
-    )`),
-  ]);
+  if (schemaPromise) return schemaPromise;
+  schemaPromise = (async () => {
+    try {
+      await db.batch([
+        db.prepare(`CREATE TABLE IF NOT EXISTS dives (
+          id TEXT PRIMARY KEY,
+          edit_token_hash TEXT NOT NULL,
+          title TEXT NOT NULL,
+          creator_name TEXT NOT NULL DEFAULT 'Diver',
+          config_json TEXT NOT NULL,
+          visibility TEXT NOT NULL DEFAULT 'unlisted',
+          plays INTEGER NOT NULL DEFAULT 0,
+          parent_dive_id TEXT,
+          root_dive_id TEXT,
+          gen INTEGER NOT NULL DEFAULT 0,
+          share_channel TEXT NOT NULL DEFAULT 'direct',
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )`),
+        db.prepare(`CREATE TABLE IF NOT EXISTS scores (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          dive_id TEXT NOT NULL,
+          player_name TEXT NOT NULL,
+          depth INTEGER NOT NULL,
+          score INTEGER NOT NULL,
+          grid_text TEXT NOT NULL DEFAULT '',
+          funny_miss TEXT NOT NULL DEFAULT '',
+          client_run_id TEXT,
+          created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )`),
+        db.prepare(`CREATE INDEX IF NOT EXISTS idx_scores_dive_rank ON scores(dive_id, depth DESC, score DESC, id ASC)`),
+        db.prepare(`CREATE TABLE IF NOT EXISTS missed_answers (
+          dive_id TEXT NOT NULL,
+          prompt_idx INTEGER NOT NULL,
+          word TEXT NOT NULL,
+          display_word TEXT NOT NULL,
+          hits INTEGER NOT NULL DEFAULT 1,
+          updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+          PRIMARY KEY (dive_id, prompt_idx, word)
+        )`),
+        db.prepare(`CREATE TABLE IF NOT EXISTS rate_limits (
+          bucket_key TEXT PRIMARY KEY,
+          hits INTEGER NOT NULL DEFAULT 1,
+          window_start INTEGER NOT NULL
+        )`),
+        db.prepare(`CREATE TABLE IF NOT EXISTS analytics_events (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          ts_utc TEXT NOT NULL,
+          session_id TEXT NOT NULL,
+          event TEXT NOT NULL,
+          path TEXT NOT NULL DEFAULT '/',
+          route_group TEXT NOT NULL DEFAULT 'other',
+          source TEXT NOT NULL DEFAULT 'direct',
+          device TEXT NOT NULL DEFAULT 'desktop',
+          country TEXT NOT NULL DEFAULT 'XX',
+          props_json TEXT NOT NULL DEFAULT '{}'
+        )`),
+        db.prepare(`CREATE INDEX IF NOT EXISTS idx_analytics_ts_event ON analytics_events(ts_utc, event)`),
+        db.prepare(`CREATE TABLE IF NOT EXISTS analytics_daily_snapshots (
+          day TEXT PRIMARY KEY,
+          payload_json TEXT NOT NULL,
+          computed_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )`),
+      ]);
 
-  // Self-heal pre-0004 schemas cleanly on first boot
-  await ensureColumn(db, 'dives', 'parent_dive_id', 'TEXT');
-  await ensureColumn(db, 'dives', 'root_dive_id', 'TEXT');
-  await ensureColumn(db, 'dives', 'gen', 'INTEGER NOT NULL DEFAULT 0');
-  await ensureColumn(db, 'dives', 'share_channel', "TEXT NOT NULL DEFAULT 'direct'");
-  await ensureColumn(db, 'scores', 'client_run_id', 'TEXT');
+      // Self-heal pre-0004 schemas cleanly on first boot
+      await ensureColumn(db, 'dives', 'parent_dive_id', 'TEXT');
+      await ensureColumn(db, 'dives', 'root_dive_id', 'TEXT');
+      await ensureColumn(db, 'dives', 'gen', 'INTEGER NOT NULL DEFAULT 0');
+      await ensureColumn(db, 'dives', 'share_channel', "TEXT NOT NULL DEFAULT 'direct'");
+      await ensureColumn(db, 'scores', 'client_run_id', 'TEXT');
 
-  await db.batch([
-    db.prepare(`CREATE INDEX IF NOT EXISTS idx_dives_lineage ON dives(root_dive_id, parent_dive_id)`),
-    db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_scores_dive_run ON scores(dive_id, client_run_id) WHERE client_run_id IS NOT NULL`),
-  ]);
+      await db.batch([
+        db.prepare(`CREATE INDEX IF NOT EXISTS idx_dives_visibility_plays ON dives(visibility, plays DESC)`),
+        db.prepare(`CREATE INDEX IF NOT EXISTS idx_dives_created_at ON dives(created_at)`),
+        db.prepare(`CREATE INDEX IF NOT EXISTS idx_dives_lineage ON dives(root_dive_id, parent_dive_id)`),
+        db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_scores_dive_run ON scores(dive_id, client_run_id) WHERE client_run_id IS NOT NULL`),
+      ]);
 
-  schemaReady = true;
+      schemaReady = true;
+    } finally {
+      schemaPromise = null;
+    }
+  })();
+  return schemaPromise;
 }
 
 function randomChars(len: number): string {
@@ -546,6 +557,11 @@ async function handleAnalyticsIngest(
     return new Response(null, { status: 204 });
   }
 
+  const ip = getClientIp(request);
+  if (!checkMemoryRateLimit(`ev:${ip}`, 360, 3600_000)) {
+    return new Response(null, { status: 204 });
+  }
+
   const rawText = await request.text();
   if (!rawText || rawText.length > 24_000) {
     return new Response(null, { status: 204 });
@@ -637,8 +653,14 @@ async function handleAnalyticsIngest(
   return new Response(null, { status: 204 });
 }
 
-const ANALYTICS_SINGLE_PASS_LIMIT = 25_000;
+const ANALYTICS_CHUNK_SIZE = 10_000;
+const ANALYTICS_MAX_CHUNKS = 10;
 const MAX_SNAPSHOT_BACKFILL_DAYS = 14;
+const RAW_RETENTION_DAYS = 35;
+
+interface RawAnalyticsCursorRow extends RawAnalyticsRow {
+  id: number;
+}
 
 /** Fallback SQL aggregator used only when a single UTC day exceeds ANALYTICS_SINGLE_PASS_LIMIT raw rows. */
 async function computeRangeRollupSqlFallback(
@@ -843,28 +865,71 @@ async function computeRangeRollupSqlFallback(
   };
 }
 
-/** Reads a single time window with one D1 range scan and falls back to SQL only above 25k events. */
+/** Reads a single time window in bounded index-ordered cursor chunks and falls back to SQL only above 100k events. */
 async function computeRangeRollup(
   db: D1Database,
   startIso: string,
   endIso: string,
   dayLabel: string
 ): Promise<AnalyticsDayRollup> {
-  const res = await db
-    .prepare(
-      `SELECT ts_utc, session_id, event, path, route_group, source, device, country, props_json
-       FROM analytics_events
-       WHERE ts_utc >= ? AND ts_utc < ?
-       LIMIT ?`
-    )
-    .bind(startIso, endIso, ANALYTICS_SINGLE_PASS_LIMIT + 1)
-    .all<RawAnalyticsRow>();
+  const acc = createAnalyticsDayAccumulator(dayLabel);
+  let lastTs = '';
+  let lastEvent = '';
+  let lastId = 0;
 
-  const rows = res.results || [];
-  if (rows.length > ANALYTICS_SINGLE_PASS_LIMIT) {
-    return computeRangeRollupSqlFallback(db, startIso, endIso, dayLabel);
+  for (let chunk = 0; chunk < ANALYTICS_MAX_CHUNKS; chunk += 1) {
+    const res =
+      chunk === 0
+        ? await db
+            .prepare(
+              `SELECT id, ts_utc, session_id, event, path, route_group, source, device, country, props_json
+               FROM analytics_events
+               WHERE ts_utc >= ? AND ts_utc < ?
+               ORDER BY ts_utc ASC, event ASC, id ASC
+               LIMIT ?`
+            )
+            .bind(startIso, endIso, ANALYTICS_CHUNK_SIZE)
+            .all<RawAnalyticsCursorRow>()
+        : await db
+            .prepare(
+              `SELECT id, ts_utc, session_id, event, path, route_group, source, device, country, props_json
+               FROM analytics_events
+               WHERE ts_utc >= ? AND ts_utc < ?
+                 AND (
+                   ts_utc > ?
+                   OR (ts_utc = ? AND event > ?)
+                   OR (ts_utc = ? AND event = ? AND id > ?)
+                 )
+               ORDER BY ts_utc ASC, event ASC, id ASC
+               LIMIT ?`
+            )
+            .bind(
+              lastTs,
+              endIso,
+              lastTs,
+              lastTs,
+              lastEvent,
+              lastTs,
+              lastEvent,
+              lastId,
+              ANALYTICS_CHUNK_SIZE
+            )
+            .all<RawAnalyticsCursorRow>();
+
+    const rows = res.results || [];
+    if (rows.length > 0) {
+      acc.ingest(rows);
+      const last = rows[rows.length - 1];
+      lastTs = last.ts_utc;
+      lastEvent = last.event;
+      lastId = Number(last.id || 0);
+    }
+    if (rows.length < ANALYTICS_CHUNK_SIZE) {
+      return acc.finalize();
+    }
   }
-  return aggregateRawAnalyticsRows(dayLabel, rows);
+
+  return computeRangeRollupSqlFallback(db, startIso, endIso, dayLabel);
 }
 
 async function handleAnalyticsSummary(
@@ -919,6 +984,7 @@ async function handleAnalyticsSummary(
     let agg: AnalyticsDayRollup;
     let cachedDays = 0;
     let backfilledDays = 0;
+    let missingDaysRemaining = 0;
 
     if (days === 1) {
       since = new Date(nowMs - 86_400_000).toISOString();
@@ -973,6 +1039,7 @@ async function handleAnalyticsSummary(
           .bind(d, JSON.stringify(dayRollup), new Date().toISOString())
           .run();
       }
+      missingDaysRemaining = Math.max(0, missingDays.length - backfilledDays);
 
       const todayRollup = await computeRangeRollup(
         env.DB,
@@ -988,6 +1055,7 @@ async function handleAnalyticsSummary(
       rollups.push(todayRollup);
       agg = mergeDayRollups(rollups, `${startDay}..${todayDay}`);
     }
+    const isPartial = missingDaysRemaining > 0;
 
     const sinceSqlite = since.slice(0, 19).replace('T', ' ');
     const [diveLineageRow, channelRows] = await Promise.all([
@@ -1050,6 +1118,8 @@ async function handleAnalyticsSummary(
       cache_meta: {
         cached_days: cachedDays,
         backfilled_days: backfilledDays,
+        missing_days_remaining: missingDaysRemaining,
+        partial: isPartial,
       },
       overview: {
         total_events: agg.overview.total_events,
@@ -1142,7 +1212,7 @@ async function handleAnalyticsSummary(
     };
 
     const jsonText = JSON.stringify(payload);
-    if (cache) {
+    if (cache && !isPartial) {
       try {
         ctx.waitUntil(
           cache.put(
@@ -1164,7 +1234,7 @@ async function handleAnalyticsSummary(
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
         'Cache-Control': 'no-store',
-        'X-Analytics-Cache': 'MISS',
+        'X-Analytics-Cache': isPartial ? 'BYPASS-PARTIAL' : 'MISS',
       },
     });
   } catch (err) {
@@ -1188,6 +1258,96 @@ function shortRedirectResponse(location: string): Response {
       'Cache-Control': 'no-store',
     },
   });
+}
+
+async function runScheduledMaintenance(env: Env): Promise<void> {
+  await ensureSchema(env.DB);
+
+  const nowMs = Date.now();
+  const yesterdayDay = formatUtcDay(nowMs - 86_400_000);
+  const existingYesterday = await env.DB.prepare(
+    'SELECT day FROM analytics_daily_snapshots WHERE day = ?'
+  )
+    .bind(yesterdayDay)
+    .first<{ day: string }>();
+
+  if (!existingYesterday) {
+    const rollup = await computeRangeRollup(
+      env.DB,
+      `${yesterdayDay}T00:00:00.000Z`,
+      `${nextUtcDay(yesterdayDay)}T00:00:00.000Z`,
+      yesterdayDay
+    );
+    await env.DB.prepare(
+      `INSERT OR REPLACE INTO analytics_daily_snapshots (day, payload_json, computed_at)
+       VALUES (?, ?, ?)`
+    )
+      .bind(yesterdayDay, JSON.stringify(rollup), new Date().toISOString())
+      .run();
+  }
+
+  const cutoffHourBucket = Math.floor(nowMs / 3600_000) - 48;
+  await env.DB.prepare('DELETE FROM rate_limits WHERE window_start < ?')
+    .bind(cutoffHourBucket)
+    .run();
+
+  const retentionCutoffDay = formatUtcDay(nowMs - RAW_RETENTION_DAYS * 86_400_000);
+  const firstRow = await env.DB.prepare(
+    'SELECT ts_utc FROM analytics_events ORDER BY ts_utc ASC LIMIT 1'
+  ).first<{ ts_utc: string }>();
+  const earliestDay = firstRow?.ts_utc ? String(firstRow.ts_utc).slice(0, 10) : '';
+
+  if (earliestDay && earliestDay < retentionCutoffDay) {
+    const candidateDays = listUtcDaysInRange(earliestDay, retentionCutoffDay).slice(0, 7);
+    if (candidateDays.length > 0) {
+      const snapRows = await env.DB.prepare(
+        `SELECT day FROM analytics_daily_snapshots WHERE day >= ? AND day < ?`
+      )
+        .bind(candidateDays[0], retentionCutoffDay)
+        .all<{ day: string }>();
+      const snapSet = new Set((snapRows.results || []).map((r) => r.day));
+
+      for (const d of candidateDays) {
+        if (!snapSet.has(d)) {
+          const dayRollup = await computeRangeRollup(
+            env.DB,
+            `${d}T00:00:00.000Z`,
+            `${nextUtcDay(d)}T00:00:00.000Z`,
+            d
+          );
+          await env.DB.prepare(
+            `INSERT OR REPLACE INTO analytics_daily_snapshots (day, payload_json, computed_at)
+             VALUES (?, ?, ?)`
+          )
+            .bind(d, JSON.stringify(dayRollup), new Date().toISOString())
+            .run();
+          snapSet.add(d);
+        }
+      }
+
+      let safeDeleteBeforeDay = earliestDay;
+      for (const d of candidateDays) {
+        if (!snapSet.has(d)) break;
+        safeDeleteBeforeDay = nextUtcDay(d);
+      }
+
+      if (safeDeleteBeforeDay > earliestDay) {
+        const deleteBeforeIso = `${safeDeleteBeforeDay}T00:00:00.000Z`;
+        for (let batch = 0; batch < 4; batch += 1) {
+          const delRes = await env.DB.prepare(
+            `DELETE FROM analytics_events
+             WHERE id IN (
+               SELECT id FROM analytics_events WHERE ts_utc < ? ORDER BY ts_utc ASC LIMIT 5000
+             )`
+          )
+            .bind(deleteBeforeIso)
+            .run();
+          const changes = Number(delRes.meta?.changes || 0);
+          if (changes < 5000) break;
+        }
+      }
+    }
+  }
 }
 
 export default {
@@ -1652,209 +1812,48 @@ export default {
 
       try {
         await ensureSchema(env.DB);
-      } catch {
-        return jsonResp({ ok: false, error: 'Database unavailable' }, 503);
-      }
 
-      if (pathname === '/api/featured' && request.method === 'GET') {
-        const rows = await env.DB.prepare(
-          `SELECT id, title, creator_name AS creatorName, plays, created_at AS createdAt
-           FROM dives WHERE visibility = 'featured' ORDER BY plays DESC LIMIT 12`
-        ).all();
-        return jsonResp(
-          { ok: true, items: rows.results || [] },
-          200,
-          { 'Cache-Control': 'public, max-age=300' }
-        );
-      }
-
-      // POST /api/dives
-      if (pathname === '/api/dives' && request.method === 'POST') {
-        const ip = getClientIp(request);
-        const allowed = await checkRateLimit(env.DB, 'create_dive', ip, 20);
-        if (!allowed) {
-          return jsonResp({ ok: false, error: 'Rate limit reached (max 20 dives/hour). Try again soon.' }, 429);
+        if (pathname === '/api/featured' && request.method === 'GET') {
+          const rows = await env.DB.prepare(
+            `SELECT id, title, creator_name AS creatorName, plays, created_at AS createdAt
+             FROM dives WHERE visibility = 'featured' ORDER BY plays DESC LIMIT 12`
+          ).all();
+          return jsonResp(
+            { ok: true, items: rows.results || [] },
+            200,
+            { 'Cache-Control': 'public, max-age=300' }
+          );
         }
 
-        const rawText = await request.text();
-        if (rawText.length > MAX_DIVE_RAW_BODY_CHARS) {
-          return jsonResp({ ok: false, error: 'Dive configuration exceeds 128KB limit.' }, 413);
-        }
-        let body: {
-          config?: unknown;
-          parentDiveId?: unknown;
-          shareChannel?: unknown;
-          seedScore?: RawScoreInput;
-        } = {};
-        try {
-          body = JSON.parse(rawText);
-        } catch {
-          return jsonResp({ ok: false, error: 'Invalid JSON body.' }, 400);
-        }
-
-        const normalized = normalizeImportedDiveJson(body.config ?? body);
-        if (!normalized) {
-          return jsonResp({ ok: false, error: 'Dive requires a title and at least 1 valid prompt with answers.' }, 400);
-        }
-
-        if (containsBlockedContent(normalized.title, false) || containsBlockedContent(normalized.creatorName || '', false)) {
-          return jsonResp({ ok: false, error: 'Title contains blocked terms.' }, 400);
-        }
-
-        const configJson = JSON.stringify(normalized);
-        if (configJson.length > MAX_DIVE_CONFIG_JSON_CHARS) {
-          return jsonResp({ ok: false, error: 'Normalized dive config exceeds 128KB limit.' }, 413);
-        }
-
-        let id = randomChars(6);
-        for (let attempt = 0; attempt < 5; attempt++) {
-          const exists = await env.DB.prepare('SELECT id FROM dives WHERE id = ?').bind(id).first();
-          if (!exists) break;
-          id = randomChars(7);
-        }
-
-        // Server-verified viral lineage resolution (prevents client spoofing)
-        const reqParentId = sanitizeCodeParam(body.parentDiveId);
-        const shareChannel = sanitizeChannel(body.shareChannel || 'direct');
-        let parentId: string | null = null;
-        let rootId = id;
-        let gen = 0;
-
-        if (reqParentId && reqParentId !== id) {
-          const parentRow = await env.DB.prepare(
-            'SELECT id, root_dive_id, gen FROM dives WHERE id = ?'
-          )
-            .bind(reqParentId)
-            .first<{ id: string; root_dive_id: string | null; gen: number }>();
-          if (parentRow) {
-            parentId = parentRow.id;
-            rootId = parentRow.root_dive_id || parentRow.id;
-            gen = Math.min(10, Math.max(0, Number(parentRow.gen || 0)) + 1);
-          }
-        }
-
-        const editToken = randomChars(28);
-        const editTokenHash = await sha256Hex(editToken);
-
-        await env.DB.prepare(
-          `INSERT INTO dives (
-             id, edit_token_hash, title, creator_name, config_json, visibility,
-             parent_dive_id, root_dive_id, gen, share_channel
-           )
-           VALUES (?, ?, ?, ?, ?, 'unlisted', ?, ?, ?, ?)`
-        )
-          .bind(
-            id,
-            editTokenHash,
-            normalized.title,
-            normalized.creatorName || 'Diver',
-            configJson,
-            parentId,
-            rootId,
-            gen,
-            shareChannel
-          )
-          .run();
-
-        if (body.seedScore && typeof body.seedScore === 'object') {
-          const seeded = sanitizeScorePayload(body.seedScore, normalized.creatorName || 'Challenger');
-          if (seeded.depth > 0) {
-            await env.DB.prepare(
-              `INSERT OR IGNORE INTO scores (dive_id, player_name, depth, score, grid_text, funny_miss, client_run_id)
-               VALUES (?, ?, ?, ?, ?, ?, ?)`
-            )
-              .bind(id, seeded.safeName, seeded.depth, seeded.score, seeded.gridText, seeded.funnyMiss, `seed_${id}`)
-              .run();
-          }
-        }
-
-        return jsonResp({
-          ok: true,
-          id,
-          editToken,
-          shareUrl: `/d/${id}/`,
-          lineage: {
-            diveId: id,
-            parentId,
-            rootId,
-            gen,
-            ch: shareChannel,
-          },
-        });
-      }
-
-      // Match /api/dives/:id, /api/dives/:id/scores, /api/dives/:id/stats
-      const diveRoute = pathname.match(/^\/api\/dives\/([A-Za-z0-9_-]{4,16})(?:\/(scores|stats))?$/);
-      if (diveRoute) {
-        const diveId = diveRoute[1].toLowerCase();
-        const subAction = diveRoute[2] || '';
-
-        if (!subAction && request.method === 'GET') {
-          const row = await readDiveCached(env, ctx, diveId);
-          if (!row) {
-            return jsonResp({ ok: false, error: 'Dive not found' }, 404);
-          }
-
-          const ua = request.headers.get('User-Agent') || '';
-          const nextPlays = bumpDivePlaysAsync(env, ctx, diveId, row.plays, ua);
-
-          return jsonResp({
-            ok: true,
-            dive: {
-              id: row.id,
-              title: row.title,
-              creatorName: row.creator_name,
-              plays: nextPlays,
-              createdAt: row.created_at,
-              config: JSON.parse(row.config_json),
-              lineage: {
-                diveId: row.id,
-                parentId: row.parent_dive_id || null,
-                rootId: row.root_dive_id || row.id,
-                gen: Number(row.gen || 0),
-                ch: row.share_channel || 'direct',
-              },
-            },
-          });
-        }
-
-        if (!subAction && request.method === 'PATCH') {
-          const providedToken = (request.headers.get('X-Edit-Token') || '').trim();
-          if (!providedToken) {
-            return jsonResp({ ok: false, error: 'Missing X-Edit-Token header' }, 401);
-          }
-
-          const row = await env.DB.prepare('SELECT edit_token_hash FROM dives WHERE id = ?')
-            .bind(diveId)
-            .first<{ edit_token_hash: string }>();
-
-          if (!row) {
-            return jsonResp({ ok: false, error: 'Dive not found' }, 404);
-          }
-
-          const providedHash = await sha256Hex(providedToken);
-          if (!timingSafeHexEqual(providedHash, row.edit_token_hash)) {
-            return jsonResp({ ok: false, error: 'Invalid creator edit token' }, 403);
+        // POST /api/dives
+        if (pathname === '/api/dives' && request.method === 'POST') {
+          const ip = getClientIp(request);
+          const allowed = await checkRateLimit(env.DB, 'create_dive', ip, 20);
+          if (!allowed) {
+            return jsonResp({ ok: false, error: 'Rate limit reached (max 20 dives/hour). Try again soon.' }, 429);
           }
 
           const rawText = await request.text();
           if (rawText.length > MAX_DIVE_RAW_BODY_CHARS) {
-            return jsonResp({ ok: false, error: 'Config exceeds 128KB limit.' }, 413);
+            return jsonResp({ ok: false, error: 'Dive configuration exceeds 128KB limit.' }, 413);
           }
-
           let body: {
             config?: unknown;
-            clearMissed?: { promptIdx?: number; word?: string };
+            parentDiveId?: unknown;
+            shareChannel?: unknown;
+            seedScore?: RawScoreInput;
           } = {};
           try {
             body = JSON.parse(rawText);
           } catch {
             return jsonResp({ ok: false, error: 'Invalid JSON body.' }, 400);
           }
+
           const normalized = normalizeImportedDiveJson(body.config ?? body);
           if (!normalized) {
-            return jsonResp({ ok: false, error: 'Invalid dive configuration' }, 400);
+            return jsonResp({ ok: false, error: 'Dive requires a title and at least 1 valid prompt with answers.' }, 400);
           }
+
           if (containsBlockedContent(normalized.title, false) || containsBlockedContent(normalized.creatorName || '', false)) {
             return jsonResp({ ok: false, error: 'Title contains blocked terms.' }, 400);
           }
@@ -1864,172 +1863,340 @@ export default {
             return jsonResp({ ok: false, error: 'Normalized dive config exceeds 128KB limit.' }, 413);
           }
 
-          await env.DB.prepare(
-            `UPDATE dives SET title = ?, creator_name = ?, config_json = ?, updated_at = datetime('now')
-             WHERE id = ?`
-          )
-            .bind(
-              normalized.title,
-              normalized.creatorName || 'Diver',
-              configJson,
-              diveId
+          let id = randomChars(6);
+          for (let attempt = 0; attempt < 5; attempt++) {
+            const exists = await env.DB.prepare('SELECT id FROM dives WHERE id = ?').bind(id).first();
+            if (!exists) break;
+            id = randomChars(7);
+          }
+
+          // Server-verified viral lineage resolution (prevents client spoofing)
+          const reqParentId = sanitizeCodeParam(body.parentDiveId);
+          const shareChannel = sanitizeChannel(body.shareChannel || 'direct');
+          let parentId: string | null = null;
+          let rootId = id;
+          let gen = 0;
+
+          if (reqParentId && reqParentId !== id) {
+            const parentRow = await env.DB.prepare(
+              'SELECT id, root_dive_id, gen FROM dives WHERE id = ?'
             )
-            .run();
-
-          if (
-            body.clearMissed &&
-            typeof body.clearMissed.promptIdx === 'number' &&
-            typeof body.clearMissed.word === 'string'
-          ) {
-            await env.DB.prepare(
-              'DELETE FROM missed_answers WHERE dive_id = ? AND prompt_idx = ? AND word = ?'
-            )
-              .bind(diveId, body.clearMissed.promptIdx, body.clearMissed.word)
-              .run();
-          }
-
-          await invalidateDiveEdgeCaches(diveId);
-          return jsonResp({ ok: true, id: diveId });
-        }
-
-        if (subAction === 'stats' && request.method === 'GET') {
-          const bypassCache = url.searchParams.get('fresh') === '1';
-          const cache = getEdgeCache();
-          const statsKey = statsCacheRequest(diveId);
-          if (!bypassCache && cache) {
-            try {
-              const hit = await cache.match(statsKey);
-              if (hit) {
-                return new Response(hit.body, {
-                  status: 200,
-                  headers: {
-                    'Content-Type': 'application/json; charset=utf-8',
-                    'Cache-Control': 'no-store',
-                  },
-                });
-              }
-            } catch {}
-          }
-
-          const stats = await getStatsPayload(env.DB, diveId);
-          const payloadJson = JSON.stringify({ ok: true, ...stats });
-          if (cache) {
-            try {
-              ctx.waitUntil(
-                cache.put(
-                  statsKey,
-                  new Response(payloadJson, {
-                    status: 200,
-                    headers: {
-                      'Content-Type': 'application/json; charset=utf-8',
-                      'Cache-Control': 'public, max-age=15',
-                    },
-                  })
-                )
-              );
-            } catch {}
-          }
-          return new Response(payloadJson, {
-            status: 200,
-            headers: {
-              'Content-Type': 'application/json; charset=utf-8',
-              'Cache-Control': 'no-store',
-            },
-          });
-        }
-
-        if (subAction === 'scores' && request.method === 'POST') {
-          const ip = getClientIp(request);
-          const allowed = await checkRateLimit(env.DB, 'post_score', ip, 60);
-          if (!allowed) {
-            return jsonResp({ ok: false, error: 'Too many submissions. Try again later.' }, 429);
-          }
-
-          const exists = await env.DB.prepare('SELECT id FROM dives WHERE id = ?').bind(diveId).first();
-          if (!exists) {
-            return jsonResp({ ok: false, error: 'Dive not found' }, 404);
-          }
-
-          const body = (await request.json().catch(() => ({}))) as {
-            missedOnly?: boolean;
-            clientRunId?: string;
-            playerName?: string;
-            depth?: number;
-            score?: number;
-            gridText?: string;
-            funnyMiss?: string;
-            missedWords?: Array<{ promptIdx: number; word: string }>;
-          };
-
-          // Build upserts for missed words (max 10 on score post to reduce D1 writes, synchronous when missedOnly nomination)
-          const rawMissed = Array.isArray(body.missedWords)
-            ? body.missedWords.slice(0, body.missedOnly ? 5 : 10)
-            : [];
-          const missedStmts: D1PreparedStatement[] = [];
-          for (const item of rawMissed) {
-            const pIdx = Math.max(0, Math.min(29, Math.trunc(Number(item.promptIdx) || 0)));
-            const rawWord = String(item.word || '').trim().slice(0, 48);
-            const norm = normalizeGuess(rawWord, true);
-            if (!norm || (norm.length < 2 && !/[^\u0000-\u024f]/.test(norm)) || containsBlockedContent(rawWord, false)) continue;
-            missedStmts.push(
-              env.DB.prepare(
-                `INSERT INTO missed_answers (dive_id, prompt_idx, word, display_word, hits)
-                 VALUES (?, ?, ?, ?, 1)
-                 ON CONFLICT(dive_id, prompt_idx, word)
-                 DO UPDATE SET hits = hits + 1, updated_at = datetime('now')`
-              ).bind(diveId, pIdx, norm, rawWord)
-            );
-          }
-
-          if (missedStmts.length > 0) {
-            if (body.missedOnly) {
-              await env.DB.batch(missedStmts);
-            } else {
-              ctx.waitUntil(env.DB.batch(missedStmts).catch(() => {}));
+              .bind(reqParentId)
+              .first<{ id: string; root_dive_id: string | null; gen: number }>();
+            if (parentRow) {
+              parentId = parentRow.id;
+              rootId = parentRow.root_dive_id || parentRow.id;
+              gen = Math.min(10, Math.max(0, Number(parentRow.gen || 0)) + 1);
             }
           }
 
-          let beatPercent: number | null = null;
-          if (!body.missedOnly) {
-            const { safeName, depth, score, gridText, funnyMiss } = sanitizeScorePayload(body, 'Diver');
-            const rawRunId = String(body.clientRunId || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 36);
-            const clientRunId = rawRunId.length >= 6 ? rawRunId : null;
+          const editToken = randomChars(28);
+          const editTokenHash = await sha256Hex(editToken);
 
-            const preRow = await env.DB.prepare('SELECT COUNT(*) AS cnt FROM scores WHERE dive_id = ?')
-              .bind(diveId)
-              .first<{ cnt: number }>();
-            const preCount = Number(preRow?.cnt || 0);
+          await env.DB.prepare(
+            `INSERT INTO dives (
+               id, edit_token_hash, title, creator_name, config_json, visibility,
+               parent_dive_id, root_dive_id, gen, share_channel
+             )
+             VALUES (?, ?, ?, ?, ?, 'unlisted', ?, ?, ?, ?)`
+          )
+            .bind(
+              id,
+              editTokenHash,
+              normalized.title,
+              normalized.creatorName || 'Diver',
+              configJson,
+              parentId,
+              rootId,
+              gen,
+              shareChannel
+            )
+            .run();
 
-            if (preCount < 500) {
+          if (body.seedScore && typeof body.seedScore === 'object') {
+            const seeded = sanitizeScorePayload(body.seedScore, normalized.creatorName || 'Challenger');
+            if (seeded.depth > 0) {
               await env.DB.prepare(
                 `INSERT OR IGNORE INTO scores (dive_id, player_name, depth, score, grid_text, funny_miss, client_run_id)
                  VALUES (?, ?, ?, ?, ?, ?, ?)`
               )
-                .bind(diveId, safeName, depth, score, gridText, funnyMiss, clientRunId)
+                .bind(id, seeded.safeName, seeded.depth, seeded.score, seeded.gridText, seeded.funnyMiss, `seed_${id}`)
+                .run();
+            }
+          }
+
+          return jsonResp({
+            ok: true,
+            id,
+            editToken,
+            shareUrl: `/d/${id}/`,
+            lineage: {
+              diveId: id,
+              parentId,
+              rootId,
+              gen,
+              ch: shareChannel,
+            },
+          });
+        }
+
+        // Match /api/dives/:id, /api/dives/:id/scores, /api/dives/:id/stats
+        const diveRoute = pathname.match(/^\/api\/dives\/([A-Za-z0-9_-]{4,16})(?:\/(scores|stats))?$/);
+        if (diveRoute) {
+          const diveId = diveRoute[1].toLowerCase();
+          const subAction = diveRoute[2] || '';
+
+          if (!subAction && request.method === 'GET') {
+            const row = await readDiveCached(env, ctx, diveId);
+            if (!row) {
+              return jsonResp({ ok: false, error: 'Dive not found' }, 404);
+            }
+
+            const ua = request.headers.get('User-Agent') || '';
+            const nextPlays = bumpDivePlaysAsync(env, ctx, diveId, row.plays, ua);
+
+            return jsonResp({
+              ok: true,
+              dive: {
+                id: row.id,
+                title: row.title,
+                creatorName: row.creator_name,
+                plays: nextPlays,
+                createdAt: row.created_at,
+                config: JSON.parse(row.config_json),
+                lineage: {
+                  diveId: row.id,
+                  parentId: row.parent_dive_id || null,
+                  rootId: row.root_dive_id || row.id,
+                  gen: Number(row.gen || 0),
+                  ch: row.share_channel || 'direct',
+                },
+              },
+            });
+          }
+
+          if (!subAction && request.method === 'PATCH') {
+            const providedToken = (request.headers.get('X-Edit-Token') || '').trim();
+            if (!providedToken) {
+              return jsonResp({ ok: false, error: 'Missing X-Edit-Token header' }, 401);
+            }
+
+            const row = await env.DB.prepare('SELECT edit_token_hash FROM dives WHERE id = ?')
+              .bind(diveId)
+              .first<{ edit_token_hash: string }>();
+
+            if (!row) {
+              return jsonResp({ ok: false, error: 'Dive not found' }, 404);
+            }
+
+            const providedHash = await sha256Hex(providedToken);
+            if (!timingSafeHexEqual(providedHash, row.edit_token_hash)) {
+              return jsonResp({ ok: false, error: 'Invalid creator edit token' }, 403);
+            }
+
+            const rawText = await request.text();
+            if (rawText.length > MAX_DIVE_RAW_BODY_CHARS) {
+              return jsonResp({ ok: false, error: 'Config exceeds 128KB limit.' }, 413);
+            }
+
+            let body: {
+              config?: unknown;
+              clearMissed?: { promptIdx?: number; word?: string };
+            } = {};
+            try {
+              body = JSON.parse(rawText);
+            } catch {
+              return jsonResp({ ok: false, error: 'Invalid JSON body.' }, 400);
+            }
+            const normalized = normalizeImportedDiveJson(body.config ?? body);
+            if (!normalized) {
+              return jsonResp({ ok: false, error: 'Invalid dive configuration' }, 400);
+            }
+            if (containsBlockedContent(normalized.title, false) || containsBlockedContent(normalized.creatorName || '', false)) {
+              return jsonResp({ ok: false, error: 'Title contains blocked terms.' }, 400);
+            }
+
+            const configJson = JSON.stringify(normalized);
+            if (configJson.length > MAX_DIVE_CONFIG_JSON_CHARS) {
+              return jsonResp({ ok: false, error: 'Normalized dive config exceeds 128KB limit.' }, 413);
+            }
+
+            await env.DB.prepare(
+              `UPDATE dives SET title = ?, creator_name = ?, config_json = ?, updated_at = datetime('now')
+               WHERE id = ?`
+            )
+              .bind(
+                normalized.title,
+                normalized.creatorName || 'Diver',
+                configJson,
+                diveId
+              )
+              .run();
+
+            if (
+              body.clearMissed &&
+              typeof body.clearMissed.promptIdx === 'number' &&
+              typeof body.clearMissed.word === 'string'
+            ) {
+              await env.DB.prepare(
+                'DELETE FROM missed_answers WHERE dive_id = ? AND prompt_idx = ? AND word = ?'
+              )
+                .bind(diveId, body.clearMissed.promptIdx, body.clearMissed.word)
                 .run();
             }
 
-            const rankRow = await env.DB.prepare(
-              `SELECT
-                 COUNT(*) AS totalCnt,
-                 SUM(CASE WHEN depth < ? THEN 1 ELSE 0 END) AS lowerCnt
-               FROM scores WHERE dive_id = ?`
-            )
-              .bind(depth, diveId)
-              .first<{ totalCnt: number; lowerCnt: number }>();
-
-            const totalCnt = Number(rankRow?.totalCnt || 0);
-            const lowerCnt = Number(rankRow?.lowerCnt || 0);
-            beatPercent =
-              totalCnt <= 1
-                ? 100
-                : Math.min(99, Math.round((lowerCnt / Math.max(1, totalCnt - 1)) * 100));
+            await invalidateDiveEdgeCaches(diveId);
+            return jsonResp({ ok: true, id: diveId });
           }
 
-          await invalidateDiveEdgeCaches(diveId);
-          const stats = await getStatsPayload(env.DB, diveId);
-          return jsonResp({ ok: true, beatPercent, ...stats });
+          if (subAction === 'stats' && request.method === 'GET') {
+            const bypassCache = url.searchParams.get('fresh') === '1';
+            const cache = getEdgeCache();
+            const statsKey = statsCacheRequest(diveId);
+            if (!bypassCache && cache) {
+              try {
+                const hit = await cache.match(statsKey);
+                if (hit) {
+                  return new Response(hit.body, {
+                    status: 200,
+                    headers: {
+                      'Content-Type': 'application/json; charset=utf-8',
+                      'Cache-Control': 'no-store',
+                    },
+                  });
+                }
+              } catch {}
+            }
+
+            const stats = await getStatsPayload(env.DB, diveId);
+            const payloadJson = JSON.stringify({ ok: true, ...stats });
+            if (cache) {
+              try {
+                ctx.waitUntil(
+                  cache.put(
+                    statsKey,
+                    new Response(payloadJson, {
+                      status: 200,
+                      headers: {
+                        'Content-Type': 'application/json; charset=utf-8',
+                        'Cache-Control': 'public, max-age=15',
+                      },
+                    })
+                  )
+                );
+              } catch {}
+            }
+            return new Response(payloadJson, {
+              status: 200,
+              headers: {
+                'Content-Type': 'application/json; charset=utf-8',
+                'Cache-Control': 'no-store',
+              },
+            });
+          }
+
+          if (subAction === 'scores' && request.method === 'POST') {
+            const ip = getClientIp(request);
+            const allowed = await checkRateLimit(env.DB, 'post_score', ip, 60);
+            if (!allowed) {
+              return jsonResp({ ok: false, error: 'Too many submissions. Try again later.' }, 429);
+            }
+
+            const exists = await env.DB.prepare('SELECT id FROM dives WHERE id = ?').bind(diveId).first();
+            if (!exists) {
+              return jsonResp({ ok: false, error: 'Dive not found' }, 404);
+            }
+
+            const body = (await request.json().catch(() => ({}))) as {
+              missedOnly?: boolean;
+              clientRunId?: string;
+              playerName?: string;
+              depth?: number;
+              score?: number;
+              gridText?: string;
+              funnyMiss?: string;
+              missedWords?: Array<{ promptIdx: number; word: string }>;
+            };
+
+            // Build upserts for missed words (max 10 on score post to reduce D1 writes, synchronous when missedOnly nomination)
+            const rawMissed = Array.isArray(body.missedWords)
+              ? body.missedWords.slice(0, body.missedOnly ? 5 : 10)
+              : [];
+            const missedStmts: D1PreparedStatement[] = [];
+            for (const item of rawMissed) {
+              const pIdx = Math.max(0, Math.min(29, Math.trunc(Number(item.promptIdx) || 0)));
+              const rawWord = String(item.word || '').trim().slice(0, 48);
+              const norm = normalizeGuess(rawWord, true);
+              if (!norm || (norm.length < 2 && !/[^\u0000-\u024f]/.test(norm)) || containsBlockedContent(rawWord, false)) continue;
+              missedStmts.push(
+                env.DB.prepare(
+                  `INSERT INTO missed_answers (dive_id, prompt_idx, word, display_word, hits)
+                   VALUES (?, ?, ?, ?, 1)
+                   ON CONFLICT(dive_id, prompt_idx, word)
+                   DO UPDATE SET hits = hits + 1, updated_at = datetime('now')`
+                ).bind(diveId, pIdx, norm, rawWord)
+              );
+            }
+
+            if (missedStmts.length > 0) {
+              if (body.missedOnly) {
+                await env.DB.batch(missedStmts);
+              } else {
+                ctx.waitUntil(env.DB.batch(missedStmts).catch(() => {}));
+              }
+            }
+
+            let beatPercent: number | null = null;
+            if (!body.missedOnly) {
+              const { safeName, depth, score, gridText, funnyMiss } = sanitizeScorePayload(body, 'Diver');
+              const rawRunId = String(body.clientRunId || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 36);
+              const clientRunId = rawRunId.length >= 6 ? rawRunId : null;
+
+              const preRow = await env.DB.prepare('SELECT COUNT(*) AS cnt FROM scores WHERE dive_id = ?')
+                .bind(diveId)
+                .first<{ cnt: number }>();
+              const preCount = Number(preRow?.cnt || 0);
+
+              if (preCount < 500) {
+                await env.DB.prepare(
+                  `INSERT OR IGNORE INTO scores (dive_id, player_name, depth, score, grid_text, funny_miss, client_run_id)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)`
+                )
+                  .bind(diveId, safeName, depth, score, gridText, funnyMiss, clientRunId)
+                  .run();
+              }
+
+              const rankRow = await env.DB.prepare(
+                `SELECT
+                   COUNT(*) AS totalCnt,
+                   SUM(CASE WHEN depth < ? THEN 1 ELSE 0 END) AS lowerCnt
+                 FROM scores WHERE dive_id = ?`
+              )
+                .bind(depth, diveId)
+                .first<{ totalCnt: number; lowerCnt: number }>();
+
+              const totalCnt = Number(rankRow?.totalCnt || 0);
+              const lowerCnt = Number(rankRow?.lowerCnt || 0);
+              beatPercent =
+                totalCnt <= 1
+                  ? 100
+                  : Math.min(99, Math.round((lowerCnt / Math.max(1, totalCnt - 1)) * 100));
+            }
+
+            await invalidateDiveEdgeCaches(diveId);
+            const stats = await getStatsPayload(env.DB, diveId);
+            return jsonResp({ ok: true, beatPercent, ...stats });
+          }
         }
+      } catch (err) {
+        return jsonResp(
+          {
+            ok: false,
+            error: 'Database temporarily unavailable',
+            detail: err instanceof Error ? err.message.slice(0, 160) : 'D1 error',
+          },
+          503
+        );
       }
 
       return jsonResp({ ok: false, error: 'Endpoint not found' }, 404);
@@ -2213,5 +2380,13 @@ export default {
 
     // 4. Static SEO Assets & Pages via Cloudflare Assets binding
     return env.ASSETS.fetch(request);
+  },
+
+  async scheduled(_controller: ScheduledController, env: Env, _ctx: ExecutionContext): Promise<void> {
+    try {
+      await runScheduledMaintenance(env);
+    } catch (err) {
+      console.error('scheduled maintenance failed', err);
+    }
   },
 };

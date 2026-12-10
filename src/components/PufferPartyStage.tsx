@@ -816,7 +816,7 @@ export default function PufferPartyStage({
     const heartbeatId = window.setInterval(() => {
       if (ws.readyState === WebSocket.OPEN) {
         try {
-          ws.send(JSON.stringify({ type: 'ping' }));
+          ws.send('ping');
         } catch {}
       }
     }, 22_000);
@@ -1077,6 +1077,8 @@ export default function PufferPartyStage({
       setWsStatus('closed');
       if (ev.code === 4002) {
         setLiveError('You were removed from the room by host.');
+      } else if (ev.code === 4003) {
+        setLiveError('Room closed after 20 minutes of inactivity.');
       } else {
         setLiveError((prev) => prev || 'Room disconnected or expired.');
       }
@@ -1373,6 +1375,7 @@ export default function PufferPartyStage({
     if (!needsLiveRoomHub) return;
     let cancelled = false;
     const loadRooms = async () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       setLoadingRooms(true);
       try {
         const res = await fetch('/api/puffer/matchmake');
@@ -1385,11 +1388,20 @@ export default function PufferPartyStage({
         if (!cancelled) setLoadingRooms(false);
       }
     };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void loadRooms();
+      }
+    };
     void loadRooms();
-    const id = window.setInterval(loadRooms, 12_000);
+    const id = window.setInterval(() => {
+      void loadRooms();
+    }, 12_000);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => {
       cancelled = true;
       window.clearInterval(id);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [needsLiveRoomHub]);
 
