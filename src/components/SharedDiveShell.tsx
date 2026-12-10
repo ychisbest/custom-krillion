@@ -3,7 +3,7 @@ import { DEMO_DIVE } from '../data/packs.ts';
 import { trackEvent } from '../lib/analytics.ts';
 import { copyTextSafe, formatVoiceOverSafeStatus, saveOwnedDive } from '../lib/clipboard.ts';
 import { decodeDiveFallbackPayload, normalizeImportedDiveJson } from '../lib/codec.ts';
-import type { DiveConfig } from '../lib/types.ts';
+import type { DiveConfig, LeaderboardEntry, MissedWordStat } from '../lib/types.ts';
 import DivePlayer from './DivePlayer.tsx';
 import { TierSprite } from './PixelSprites.tsx';
 
@@ -66,6 +66,8 @@ export default function SharedDiveShell() {
   const [webviewDismissed, setWebviewDismissed] = useState(false);
   const [magicCopied, setMagicCopied] = useState(false);
   const [magicStatus, setMagicStatus] = useState('');
+  const [initialLeaderboard, setInitialLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [initialTopMissed, setInitialTopMissed] = useState<MissedWordStat[]>([]);
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -118,6 +120,14 @@ export default function SharedDiveShell() {
         }
         setDive(parsed);
         setCode(ssrCode);
+        if (window.__INITIAL_STATS__) {
+          if (Array.isArray(window.__INITIAL_STATS__.leaderboard)) {
+            setInitialLeaderboard(window.__INITIAL_STATS__.leaderboard);
+          }
+          if (Array.isArray(window.__INITIAL_STATS__.topMissed)) {
+            setInitialTopMissed(window.__INITIAL_STATS__.topMissed);
+          }
+        }
         const rawPlays = Number((window.__INITIAL_DIVE__ as Record<string, unknown>).plays || 0);
         setPlays(rawPlays);
         setStatus('ready');
@@ -286,6 +296,8 @@ export default function SharedDiveShell() {
         urlEditToken={editToken}
         playsCount={plays}
         lineage={lineage}
+        initialLeaderboard={initialLeaderboard}
+        initialTopMissed={initialTopMissed}
         onDivePatched={(updated) => setDive(updated)}
       />
     </>

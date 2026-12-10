@@ -172,7 +172,10 @@ for (const file of htmlFiles) {
   const rel = path.relative(DIST, file);
   const html = fs.readFileSync(file, 'utf8');
   const is404 = rel.includes('404');
-  const isCodeEntry = rel === path.join('c', 'index.html');
+  const isAppShell =
+    rel === path.join('c', 'index.html') ||
+    rel === path.join('d', 'index.html') ||
+    rel === path.join('p', 'index.html');
 
   if (/\bsr-only\b/.test(html)) {
     fail(`${rel} contains forbidden sr-only class`);
@@ -201,7 +204,7 @@ for (const file of htmlFiles) {
     fail(`${rel} missing visual media (<svg> or <img>)`);
   }
 
-  if (!is404 && !isCodeEntry) {
+  if (!is404 && !isAppShell) {
     const words = countMainWords(html);
     console.log(`  [Page] ${rel.padEnd(36)} mainWords=${words}`);
     if (words < 650) {

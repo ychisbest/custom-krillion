@@ -2089,6 +2089,7 @@ export function planBlitzBots(
 
   const fuse = state.fuse;
   const waveDur = fuse ? Math.max(8_000, fuse.explodeAtMs - nowMs) : 15_000;
+  const waveIndex = Math.max(0, (state.turnSeq || 1) - 1);
   const reserved = new Set<string>();
   const plans: BotTurnPlan[] = [];
 
@@ -2097,13 +2098,20 @@ export function planBlitzBots(
     if (!word) continue;
 
     const style: BotPersonality = bot.botStyle || 'varsity';
-    const frac =
+    const missProb =
       style === 'shark'
-        ? 0.42 + rng() * 0.18
+        ? Math.min(0.30, 0.15 + waveIndex * 0.03)
+        : Math.min(0.45, 0.25 + waveIndex * 0.05);
+
+    const willMiss = rng() < missProb;
+    const frac = willMiss
+      ? 1.05 + rng() * 0.15
+      : style === 'shark'
+        ? 0.42 + rng() * 0.22
         : style === 'varsity'
-          ? 0.55 + rng() * 0.21
-          : 0.7 + rng() * 0.38; // chill ~18% natural miss past 1.0!
-    // Cluster into ~2 DO wakeups (1st wave ~48%, 2nd wave ~72%) so DO alarm usage stays low
+          ? 0.55 + rng() * 0.28
+          : 0.65 + rng() * 0.26;
+    // Cluster into ~2 DO wakeups so DO alarm usage stays low
     const rawOffset = Math.max(3_600, Math.round(waveDur * frac));
     const bucketOffset = frac > 1.0 ? waveDur + 2_500 : Math.round(rawOffset / 1_500) * 1_500;
     plans.push({

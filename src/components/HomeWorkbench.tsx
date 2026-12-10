@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
-import { trackEvent } from '../lib/analytics.ts';
+import type { DiveConfig } from '../lib/types.ts';
 import { Icon } from './Icons.tsx';
 import MakerStudio from './MakerStudio.tsx';
 import ReelStudio from './ReelStudio.tsx';
@@ -14,6 +14,8 @@ interface Props {
 export default function HomeWorkbench({ initialTab = 'maker', presetId }: Props) {
   const uid = useId();
   const [activeTab, setActiveTab] = useState<TabKey>(initialTab);
+  const [sharedDraftConfig, setSharedDraftConfig] = useState<DiveConfig | null>(null);
+  const [sharedDiveCode, setSharedDiveCode] = useState<string | null>(null);
   const tabRefs = useRef<Record<TabKey, HTMLButtonElement | null>>({
     maker: null,
     reel: null,
@@ -22,11 +24,9 @@ export default function HomeWorkbench({ initialTab = 'maker', presetId }: Props)
   useEffect(() => {
     const onJumpMaker = () => {
       setActiveTab('maker');
-      trackEvent('workbench_tab_switch', { tab: 'maker', via: 'hero' });
     };
     const onJumpReel = () => {
       setActiveTab('reel');
-      trackEvent('workbench_tab_switch', { tab: 'reel', via: 'hero' });
     };
     window.addEventListener('ck:jump-maker', onJumpMaker);
     window.addEventListener('ck:jump-reel', onJumpReel);
@@ -53,9 +53,8 @@ export default function HomeWorkbench({ initialTab = 'maker', presetId }: Props)
     };
   }, []);
 
-  function selectTab(next: TabKey, focusIt = false, via: 'tab' | 'callout' = 'tab') {
+  function selectTab(next: TabKey, focusIt = false, _via: 'tab' | 'callout' = 'tab') {
     setActiveTab(next);
-    trackEvent('workbench_tab_switch', { tab: next, via });
     const btn = tabRefs.current[next];
     if (btn) {
       btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -125,13 +124,20 @@ export default function HomeWorkbench({ initialTab = 'maker', presetId }: Props)
 
         <div role="tabpanel" aria-labelledby={`${uid}-tab-maker`} hidden={activeTab !== 'maker'}>
           <div class="ck-tabpanel-inner">
-            <MakerStudio presetId={presetId} onSwitchToReel={() => selectTab('reel', false, 'callout')} />
+            <MakerStudio
+              presetId={presetId}
+              onDraftChange={(cfg, diveId) => {
+                setSharedDraftConfig(cfg);
+                setSharedDiveCode(diveId ?? null);
+              }}
+              onSwitchToReel={() => selectTab('reel', false, 'callout')}
+            />
           </div>
         </div>
 
         <div role="tabpanel" aria-labelledby={`${uid}-tab-reel`} hidden={activeTab !== 'reel'}>
           <div class="ck-tabpanel-inner">
-            <ReelStudio />
+            <ReelStudio initialDive={sharedDraftConfig} initialDiveCode={sharedDiveCode} />
           </div>
         </div>
       </div>

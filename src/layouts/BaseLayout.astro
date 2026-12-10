@@ -295,73 +295,16 @@ const schemas = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
         }
         enqueue('page_view', pvProps);
 
-        // Scroll depth milestones (25, 50, 75, 100)
-        var maxPct = 0;
-        var sentScroll = {};
-        var scrollRaf = 0;
-        function checkScroll() {
-          scrollRaf = 0;
-          var doc = document.documentElement;
-          var body = document.body;
-          var total = Math.max(doc ? doc.scrollHeight : 0, body ? body.scrollHeight : 0);
-          var winH = window.innerHeight || (doc ? doc.clientHeight : 0) || 0;
-          if (total <= 0) return;
-          var pct = Math.min(100, Math.round(((window.scrollY + winH) / total) * 100));
-          if (pct > maxPct) maxPct = pct;
-          var marks = [25, 50, 75, 100];
-          for (var i = 0; i < marks.length; i++) {
-            var m = marks[i];
-            if (pct >= m && !sentScroll[m]) {
-              sentScroll[m] = 1;
-              enqueue('scroll_depth', { pct: m });
-            }
-          }
-        }
-        window.addEventListener(
-          'scroll',
-          function () {
-            if (!scrollRaf) scrollRaf = requestAnimationFrame(checkScroll);
-          },
-          { passive: true }
-        );
-
-        // Engaged active time tracker
-        var activeMs = 0;
-        var visStart = document.visibilityState === 'visible' ? Date.now() : 0;
-        var interactions = 0;
-        function bumpInteract() {
-          interactions += 1;
-        }
-        document.addEventListener('pointerdown', bumpInteract, { passive: true });
-        document.addEventListener('keydown', bumpInteract, { passive: true });
-        document.addEventListener('submit', bumpInteract, { passive: true });
-
-        function sendEngagedAndFlush() {
-          if (visStart) {
-            activeMs += Math.max(0, Date.now() - visStart);
-            visStart = 0;
-          }
-          var activeSec = Math.round(activeMs / 1000);
-          if (activeSec > 0 || interactions > 0 || maxPct > 0) {
-            enqueue('engaged_time', {
-              active_sec: activeSec,
-              max_scroll: maxPct,
-              interactions: interactions,
-            });
-            activeMs = 0;
-            interactions = 0;
-          }
+        function flushOnExit() {
           flush(true);
         }
 
         document.addEventListener('visibilitychange', function () {
           if (document.visibilityState === 'hidden') {
-            sendEngagedAndFlush();
-          } else {
-            visStart = Date.now();
+            flushOnExit();
           }
         });
-        window.addEventListener('pagehide', sendEngagedAndFlush, { capture: true });
+        window.addEventListener('pagehide', flushOnExit, { capture: true });
 
         // Delegated link/UI click tracking
         document.addEventListener(
@@ -377,26 +320,6 @@ const schemas = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
             enqueue('ui_click', props);
           },
           { passive: true }
-        );
-
-        // Delegated <details> toggles (.ds-howto & .ck-faq)
-        document.addEventListener(
-          'toggle',
-          function (ev) {
-            var el = ev.target;
-            if (!el || el.tagName !== 'DETAILS') return;
-            if (el.classList && el.classList.contains('ds-howto')) {
-              enqueue('howto_toggle', { open: Boolean(el.open) });
-              return;
-            }
-            var faqRoot = el.closest ? el.closest('.ck-faq') : null;
-            if (faqRoot) {
-              var all = faqRoot.querySelectorAll('details');
-              var idx = Array.prototype.indexOf.call(all, el);
-              enqueue('faq_toggle', { open: Boolean(el.open), idx: idx });
-            }
-          },
-          true
         );
 
         // Bounded client error capture (max 3/page)

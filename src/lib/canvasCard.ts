@@ -1,3 +1,4 @@
+import { containsBlockedContent } from './moderation.ts';
 import { TIER_META, getDepthMilestone, type RarityTier, type RoundResult } from './types.ts';
 
 export interface ShareCardPayload {
@@ -29,10 +30,18 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number)
   return lines;
 }
 
-function maskFunnyMiss(raw: string | undefined): string {
+export function maskFunnyMiss(raw: string | undefined): string {
   const clean = String(raw || '').trim();
   if (clean.length <= 2) return '';
   return `${clean.slice(0, 2)}${'•'.repeat(Math.min(5, clean.length - 2))}`;
+}
+
+export function formatViralNoEchoCallout(raw: string | undefined): string {
+  const clean = String(raw || '').trim().slice(0, 24);
+  if (!clean || clean.length <= 1) return '';
+  const safe = containsBlockedContent(clean, false) ? maskFunnyMiss(clean) : clean;
+  if (!safe) return '';
+  return `ROBBED: "${safe.toUpperCase()}" = NO ECHO?!`;
 }
 
 /**
@@ -178,9 +187,9 @@ export function renderResultCardPng(payload: ShareCardPayload): string {
     rowY += 42;
   }
 
-  // Optional Masked Wildest No-Echo Taunt Line
-  const maskedMiss = maskFunnyMiss(payload.funnyMiss);
-  if (maskedMiss) {
+  // Viral Unmasked Safe No-Echo Roast Box
+  const roastCallout = formatViralNoEchoCallout(payload.funnyMiss);
+  if (roastCallout) {
     ctx.fillStyle = '#12192b';
     ctx.fillRect(110, Math.min(1396, rowY + 8), W - 220, 62);
     ctx.strokeStyle = '#ff9f43';
@@ -188,7 +197,7 @@ export function renderResultCardPng(payload: ShareCardPayload): string {
     ctx.strokeRect(110, Math.min(1396, rowY + 8), W - 220, 62);
     ctx.fillStyle = '#ff9f43';
     ctx.font = '700 32px VT323, ui-monospace, monospace';
-    ctx.fillText(`WILDEST NO-ECHO: "${maskedMiss.toUpperCase()}" · THINK YOU CAN BEAT THAT?`, 134, Math.min(1396, rowY + 8) + 42);
+    ctx.fillText(roastCallout.slice(0, 48), 134, Math.min(1396, rowY + 8) + 42);
   }
 
   // Anti-Link-Blocking Footer Code Box Lifted Safely Above Bottom TikTok/IG Safe Zone (y=1476..1616)

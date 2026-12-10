@@ -35,12 +35,20 @@ import { TierSprite } from './PixelSprites.tsx';
 
 const DRAFT_STORAGE_KEY = 'ck_maker_draft_v1';
 
-type MakerConfirmAction =
-  | { kind: 'clear_answers'; promptIdx: number }
-  | { kind: 'switch_template'; templateId: string; templateTitle: string }
-  | { kind: 'load_pack'; promptIdx: number; packId: string; packTitle: string }
-  | { kind: 'delete_round'; promptIdx: number }
-  | { kind: 'start_blank' };
+type MakerConfirmAction = { kind: 'clear_answers'; promptIdx: number };
+
+interface UndoToastState {
+  id: number;
+  message: string;
+  snapshot: DiveConfig;
+  prevTemplateId: string;
+  prevExpandedIdx: number;
+  prevBulkDrafts: Record<string, string>;
+  prevDirty: boolean;
+  prevDirtyPromptIds: Record<string, boolean>;
+  prevEditingDiveId: string | null;
+  prevEditingToken: string | null;
+}
 
 const SCENARIO_ICON: Record<string, IconName> = {
   'birthday-gift': 'gift',
@@ -54,21 +62,23 @@ interface Props {
   presetId?: string;
   initialPromptText?: string;
   onSwitchToReel?: () => void;
+  onDraftChange?: (config: DiveConfig, diveId?: string | null) => void;
 }
 
-export default function MakerStudio({ presetId, initialPromptText, onSwitchToReel }: Props) {
+export default function MakerStudio({ presetId, initialPromptText, onSwitchToReel, onDraftChange }: Props) {
   const uid = useId();
-  const [activeTemplateId, setActiveTemplateId] = useState<string>(
-    () => presetId || SCENARIO_TEMPLATES[0].id,
-  );
+  const [activeTemplateId, setActiveTemplateId] = useState<string>(() => presetId || 'blank');
   const [config, setConfig] = useState<DiveConfig>(() => {
-    const matched = SCENARIO_TEMPLATES.find((t) => t.id === presetId);
-    return structuredClone((matched || SCENARIO_TEMPLATES[0]).config);
+    if (presetId) {
+      const matched = SCENARIO_TEMPLATES.find((t) => t.id === presetId);
+      if (matched) return structuredClone(matched.config);
+    }
+    return createBlankDiveConfig(1);
   });
   const [expandedPromptIdx, setExpandedPromptIdx] = useState(0);
   const [showAllAnswersByPrompt, setShowAllAnswersByPrompt] = useState<Record<string, boolean>>({});
   const [editingNoteTarget, setEditingNoteTarget] = useState<{ promptId: string; ansIdx: number } | null>(null);
-  const [editorTabByPrompt, setEditorTabByPrompt] = useState<Record<string, 'chips' | 'bulk'>>({});
+  const [editorTabByPrompt, setEditorTabByPrompt] = useState<Record<string, 'quick' | 'pro'>>({});
   const [bulkDrafts, setBulkDrafts] = useState<Record<string, string>>({});
   const [newAnsText, setNewAnsText] = useState<Record<string, string>>({});
   const [newAnsTier, setNewAnsTier] = useState<Record<string, RarityTier>>({});
@@ -96,9 +106,17 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   const [selectResetSeq, setSelectResetSeq] = useState(0);
   const [canNativeShare, setCanNativeShare] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [undoToast, setUndoToast] = useState<UndoToastState | null>(null);
+  const [lastUndoBackup, setLastUndoBackup] = useState<UndoToastState | null>(null);
+  const [toastLiveText, setToastLiveText] = useState('');
+  const [aiPromptCopiedId, setAiPromptCopiedId] = useState<string | null>(null);
   const shareDialogRef = useRef<HTMLDialogElement | null>(null);
   const confirmDialogRef = useRef<HTMLDialogElement | null>(null);
   const confirmedGuardRef = useRef(false);
+  const toastRef = useRef<HTMLDivElement | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const toastRemainingRef = useRef<number>(6000);
+  const toastStartedAtRef = useRef<number>(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const errorBannerRef = useRef<HTMLDivElement | null>(null);
@@ -150,7 +168,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     }
 
     if (qPreset === 'blank' || qBlank === '1') {
-      setConfig(createBlankDiveConfig(3));
+      setConfig(createBlankDiveConfig(1));
       setActiveTemplateId('blank');
       setExpandedPromptIdx(0);
       setBulkDrafts({});
@@ -158,7 +176,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
       setEditingNoteTarget(null);
       setHasDirtyEdits(false);
       setDirtyPromptIds({});
-      setAutoSaveLabel('Blank 3-round deck');
+      setAutoSaveLabel('Blank 1-round deck');
       return;
     }
 
@@ -254,6 +272,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   }, [presetId, initialPromptText]);
 
   useEffect(() => {
+    onDraftChange?.(config, editingDiveId);
     if (!hasDirtyEdits) return;
     const timer = window.setTimeout(() => {
       try {
@@ -262,7 +281,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
       } catch {}
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [config, hasDirtyEdits]);
+  }, [config, hasDirtyEdits, editingDiveId]);
 
   async function loadRemoteDiveForEdit(id: string, token: string) {
     try {
@@ -317,6 +336,110 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     setAutoSaveLabel(statusLabel);
   }
 
+  function clearUndoTimer() {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+  }
+
+  function hideUndoPopover() {
+    const el = toastRef.current as (HTMLDivElement & { hidePopover?: () => void }) | null;
+    if (!el) return;
+    try {
+      if (el.matches(':popover-open')) {
+        el.hidePopover?.();
+      }
+    } catch {}
+  }
+
+  function dismissUndoToast() {
+    clearUndoTimer();
+    hideUndoPopover();
+    setUndoToast(null);
+  }
+
+  function startUndoTimer(durationMs = 6000) {
+    clearUndoTimer();
+    toastRemainingRef.current = durationMs;
+    toastStartedAtRef.current = performance.now();
+    toastTimerRef.current = window.setTimeout(() => {
+      dismissUndoToast();
+    }, durationMs);
+  }
+
+  function pauseUndoTimer() {
+    if (toastTimerRef.current === null) return;
+    const elapsed = Math.max(0, performance.now() - toastStartedAtRef.current);
+    toastRemainingRef.current = Math.max(1200, toastRemainingRef.current - elapsed);
+    clearUndoTimer();
+  }
+
+  function resumeUndoTimer() {
+    if (!undoToast) return;
+    startUndoTimer(Math.max(1200, toastRemainingRef.current));
+  }
+
+  function triggerUndoToast(message: string) {
+    const entry: UndoToastState = {
+      id: Date.now(),
+      message,
+      snapshot: structuredClone(config),
+      prevTemplateId: activeTemplateId,
+      prevExpandedIdx: expandedPromptIdx,
+      prevBulkDrafts: { ...bulkDrafts },
+      prevDirty: hasDirtyEdits,
+      prevDirtyPromptIds: { ...dirtyPromptIds },
+      prevEditingDiveId: editingDiveId,
+      prevEditingToken: editingToken,
+    };
+    setLastUndoBackup(entry);
+    if (confirmDialogRef.current?.open || shareDialogRef.current?.open) {
+      dismissUndoToast();
+      return;
+    }
+    setUndoToast(entry);
+    setToastLiveText(`${message}. Undo available.`);
+    try {
+      (navigator as { ariaNotify?: (msg: string) => void }).ariaNotify?.(`${message}. Undo button available.`);
+    } catch {}
+    startUndoTimer(6000);
+    window.requestAnimationFrame(() => {
+      const el = toastRef.current as (HTMLDivElement & { showPopover?: () => void }) | null;
+      if (!el || confirmDialogRef.current?.open || shareDialogRef.current?.open) return;
+      try {
+        if (!el.matches(':popover-open')) {
+          el.showPopover?.();
+        }
+      } catch {}
+    });
+  }
+
+  function performUndo(entry: UndoToastState | null = undoToast || lastUndoBackup) {
+    if (!entry) return;
+    dismissUndoToast();
+    setLastUndoBackup(null);
+    setConfig(structuredClone(entry.snapshot));
+    setActiveTemplateId(entry.prevTemplateId);
+    setExpandedPromptIdx(Math.min(entry.prevExpandedIdx, Math.max(0, entry.snapshot.prompts.length - 1)));
+    setBulkDrafts(entry.prevBulkDrafts);
+    setHasDirtyEdits(entry.prevDirty);
+    setDirtyPromptIds(entry.prevDirtyPromptIds);
+    setEditingDiveId(entry.prevEditingDiveId);
+    setEditingToken(entry.prevEditingToken);
+    setIncompleteRoundIndices([]);
+    setPublishError('');
+    setEditingNoteTarget(null);
+    setSelectResetSeq((s) => s + 1);
+    setAutoSaveLabel('Restored previous draft');
+  }
+
+  useEffect(() => {
+    return () => {
+      clearUndoTimer();
+    };
+  }, []);
+
   function performApplyScenarioTemplate(templateId: string) {
     const found = SCENARIO_TEMPLATES.find((t) => t.id === templateId);
     if (!found) return;
@@ -338,7 +461,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   function performStartBlank() {
     markFirstEdit('start_blank');
     trackEvent('maker_template_select', { template_id: 'blank' });
-    resetWorkspaceDraft('blank', createBlankDiveConfig(3), 'Blank 3-round deck');
+    resetWorkspaceDraft('blank', createBlankDiveConfig(1), 'Blank 1-round deck');
     window.requestAnimationFrame(() => {
       titleInputRef.current?.focus();
     });
@@ -353,9 +476,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
 
   function handleStartBlank() {
     if (hasDirtyEdits && hasEnteredCustomContent()) {
-      confirmedGuardRef.current = false;
-      setConfirmAction({ kind: 'start_blank' });
-      return;
+      triggerUndoToast(`Switched from “${config.title || 'draft'}” to blank 1-round deck`);
     }
     performStartBlank();
   }
@@ -363,14 +484,8 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   function applyScenarioTemplate(templateId: string) {
     const found = SCENARIO_TEMPLATES.find((t) => t.id === templateId);
     if (!found) return;
-    if (hasDirtyEdits) {
-      confirmedGuardRef.current = false;
-      setConfirmAction({
-        kind: 'switch_template',
-        templateId: found.id,
-        templateTitle: found.title,
-      });
-      return;
+    if (hasDirtyEdits && hasEnteredCustomContent()) {
+      triggerUndoToast(`Loaded “${found.title}” template`);
     }
     performApplyScenarioTemplate(found.id);
   }
@@ -394,10 +509,10 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     if (!p) return;
     setExpandedPromptIdx(idx);
     setEditingNoteTarget(null);
-    const mode = editorTabByPrompt[p.id] || 'chips';
+    const mode = editorTabByPrompt[p.id] || 'quick';
     const inputId =
       targetField === 'answer'
-        ? mode === 'bulk'
+        ? mode === 'quick'
           ? `${uid}-bulk-${p.id}`
           : `${uid}-newa-${p.id}`
         : `${uid}-q-${p.id}`;
@@ -463,7 +578,6 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
       }
       return next;
     });
-    trackEvent('maker_answer_action', { action: 'add_autocommit' });
     return nextConfig;
   }
 
@@ -477,6 +591,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     updatePrompt(promptIdx, {
       prompt: pack.prompt,
       packId: pack.id,
+      openJudge: false,
       answers,
     });
     setBulkDrafts((prev) => ({ ...prev, [pid]: serializeAnswersToBulk(answers) }));
@@ -492,14 +607,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     const target = config.prompts[promptIdx];
     if (!pack || !target) return;
     if (target.answers.length > 0 && dirtyPromptIds[target.id]) {
-      confirmedGuardRef.current = false;
-      setConfirmAction({
-        kind: 'load_pack',
-        promptIdx,
-        packId: pack.id,
-        packTitle: pack.title,
-      });
-      return;
+      triggerUndoToast(`Replaced Round ${promptIdx + 1} with “${pack.title}”`);
     }
     performLoadPackIntoPrompt(promptIdx, pack.id);
   }
@@ -526,7 +634,6 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     }));
     setExpandedPromptIdx(nextIdx);
     setEditingNoteTarget(null);
-    trackEvent('maker_round_action', { action: 'add', rounds: nextIdx + 1 });
   }
 
   function performRemovePromptCard(idx: number) {
@@ -554,16 +661,13 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     } else if (expandedPromptIdx > idx) {
       setExpandedPromptIdx((cur) => Math.max(0, cur - 1));
     }
-    trackEvent('maker_round_action', { action: 'delete', rounds: nextLen });
   }
 
   function removePromptCard(idx: number) {
     if (config.prompts.length <= 1) return;
     const target = config.prompts[idx];
-    if (target && target.answers.length > 0) {
-      confirmedGuardRef.current = false;
-      setConfirmAction({ kind: 'delete_round', promptIdx: idx });
-      return;
+    if (target && (target.answers.length > 0 || target.prompt.trim())) {
+      triggerUndoToast(`Removed Round ${idx + 1}${target.prompt ? ` (“${target.prompt.slice(0, 28)}”)` : ''}`);
     }
     performRemovePromptCard(idx);
   }
@@ -584,7 +688,6 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     } else if (expandedPromptIdx === target) {
       setExpandedPromptIdx(idx);
     }
-    trackEvent('maker_round_action', { action: 'move', rounds: config.prompts.length });
   }
 
   function addSingleAnswer(promptIdx: number) {
@@ -600,11 +703,39 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
       ...p.answers.filter((a) => a.text.toLowerCase() !== text.toLowerCase()),
     ];
     updatePrompt(promptIdx, { answers: nextAnswers });
+    setBulkDrafts((prev) =>
+      prev[p.id] !== undefined ? { ...prev, [p.id]: serializeAnswersToBulk(nextAnswers) } : prev
+    );
     setPublishError('');
     setNewAnsText((prev) => ({ ...prev, [p.id]: '' }));
     setNewAnsNote((prev) => ({ ...prev, [p.id]: '' }));
     setEditingNoteTarget(null);
-    trackEvent('maker_answer_action', { action: 'add' });
+  }
+
+  function promoteAnswerToKrillion(promptIdx: number, ansIdx: number) {
+    const p = config.prompts[promptIdx];
+    if (!p || !p.answers[ansIdx]) return;
+    markFirstEdit('answer_tier');
+    markDirty(p.id);
+    const curTier = p.answers[ansIdx].tier;
+    const nextTier: RarityTier = curTier === 'krillion' ? 'rare' : 'krillion';
+    const nextAnswers = p.answers.map((a, i) => (i === ansIdx ? { ...a, tier: nextTier } : a));
+    updatePrompt(promptIdx, { answers: nextAnswers });
+    setBulkDrafts((prev) => ({ ...prev, [p.id]: serializeAnswersToBulk(nextAnswers) }));
+  }
+
+  async function copyAiPromptForRound(promptIdx: number) {
+    const p = config.prompts[promptIdx];
+    if (!p) return;
+    const q = p.prompt.trim() || config.title.trim() || 'Name an inside joke or favorite spot from our group';
+    const promptStr = `Generate 18 creative, ranked answers for the trivia/party prompt: "${q}". Format each line strictly as "Answer, tier" using these 6 tiers from common to ultra-rare: plankton, krill, reef, rare, deep_cut, krillion. Keep answers concise (1-4 words). Optionally add a funny short note on the rarest krillion answers as "Answer | krillion | short note". Return only the lines, ready to paste.`;
+    const ok = await copyTextSafe(promptStr);
+    if (ok) {
+      setAiPromptCopiedId(p.id);
+      window.setTimeout(() => {
+        setAiPromptCopiedId((cur) => (cur === p.id ? null : cur));
+      }, 2200);
+    }
   }
 
   function cycleAnswerTier(promptIdx: number, ansIdx: number) {
@@ -615,7 +746,6 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     const nextTier = TIER_ORDER[(TIER_ORDER.indexOf(cur.tier) + 1) % TIER_ORDER.length];
     const nextAnswers = p.answers.map((a, i) => (i === ansIdx ? { ...a, tier: nextTier } : a));
     updatePrompt(promptIdx, { answers: nextAnswers });
-    trackEvent('maker_answer_action', { action: 'cycle_tier' });
   }
 
   function updateAnswerNote(promptIdx: number, ansIdx: number, note: string) {
@@ -641,13 +771,13 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     if (editingNoteTarget?.promptId === p.id && editingNoteTarget.ansIdx === ansIdx) {
       setEditingNoteTarget(null);
     }
-    trackEvent('maker_answer_action', { action: 'remove' });
   }
 
   useLayoutEffect(() => {
     const dlg = confirmDialogRef.current;
     if (!dlg) return;
     if (confirmAction !== null) {
+      dismissUndoToast();
       if (!dlg.open) dlg.showModal();
     } else if (dlg.open) {
       dlg.close();
@@ -655,16 +785,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   }, [confirmAction]);
 
   function cancelConfirmDialog() {
-    const active = confirmAction;
     confirmedGuardRef.current = true;
-    if (active) {
-      if (active.kind !== 'clear_answers') {
-        trackEvent('maker_overwrite_guard', { kind: active.kind, confirmed: false });
-      }
-      if (active.kind === 'load_pack') {
-        setSelectResetSeq((s) => s + 1);
-      }
-    }
     setConfirmAction(null);
     if (confirmDialogRef.current?.open) {
       confirmDialogRef.current.close();
@@ -674,6 +795,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   function openClearAnswersDialog(promptIdx: number) {
     const p = config.prompts[promptIdx];
     if (!p || p.answers.length === 0) return;
+    dismissUndoToast();
     confirmedGuardRef.current = false;
     setConfirmAction({ kind: 'clear_answers', promptIdx });
   }
@@ -692,7 +814,6 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     }
     setPublishError('');
     setAutoSaveLabel(`Cleared ${clearedCount} answers in Round ${promptIdx + 1}`);
-    trackEvent('maker_answer_action', { action: 'clear_round', count: clearedCount });
     confirmedGuardRef.current = true;
     confirmDialogRef.current?.close();
     setConfirmAction(null);
@@ -717,7 +838,6 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     setIncompleteRoundIndices([]);
     setPublishError('');
     setAutoSaveLabel(`Cleared all ${totalCleared} answers`);
-    trackEvent('maker_answer_action', { action: 'clear_all_rounds', count: totalCleared });
     confirmedGuardRef.current = true;
     confirmDialogRef.current?.close();
     setConfirmAction(null);
@@ -767,6 +887,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   }
 
   async function openMakerShareModal(nextUrl: string) {
+    dismissUndoToast();
     const autoCopied = await copyTextSafe(nextUrl);
     if (autoCopied) {
       setCopiedKey('pub');
@@ -939,6 +1060,10 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
 
     const workingConfig = commitPendingQuickAnswers(config);
     const audit = partitionPromptsForPublish(workingConfig.prompts);
+    if (audit.invalidIndices.length > 0 && audit.validPrompts.length > 0 && audit.partialInvalidIndices.length === 0) {
+      await handleTrimEmptyAndPublish();
+      return;
+    }
     if (audit.invalidIndices.length > 0) {
       const firstIdx = audit.invalidIndices[0];
       const firstPrompt = workingConfig.prompts[firstIdx];
@@ -1063,9 +1188,20 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
       <div class="ck-scenario-bar">
         <div class="ck-scenario-bar-head">
           <span class="ck-section-kicker">30-SECOND TEMPLATES · NO SIGN-UP</span>
-          <span class="ck-autosave-pill" role="status">
-            <Icon name="check" size={14} /> {autoSaveLabel}
-          </span>
+          <div class="ck-autosave-wrap">
+            {lastUndoBackup && (
+              <button
+                type="button"
+                class="ck-text-btn ck-undo-fallback-btn"
+                onClick={() => performUndo(lastUndoBackup)}
+              >
+                ↶ Undo last switch
+              </button>
+            )}
+            <span class="ck-autosave-pill" role="status">
+              <Icon name="check" size={14} /> {autoSaveLabel}
+            </span>
+          </div>
         </div>
         <div class={`ck-blank-start-bar ${activeTemplateId === 'blank' ? 'is-active' : ''}`}>
           <div class="ck-blank-start-copy">
@@ -1073,7 +1209,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
               <Icon name="plus" size={14} /> SKIP PRESET WORDS · BUILD FROM SCRATCH
             </span>
             <span class="ck-blank-start-sub">
-              Opens 3 clean empty rounds (0 preset answers to delete) — ready for inside jokes or class names
+              Opens 1 clean empty round (0 preset answers to delete) — add more rounds anytime
             </span>
           </div>
           <button
@@ -1123,17 +1259,24 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
           </span>
           <div class="ck-owned-chips">
             {ownedDives.slice(0, 4).map((d) => (
-              <button
-                key={d.id}
-                type="button"
-                class={`ck-owned-chip ${editingDiveId === d.id ? 'active' : ''}`}
-                onClick={() => {
-                  trackEvent('maker_resume_owned');
-                  loadRemoteDiveForEdit(d.id, d.editToken);
-                }}
-              >
-                /d/{d.id}/ · {d.title.slice(0, 22)}
-              </button>
+              <div key={d.id} class="ck-owned-item">
+                <button
+                  type="button"
+                  class={`ck-owned-chip ${editingDiveId === d.id ? 'active' : ''}`}
+                  onClick={() => {
+                    loadRemoteDiveForEdit(d.id, d.editToken);
+                  }}
+                >
+                  /d/{d.id}/ · {d.title.slice(0, 20)}
+                </button>
+                <a
+                  href={`/p/?dive=${encodeURIComponent(d.id)}&autolive=1`}
+                  class="ck-owned-live-pill"
+                  data-track-click="maker_owned_host_live"
+                >
+                  🐡 Host Live
+                </a>
+              </div>
             ))}
           </div>
         </div>
@@ -1217,7 +1360,6 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                             onChange={() => {
                               markFirstEdit('timer');
                               markDirty();
-                              trackEvent('maker_config_change', { key: 'timer', value: sec });
                               setConfig({ ...config, timerSeconds: sec });
                             }}
                           />
@@ -1244,7 +1386,6 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                           markFirstEdit('smart_match');
                           markDirty();
                           const nextMode = (e.currentTarget as HTMLInputElement).checked ? 'smart' : 'strict';
-                          trackEvent('maker_config_change', { key: 'smart_match', value: nextMode });
                           setConfig({
                             ...config,
                             defaultMatchMode: nextMode,
@@ -1272,7 +1413,6 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                           markFirstEdit('gift_enabled');
                           markDirty();
                           const checked = (e.currentTarget as HTMLInputElement).checked;
-                          trackEvent('maker_config_change', { key: 'gift_enabled', value: checked });
                           setConfig({
                             ...config,
                             gift: {
@@ -1369,12 +1509,38 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
           </details>
         </div>
 
-        {/* 3. Progressive Prompt Cards (Round 1 expanded by default; rest compact) */}
+        {/* 3. Mobile Horizontal Round Capsules + Progressive Prompt Cards */}
+        <div class="ck-round-pills-mobile" role="navigation" aria-label="Round switcher">
+          {config.prompts.map((rp, rIdx) => {
+            const emptyWarn = incompleteRoundIndices.includes(rIdx) || (!rp.openJudge && rp.answers.length === 0);
+            return (
+              <button
+                key={rp.id}
+                type="button"
+                class={`ck-round-pill-tab ${expandedPromptIdx === rIdx ? 'is-active' : ''}`}
+                aria-pressed={expandedPromptIdx === rIdx}
+                onClick={() => {
+                  setExpandedPromptIdx(rIdx);
+                  setEditingNoteTarget(null);
+                }}
+              >
+                <span>R{rIdx + 1}</span>
+                {emptyWarn && <span class="ck-round-pill-dot" aria-hidden="true" />}
+              </button>
+            );
+          })}
+          {config.prompts.length < 30 && (
+            <button type="button" class="ck-round-pill-add" onClick={addPromptCard}>
+              + Round
+            </button>
+          )}
+        </div>
+
         <div class="ck-prompts-stack">
           {config.prompts.map((p, idx) => {
             const isExpanded = expandedPromptIdx === idx;
             const isIncomplete = incompleteRoundIndices.includes(idx);
-            const viewMode = editorTabByPrompt[p.id] || 'chips';
+            const viewMode = editorTabByPrompt[p.id] || 'quick';
             const showAll = Boolean(showAllAnswersByPrompt[p.id]);
             const visibleAnswers = showAll ? p.answers : p.answers.slice(0, 14);
             const bulkValue =
@@ -1569,27 +1735,32 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                     <div class="ck-mini-tabs" role="group" aria-label="Answer editing view">
                       <button
                         type="button"
-                        class={`ck-mini-tab ${viewMode === 'chips' ? 'active' : ''}`}
+                        class={`ck-mini-tab ${viewMode === 'quick' ? 'active' : ''}`}
                         onClick={() => {
-                          setEditorTabByPrompt({ ...editorTabByPrompt, [p.id]: 'chips' });
-                          trackEvent('maker_round_action', { action: 'mode_chips', rounds: config.prompts.length });
+                          setBulkDrafts({ ...bulkDrafts, [p.id]: serializeAnswersToBulk(p.answers) });
+                          setEditorTabByPrompt({ ...editorTabByPrompt, [p.id]: 'quick' });
                         }}
                       >
-                        INTERACTIVE TIERS
+                        QUICK WORD POOL
                       </button>
                       <button
                         type="button"
-                        class={`ck-mini-tab ${viewMode === 'bulk' ? 'active' : ''}`}
+                        class={`ck-mini-tab ${viewMode === 'pro' ? 'active' : ''}`}
                         onClick={() => {
-                          setBulkDrafts({ ...bulkDrafts, [p.id]: serializeAnswersToBulk(p.answers) });
-                          setEditorTabByPrompt({ ...editorTabByPrompt, [p.id]: 'bulk' });
-                          trackEvent('maker_round_action', { action: 'mode_bulk', rounds: config.prompts.length });
+                          setEditorTabByPrompt({ ...editorTabByPrompt, [p.id]: 'pro' });
                         }}
                       >
-                        BULK PASTE LINES
+                        PRO 6-TIER + NOTES
                       </button>
                     </div>
                     <div class="ck-mode-bar-actions">
+                      <button
+                        type="button"
+                        class="btn-quiet ck-btn-compact ck-ai-prompt-btn"
+                        onClick={() => void copyAiPromptForRound(idx)}
+                      >
+                        {aiPromptCopiedId === p.id ? 'PROMPT COPIED ✓' : '✨ COPY CHATGPT / CLAUDE PROMPT'}
+                      </button>
                       <button
                         type="button"
                         class="ck-clear-ans-btn"
@@ -1602,11 +1773,25 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                     </div>
                   </div>
 
-                  {viewMode === 'chips' && (
+                  <label class="ck-open-judge-toggle" for={`${uid}-openj-${p.id}`}>
+                    <input
+                      type="checkbox"
+                      id={`${uid}-openj-${p.id}`}
+                      checked={Boolean(p.openJudge)}
+                      onChange={(e) => {
+                        markFirstEdit('open_judge');
+                        markDirty(p.id);
+                        updatePrompt(idx, { openJudge: (e.currentTarget as HTMLInputElement).checked });
+                      }}
+                    />
+                    <span>Open Mode — accept any answer (no answer list needed)</span>
+                  </label>
+
+                  {viewMode === 'pro' && (
                     <p class="ck-tap-tip">Tap any rarity badge to cycle Plankton → 1 in a Krillion</p>
                   )}
 
-                  {viewMode === 'chips' ? (
+                  {viewMode === 'pro' ? (
                     <div class="ck-chips-editor">
                       <div class="ck-add-ans-bar">
                         <label for={`${uid}-newa-${p.id}`} class="visually-hidden">
@@ -1757,7 +1942,6 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                             type="button"
                             class="btn-quiet ck-btn-compact"
                             onClick={() => {
-                              if (activeNoteEntry.note) trackEvent('maker_answer_action', { action: 'save_note' });
                               setEditingNoteTarget(null);
                             }}
                           >
@@ -1778,22 +1962,27 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                             {showAll ? 'COLLAPSE LIST' : `SHOW ALL ${p.answers.length} ANSWERS`}
                           </button>
                           <span class="ck-more-answers-hint">
-                            Switch to <strong>BULK PASTE LINES</strong> to edit aliases.
+                            Switch to <strong>QUICK WORD POOL</strong> for fast bullet pasting.
                           </span>
                         </div>
                       )}
                     </div>
                   ) : (
                     <div class="ck-bulk-editor">
+                      {p.openJudge && p.answers.length === 0 && (
+                        <div class="ck-open-judge-note" role="status">
+                          Open Mode active — friends can enter any creative response and score on speed &amp; originality.
+                        </div>
+                      )}
                       <label for={`${uid}-bulk-${p.id}`} class="ck-field-label">
-                        ONE ANSWER PER LINE: <code>Word, tier</code> or{' '}
-                        <code>Word | tier | Answer Note | alias1;alias2</code>
+                        PASTE WORDS OR BULLETS — AUTO-GRADED ACROSS ALL 6 TIERS (OR TYPE <code>Word, tier</code>)
                       </label>
                       <textarea
                         id={`${uid}-bulk-${p.id}`}
                         name={`bulk-${idx}`}
-                        rows={8}
+                        rows={6}
                         value={bulkValue}
+                        placeholder={'Paste one answer per line (bullets trimmed automatically):\nBarista\nLate night taco truck\nAirport lounge · rare\nSecret handshake | krillion | only OG squad gets this'}
                         onInput={(e) => {
                           const raw = (e.currentTarget as HTMLTextAreaElement).value;
                           markFirstEdit('bulk_paste');
@@ -1804,6 +1993,53 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                         }}
                         class="ck-bulk-textarea"
                       />
+                      {p.answers.length > 0 && (
+                        <div class="ck-quick-chips" aria-label="Auto-graded preview chips">
+                          {visibleAnswers.map((ans, aIdx) => (
+                            <span
+                              key={`${ans.text}-${aIdx}`}
+                              class="ck-quick-chip"
+                              style={{ borderColor: TIER_META[ans.tier].border }}
+                            >
+                              <span
+                                class="ck-quick-chip-dot"
+                                style={{ background: TIER_META[ans.tier].color }}
+                                aria-hidden="true"
+                              />
+                              <span class="ck-quick-chip-text">{ans.text}</span>
+                              <button
+                                type="button"
+                                class={`ck-quick-star ${ans.tier === 'krillion' ? 'is-krillion' : ''}`}
+                                title={
+                                  ans.tier === 'krillion'
+                                    ? 'Demote from 1 in a Krillion (+120)'
+                                    : 'Promote to 1 in a Krillion (+120)'
+                                }
+                                aria-label={
+                                  ans.tier === 'krillion'
+                                    ? `Unstar ${ans.text}`
+                                    : `Promote ${ans.text} to 1 in a Krillion`
+                                }
+                                aria-pressed={ans.tier === 'krillion'}
+                                onClick={() => promoteAnswerToKrillion(idx, aIdx)}
+                              >
+                                ⭐
+                              </button>
+                            </span>
+                          ))}
+                          {p.answers.length > 14 && (
+                            <button
+                              type="button"
+                              class="ck-text-btn"
+                              onClick={() =>
+                                setShowAllAnswersByPrompt((prev) => ({ ...prev, [p.id]: !showAll }))
+                              }
+                            >
+                              {showAll ? 'Show less' : `+${p.answers.length - 14} more`}
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1842,11 +2078,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                 }
                 setIncompleteRoundIndices([]);
                 setPublishError('');
-                setPreviewOpen((v) => {
-                  const next = !v;
-                  trackEvent('maker_preview_toggle', { open: next, rounds: config.prompts.length });
-                  return next;
-                });
+                setPreviewOpen((v) => !v);
               }}
             >
               {previewOpen ? 'HIDE TEST DRAFT' : 'TEST PLAY DRAFT'}
@@ -1884,6 +2116,27 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
             }}
           >
             🐡 PUBLISH &amp; HOST LIVE
+          </button>
+        </div>
+
+        {/* Sticky single-row mobile publish bar */}
+        <div class="ck-maker-sticky-bar">
+          <span class="ck-sticky-count">
+            {config.prompts.length}R · {config.prompts.reduce((sum, item) => sum + item.answers.length, 0)}w
+          </span>
+          <button type="submit" class="btn-descend ck-btn-compact" disabled={publishing}>
+            {publishing ? 'SAVING…' : editingDiveId ? `UPDATE /d/${editingDiveId}/` : 'PUBLISH LINK →'}
+          </button>
+          <button
+            type="button"
+            class="btn-cyan ck-btn-compact"
+            disabled={publishing}
+            onClick={(e) => {
+              openLiveAfterPublishRef.current = true;
+              void handlePublish(e);
+            }}
+          >
+            🐡 LIVE
           </button>
         </div>
 
@@ -1985,115 +2238,140 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
             </p>
           )}
 
-          {canNativeShare && publishedUrl && (
-            <button type="button" class="btn-descend ck-remix-launch-btn" onClick={shareMakerNative}>
-              SHARE TO GROUP CHAT →
-            </button>
-          )}
-
-          <div class="ck-share-field-box">
-            <label for={`${uid}-pub-url`} class="ck-field-label">
-              {publishStorage === 'fallback_hash' ? 'PORTABLE PLAYER LINK (LONG URL)' : 'PUBLIC PLAYER LINK'}
-            </label>
-            <div class="ck-score-input-row">
-              <input id={`${uid}-pub-url`} type="text" readOnly value={publishedUrl} class="ck-pixel-input" />
-              <button
-                type="button"
-                class="btn-descend ck-btn-compact"
-                data-copied={copiedKey === 'pub' ? '' : undefined}
-                onClick={() => copyField('pub', publishedUrl)}
-              >
-                {copiedKey === 'pub' ? 'COPIED ✓' : 'COPY LINK'}
-              </button>
-            </div>
-          </div>
-
-          {publishStorage === 'd1' && editingDiveId && (
-            <div class="ck-share-field-box">
-              <label for={`${uid}-pub-code`} class="ck-field-label">
-                SHORT CODE (FOR TIKTOK / IG / SNAPCHAT: CUSTOMKRILLION.COM/C)
-              </label>
-              <div class="ck-score-input-row">
-                <input
-                  id={`${uid}-pub-code`}
-                  type="text"
-                  readOnly
-                  value={editingDiveId.toUpperCase()}
-                  class="ck-pixel-input ck-code-readonly"
-                />
-                <button
-                  type="button"
-                  class="btn-cyan ck-btn-compact"
-                  data-copied={copiedKey === 'code' ? '' : undefined}
-                  onClick={() => copyField('code', editingDiveId.toUpperCase())}
-                >
-                  {copiedKey === 'code' ? 'COPIED ✓' : 'COPY CODE'}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {privateEditUrl && (
-            <div class="ck-share-field-box ck-secret-box">
-              <label for={`${uid}-edit-url`} class="ck-field-label">
-                SECRET CREATOR MANAGE LINK (#EDIT RECOVERY KEY)
-              </label>
-              <div class="ck-score-input-row">
-                <input id={`${uid}-edit-url`} type="text" readOnly value={privateEditUrl} class="ck-pixel-input" />
-                <button
-                  type="button"
-                  class="btn-cyan ck-btn-compact"
-                  data-copied={copiedKey === 'edit' ? '' : undefined}
-                  onClick={() => copyField('edit', privateEditUrl)}
-                >
-                  {copiedKey === 'edit' ? 'SAVED ✓' : 'COPY EDIT'}
-                </button>
-              </div>
-            </div>
-          )}
-
           <span class="ck-copy-tip-inline" role="status">
             {copyStatus}
           </span>
 
-          <p class="ck-dialog-reel-tip">
-            Sharing on TikTok, Reels, or Club Story? Capture a clean 9:16 vertical preview in Reel Studio.
-          </p>
+          <div class="ck-share-primary-pair">
+            <button
+              type="button"
+              class="btn-descend"
+              data-copied={copiedKey === 'pub' ? '' : undefined}
+              onClick={() => (canNativeShare ? void shareMakerNative() : void copyField('pub', publishedUrl))}
+            >
+              {copiedKey === 'pub' ? 'SHORTLINK COPIED ✓' : 'SHARE SHORTLINK'}
+            </button>
+            {onSwitchToReel ? (
+              <button
+                type="button"
+                class="btn-cyan"
+                data-track-click="maker_open_reel"
+                onClick={() => {
+                  shareDialogRef.current?.close();
+                  onSwitchToReel();
+                }}
+              >
+                🎬 1-TAP 9:16 REEL →
+              </button>
+            ) : (
+              <a
+                href={
+                  publishStorage === 'd1' && editingDiveId
+                    ? `/reel-studio/?code=${encodeURIComponent(editingDiveId)}`
+                    : '/reel-studio/'
+                }
+                class="btn-cyan"
+                data-track-click="maker_open_reel"
+              >
+                🎬 1-TAP 9:16 REEL →
+              </a>
+            )}
+          </div>
+
+          <details class="ck-remix-more">
+            <summary class="ck-remix-more-summary">
+              <span>MORE OPTIONS · PLAY LINK, LIVE ROOMS &amp; #EDIT RECOVERY</span>
+              <span aria-hidden="true">▾</span>
+            </summary>
+            <div class="ck-remix-more-body">
+              <div class="ck-share-field-box">
+                <label for={`${uid}-pub-url`} class="ck-field-label">
+                  {publishStorage === 'fallback_hash' ? 'PORTABLE PLAYER LINK (LONG URL)' : 'PUBLIC PLAYER LINK'}
+                </label>
+                <div class="ck-score-input-row">
+                  <input id={`${uid}-pub-url`} type="text" readOnly value={publishedUrl} class="ck-pixel-input" />
+                  <button
+                    type="button"
+                    class="btn-quiet ck-btn-compact"
+                    data-copied={copiedKey === 'pub' ? '' : undefined}
+                    onClick={() => copyField('pub', publishedUrl)}
+                  >
+                    {copiedKey === 'pub' ? 'COPIED ✓' : 'COPY URL'}
+                  </button>
+                </div>
+              </div>
+
+              {publishStorage === 'd1' && editingDiveId && (
+                <div class="ck-share-field-box">
+                  <label for={`${uid}-pub-code`} class="ck-field-label">
+                    SHORT CODE (CUSTOMKRILLION.COM/C)
+                  </label>
+                  <div class="ck-score-input-row">
+                    <input
+                      id={`${uid}-pub-code`}
+                      type="text"
+                      readOnly
+                      value={editingDiveId.toUpperCase()}
+                      class="ck-pixel-input ck-code-readonly"
+                    />
+                    <button
+                      type="button"
+                      class="btn-quiet ck-btn-compact"
+                      data-copied={copiedKey === 'code' ? '' : undefined}
+                      onClick={() => copyField('code', editingDiveId.toUpperCase())}
+                    >
+                      {copiedKey === 'code' ? 'COPIED ✓' : 'COPY CODE'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {privateEditUrl && (
+                <div class="ck-share-field-box ck-secret-box">
+                  <label for={`${uid}-edit-url`} class="ck-field-label">
+                    SECRET CREATOR MANAGE LINK (#EDIT RECOVERY KEY)
+                  </label>
+                  <div class="ck-score-input-row">
+                    <input id={`${uid}-edit-url`} type="text" readOnly value={privateEditUrl} class="ck-pixel-input" />
+                    <button
+                      type="button"
+                      class="btn-quiet ck-btn-compact"
+                      data-copied={copiedKey === 'edit' ? '' : undefined}
+                      onClick={() => copyField('edit', privateEditUrl)}
+                    >
+                      {copiedKey === 'edit' ? 'SAVED ✓' : 'COPY EDIT'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div class="ck-dialog-actions-end">
+                <a href={publishedUrl} class="btn-quiet ck-btn-compact" data-track-click="maker_open_live">
+                  {publishStorage === 'fallback_hash' ? 'OPEN PLAYABLE LINK →' : 'PLAY & SET #1 TARGET →'}
+                </a>
+                {publishStorage === 'd1' && editingDiveId && (
+                  <>
+                    <a
+                      href={`/p/?dive=${encodeURIComponent(editingDiveId)}&automatch=1`}
+                      class="btn-quiet ck-btn-compact"
+                      data-track-click="maker_open_puffer"
+                    >
+                      ⚡ AUTO-MATCH LIVE →
+                    </a>
+                    <a
+                      href={`/p/?dive=${encodeURIComponent(editingDiveId)}&autolive=1`}
+                      class="btn-quiet ck-btn-compact"
+                      data-track-click="maker_open_puffer_private"
+                    >
+                      🔒 PRIVATE LIVE ROOM →
+                    </a>
+                  </>
+                )}
+              </div>
+            </div>
+          </details>
 
           <div class="ck-dialog-actions-end">
-            <a href={publishedUrl} class="btn-cyan ck-btn-compact" data-track-click="maker_open_live">
-              {publishStorage === 'fallback_hash' ? 'OPEN PLAYABLE LINK →' : 'PLAY & SET #1 TARGET →'}
-            </a>
-            {publishStorage === 'd1' && editingDiveId && (
-              <>
-                <a
-                  href={`/p/?dive=${encodeURIComponent(editingDiveId)}&automatch=1`}
-                  class="btn-cyan ck-btn-compact"
-                  data-track-click="maker_open_puffer"
-                >
-                  ⚡ AUTO-MATCH LIVE →
-                </a>
-                <a
-                  href={`/p/?dive=${encodeURIComponent(editingDiveId)}&autolive=1`}
-                  class="btn-quiet ck-btn-compact"
-                  data-track-click="maker_open_puffer_private"
-                >
-                  🔒 PRIVATE LIVE ROOM →
-                </a>
-              </>
-            )}
-            <a
-              href={
-                publishStorage === 'd1' && editingDiveId
-                  ? `/reel-studio/?code=${encodeURIComponent(editingDiveId)}`
-                  : '/reel-studio/'
-              }
-              class="btn-descend ck-btn-compact"
-              data-track-click="maker_open_reel"
-              onClick={() => trackEvent('maker_open_reel', { template: activeTemplateId })}
-            >
-              RECORD 9:16 REEL →
-            </a>
             <form method="dialog">
               <button type="submit" value="done" class="btn-quiet ck-btn-compact">
                 KEEP EDITING
@@ -2103,7 +2381,50 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
         </div>
       </dialog>
 
-      {/* Unified 2-Step Confirmation Modal (Clear Answers + Overwrite / Delete Guards) */}
+      {/* Non-Blocking UNDO Notification Toast (popover="manual") */}
+      <div role="region" aria-label="Notifications" class="ck-toast-region">
+        <span class="visually-hidden" aria-live="polite">
+          {toastLiveText}
+        </span>
+        <div
+          ref={toastRef}
+          popover="manual"
+          class={`ck-undo-toast ${undoToast ? 'is-fallback-open' : ''}`}
+          onMouseEnter={pauseUndoTimer}
+          onMouseLeave={resumeUndoTimer}
+          onFocusIn={pauseUndoTimer}
+          onFocusOut={(e) => {
+            if (!toastRef.current?.contains(e.relatedTarget as Node | null)) {
+              resumeUndoTimer();
+            }
+          }}
+        >
+          {undoToast && (
+            <>
+              <span class="ck-undo-toast-msg">{undoToast.message}</span>
+              <div class="ck-undo-toast-actions">
+                <button
+                  type="button"
+                  class="btn-cyan ck-btn-compact"
+                  onClick={() => performUndo(undoToast)}
+                >
+                  UNDO
+                </button>
+                <button
+                  type="button"
+                  class="ck-undo-toast-close"
+                  aria-label="Dismiss notification"
+                  onClick={dismissUndoToast}
+                >
+                  ×
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Confirmation Modal (Clear Round Answers only — swaps use UNDO Toast) */}
       {(() => {
         const totalAnswersCount = config.prompts.reduce((sum, item) => sum + item.answers.length, 0);
         const promptForClear =
@@ -2112,37 +2433,6 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
           confirmAction.promptIdx < config.prompts.length
             ? config.prompts[confirmAction.promptIdx]
             : null;
-        const promptForPack =
-          confirmAction?.kind === 'load_pack' &&
-          confirmAction.promptIdx >= 0 &&
-          confirmAction.promptIdx < config.prompts.length
-            ? config.prompts[confirmAction.promptIdx]
-            : null;
-        const promptForDelete =
-          confirmAction?.kind === 'delete_round' &&
-          confirmAction.promptIdx >= 0 &&
-          confirmAction.promptIdx < config.prompts.length
-            ? config.prompts[confirmAction.promptIdx]
-            : null;
-
-        let eyebrow = 'CONFIRM ACTION';
-        let titleText = 'Confirm Action?';
-        if (confirmAction?.kind === 'clear_answers') {
-          eyebrow = 'CONFIRM CLEAR';
-          titleText = `Clear Round ${confirmAction.promptIdx + 1} Answers?`;
-        } else if (confirmAction?.kind === 'switch_template') {
-          eyebrow = 'UNSAVED CHANGES';
-          titleText = `Switch to “${confirmAction.templateTitle}”?`;
-        } else if (confirmAction?.kind === 'start_blank') {
-          eyebrow = 'UNSAVED CHANGES';
-          titleText = 'Start a Blank 3-Round Dive?';
-        } else if (confirmAction?.kind === 'load_pack') {
-          eyebrow = 'REPLACE ROUND';
-          titleText = `Load “${confirmAction.packTitle}” Into Round ${confirmAction.promptIdx + 1}?`;
-        } else if (confirmAction?.kind === 'delete_round') {
-          eyebrow = 'CONFIRM DELETE';
-          titleText = `Delete Round ${confirmAction.promptIdx + 1}?`;
-        }
 
         return (
           <dialog
@@ -2153,23 +2443,17 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
             onClose={() => {
               if (confirmDialogRef.current) confirmDialogRef.current.returnValue = '';
               if (confirmDialogRef.current?.open) return;
-              if (!confirmedGuardRef.current && confirmAction) {
-                confirmedGuardRef.current = true;
-                if (confirmAction.kind !== 'clear_answers') {
-                  trackEvent('maker_overwrite_guard', { kind: confirmAction.kind, confirmed: false });
-                }
-                if (confirmAction.kind === 'load_pack') {
-                  setSelectResetSeq((s) => s + 1);
-                }
-              }
+              confirmedGuardRef.current = true;
               setConfirmAction(null);
             }}
           >
             <div class="ck-site-dialog-panel">
               <header class="ck-site-dialog-header">
                 <div>
-                  <p class="ck-site-dialog-eyebrow">{eyebrow}</p>
-                  <h2 id={`${uid}-confirm-title`}>{titleText}</h2>
+                  <p class="ck-site-dialog-eyebrow">CONFIRM CLEAR</p>
+                  <h2 id={`${uid}-confirm-title`}>
+                    {confirmAction ? `Clear Round ${confirmAction.promptIdx + 1} Answers?` : 'Clear Answers?'}
+                  </h2>
                 </div>
                 <button
                   type="button"
@@ -2216,138 +2500,6 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                       </button>
                     </div>
                   )}
-                </>
-              )}
-
-              {confirmAction?.kind === 'switch_template' && (
-                <>
-                  <p class="ck-dialog-copy">
-                    Loading preset <strong>{confirmAction.templateTitle}</strong> will replace your current{' '}
-                    {config.prompts.length} rounds and any unsaved edits in “{config.title || 'this draft'}”.
-                  </p>
-
-                  <div class="ck-dialog-actions-end">
-                    <button
-                      type="button"
-                      value="cancel"
-                      class="btn-quiet ck-btn-compact"
-                      onClick={cancelConfirmDialog}
-                    >
-                      KEEP MY DRAFT
-                    </button>
-                    <button
-                      type="button"
-                      class="btn-danger-solid ck-btn-compact"
-                      onClick={() => {
-                        confirmedGuardRef.current = true;
-                        trackEvent('maker_overwrite_guard', { kind: 'switch_template', confirmed: true });
-                        performApplyScenarioTemplate(confirmAction.templateId);
-                        confirmDialogRef.current?.close();
-                        setConfirmAction(null);
-                      }}
-                    >
-                      YES, REPLACE DRAFT
-                    </button>
-                  </div>
-                </>
-              )}
-
-              {confirmAction?.kind === 'start_blank' && (
-                <>
-                  <p class="ck-dialog-copy">
-                    Starting a blank 3-round deck will replace your current {config.prompts.length} rounds and unsaved
-                    edits in “{config.title || 'this draft'}”.
-                  </p>
-
-                  <div class="ck-dialog-actions-end">
-                    <button
-                      type="button"
-                      value="cancel"
-                      class="btn-quiet ck-btn-compact"
-                      onClick={cancelConfirmDialog}
-                    >
-                      KEEP MY DRAFT
-                    </button>
-                    <button
-                      type="button"
-                      class="btn-danger-solid ck-btn-compact"
-                      onClick={() => {
-                        confirmedGuardRef.current = true;
-                        trackEvent('maker_overwrite_guard', { kind: 'start_blank', confirmed: true });
-                        performStartBlank();
-                        confirmDialogRef.current?.close();
-                        setConfirmAction(null);
-                      }}
-                    >
-                      YES, START BLANK
-                    </button>
-                  </div>
-                </>
-              )}
-
-              {confirmAction?.kind === 'load_pack' && promptForPack && (
-                <>
-                  <p class="ck-dialog-copy">
-                    This will replace the prompt and <strong>{promptForPack.answers.length}</strong> edited answers
-                    currently inside Round {confirmAction.promptIdx + 1}.
-                  </p>
-
-                  <div class="ck-dialog-actions-end">
-                    <button
-                      type="button"
-                      value="cancel"
-                      class="btn-quiet ck-btn-compact"
-                      onClick={cancelConfirmDialog}
-                    >
-                      CANCEL
-                    </button>
-                    <button
-                      type="button"
-                      class="btn-danger-solid ck-btn-compact"
-                      onClick={() => {
-                        confirmedGuardRef.current = true;
-                        trackEvent('maker_overwrite_guard', { kind: 'load_pack', confirmed: true });
-                        performLoadPackIntoPrompt(confirmAction.promptIdx, confirmAction.packId);
-                        confirmDialogRef.current?.close();
-                        setConfirmAction(null);
-                      }}
-                    >
-                      YES, REPLACE ROUND
-                    </button>
-                  </div>
-                </>
-              )}
-
-              {confirmAction?.kind === 'delete_round' && promptForDelete && (
-                <>
-                  <p class="ck-dialog-copy">
-                    Remove Round {confirmAction.promptIdx + 1} (“{promptForDelete.prompt || 'Untitled prompt'}”) and
-                    its <strong>{promptForDelete.answers.length}</strong> answers from this dive?
-                  </p>
-
-                  <div class="ck-dialog-actions-end">
-                    <button
-                      type="button"
-                      value="cancel"
-                      class="btn-quiet ck-btn-compact"
-                      onClick={cancelConfirmDialog}
-                    >
-                      CANCEL
-                    </button>
-                    <button
-                      type="button"
-                      class="btn-danger-solid ck-btn-compact"
-                      onClick={() => {
-                        confirmedGuardRef.current = true;
-                        trackEvent('maker_overwrite_guard', { kind: 'delete_round', confirmed: true });
-                        performRemovePromptCard(confirmAction.promptIdx);
-                        confirmDialogRef.current?.close();
-                        setConfirmAction(null);
-                      }}
-                    >
-                      YES, DELETE ROUND
-                    </button>
-                  </div>
                 </>
               )}
             </div>

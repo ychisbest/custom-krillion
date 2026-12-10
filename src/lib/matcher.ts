@@ -190,7 +190,26 @@ export interface MatchOutcome {
   entry: AnswerEntry | null;
   matchKind: 'none' | 'exact' | 'alias' | 'fuzzy';
   distance: number;
+  closeness?: number;
 }
+
+const UNIVERSAL_EQUIVALENTS: Record<string, string[]> = {
+  usa: ['united state'],
+  us: ['united state'],
+  america: ['united state'],
+  'united state': ['usa', 'us', 'america'],
+  uk: ['united kingdom', 'britain', 'great britain'],
+  britain: ['united kingdom', 'uk'],
+  'great britain': ['united kingdom', 'uk'],
+  'united kingdom': ['uk', 'britain'],
+  uae: ['united arab emirate'],
+  'united arab emirate': ['uae'],
+  nyc: ['new york city', 'new york'],
+  sf: ['san francisco'],
+  la: ['los angele'],
+  dc: ['washington dc', 'washington d c'],
+  psl: ['pumpkin spice latte'],
+};
 
 export interface PufferMatchResult {
   status: 'hit' | 'duplicate' | 'miss';
@@ -412,34 +431,64 @@ export function matchGuessAgainstAnswers(
   }
 
   if (mode === 'strict') {
-    return { matched: false, entry: null, matchKind: 'none', distance: 99 };
+    return { matched: false, entry: null, matchKind: 'none', distance: 99, closeness: 0 };
   }
 
-  // Stage 3: Multi-word token-sort equivalence (e.g. "pepperoni pizza" vs "pizza pepperoni")
+  // Stage 2.5: Universal abbreviations & core-noun equivalence (smart mode only)
+  const eqTargets = UNIVERSAL_EQUIVALENTS[guessSing];
+  if (eqTargets) {
+    for (const entry of answers) {
+      const candidates = [entry.text, ...(entry.aliases || [])];
+      for (const cand of candidates) {
+        const targetSing = normalizeGuess(cand, true);
+        if (eqTargets.includes(targetSing)) {
+          return { matched: true, entry, matchKind: 'fuzzy', distance: 0 };
+        }
+      }
+    }
+  }
+
+  // Stage 3: Multi-word token-sort & modifier+core-noun match (e.g. "caramel macchiato" -> "Macchiato")
   const guessSorted = tokenSortKey(guessSing);
+  const guessWords = guessSing.split(' ');
   if (guessSing.includes(' ')) {
     for (const entry of answers) {
-      const targetSing = normalizeGuess(entry.text, true);
-      if (targetSing.includes(' ') && tokenSortKey(targetSing) === guessSorted) {
-        return { matched: true, entry, matchKind: 'fuzzy', distance: 1 };
+      const candidates = [entry.text, ...(entry.aliases || [])];
+      for (const cand of candidates) {
+        const targetSing = normalizeGuess(cand, true);
+        if (!targetSing) continue;
+        if (targetSing.includes(' ') && tokenSortKey(targetSing) === guessSorted) {
+          return { matched: true, entry, matchKind: 'fuzzy', distance: 1 };
+        }
+        if (
+          guessWords.length >= 2 &&
+          guessWords.length <= 3 &&
+          targetSing.length >= 5 &&
+          !targetSing.includes(' ') &&
+          !/\d/.test(guessSing) &&
+          (guessWords[guessWords.length - 1] === targetSing || guessWords[0] === targetSing)
+        ) {
+          return { matched: true, entry, matchKind: 'fuzzy', distance: 1 };
+        }
       }
     }
   }
 
   // Stage 4: Length-gated Damerau-Levenshtein + Phonetic Skeleton
-  // <= 3 chars: exact only (already checked above)
+  // <= 3 chars: exact or explicit alias/universal equivalent only
   if (guessSing.length <= 3) {
-    return { matched: false, entry: null, matchKind: 'none', distance: 99 };
+    return { matched: false, entry: null, matchKind: 'none', distance: 99, closeness: 0 };
   }
 
   const isNonLatin = /[^\u0000-\u024f]/.test(guessSing);
   if (isNonLatin && guessSing.length < 5) {
-    return { matched: false, entry: null, matchKind: 'none', distance: 99 };
+    return { matched: false, entry: null, matchKind: 'none', distance: 99, closeness: 0 };
   }
 
   const guessPhonetic = isNonLatin ? '' : phoneticKey(guessSing);
   let bestEntry: AnswerEntry | null = null;
   let bestDist = 99;
+  let bestCloseness = 0;
 
   for (const entry of answers) {
     const candidates = [entry.text, ...(entry.aliases || [])];
@@ -448,6 +497,12 @@ export function matchGuessAgainstAnswers(
       if (!target || target.length <= 3) continue;
       const targetNonLatin = /[^\u0000-\u024f]/.test(target);
       if (isNonLatin !== targetNonLatin) continue;
+
+      if (!isNonLatin && Math.abs(guessSing.length - target.length) <= 4) {
+        const rawDist = damerauLevenshtein(guessSing, target);
+        const sim = Math.max(0, 1 - rawDist / Math.max(guessSing.length, target.length));
+        if (sim > bestCloseness) bestCloseness = sim;
+      }
 
       if (isNonLatin) {
         if (Math.min(guessSing.length, target.length) < 5) continue;
@@ -499,7 +554,13 @@ export function matchGuessAgainstAnswers(
     };
   }
 
-  return { matched: false, entry: null, matchKind: 'none', distance: 99 };
+  return {
+    matched: false,
+    entry: null,
+    matchKind: 'none',
+    distance: 99,
+    closeness: Number(bestCloseness.toFixed(2)),
+  };
 }
 
 const TIER_ALIASES: Record<string, RarityTier> = {
@@ -559,7 +620,9 @@ export function parseBulkAnswers(rawBlock: string): AnswerEntry[] {
   const parsed: Array<{ text: string; explicitTier: RarityTier | null; note?: string; aliases?: string[] }> = [];
   const seen = new Set<string>();
 
-  for (const line of lines) {
+  for (const rawLine of lines) {
+    const line = rawLine.replace(/^(?:[-*•]\s+|\d{1,3}[.)]\s+)/, '').trim();
+    if (!line) continue;
     let text = line;
     let explicitTier: RarityTier | null = null;
     let note: string | undefined;

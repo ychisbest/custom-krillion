@@ -408,7 +408,14 @@ async function getStatsPayload(db: D1Database, diveId: string) {
        LIMIT 20`
     )
     .bind(diveId)
-    .all();
+    .all<{
+      playerName: string;
+      depth: number;
+      score: number;
+      gridText: string;
+      funnyMiss?: string;
+      createdAt?: string;
+    }>();
 
   const missedRows = await db
     .prepare(
@@ -418,12 +425,55 @@ async function getStatsPayload(db: D1Database, diveId: string) {
        LIMIT 24`
     )
     .bind(diveId)
-    .all();
+    .all<{ promptIdx: number; word: string; displayWord: string; hits: number }>();
 
   return {
     leaderboard: lbRows.results || [],
     topMissed: missedRows.results || [],
   };
+}
+
+async function getCachedStatsPayload(env: Env, ctx: ExecutionContext, diveId: string) {
+  const cache = getEdgeCache();
+  const statsKey = statsCacheRequest(diveId);
+  if (cache) {
+    try {
+      const hit = await cache.match(statsKey);
+      if (hit) {
+        const parsed = (await hit.json()) as {
+          ok?: boolean;
+          leaderboard?: Array<{ playerName: string; depth: number; score: number; gridText: string; funnyMiss?: string; createdAt?: string }>;
+          topMissed?: Array<{ promptIdx: number; word: string; displayWord: string; hits: number }>;
+        };
+        if (parsed && Array.isArray(parsed.leaderboard)) {
+          return {
+            leaderboard: parsed.leaderboard,
+            topMissed: parsed.topMissed || [],
+          };
+        }
+      }
+    } catch {}
+  }
+
+  await ensureSchema(env.DB);
+  const stats = await getStatsPayload(env.DB, diveId);
+  if (cache) {
+    try {
+      ctx.waitUntil(
+        cache.put(
+          statsKey,
+          new Response(JSON.stringify({ ok: true, ...stats }), {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Cache-Control': 'public, max-age=15',
+            },
+          })
+        )
+      );
+    } catch {}
+  }
+  return stats;
 }
 
 function renderDynamicOgSvg(title: string, promptCount: number, creator: string, plays: number): string {
@@ -465,6 +515,29 @@ function sanitizeChannel(raw: unknown): string {
     .replace(/[^a-z0-9_-]/g, '')
     .slice(0, 32);
   return s || 'direct';
+}
+
+function parseVsQueryTarget(
+  rawVs: string | null,
+  rawDepth: string | null
+): { name: string; depth: number; normalized: string } | null {
+  const vsStr = String(rawVs || '').trim();
+  if (!vsStr) return null;
+  let namePart = vsStr;
+  let depthPart = String(rawDepth || '').trim();
+  if (vsStr.includes(':')) {
+    const idx = vsStr.indexOf(':');
+    namePart = vsStr.slice(0, idx);
+    depthPart = vsStr.slice(idx + 1);
+  }
+  const cleanName = namePart.replace(/[^a-zA-Z0-9 _-]/g, '').trim().slice(0, 16);
+  const cleanDepth = Math.trunc(Number(depthPart.replace(/[^0-9]/g, '')));
+  if (!cleanName || !Number.isFinite(cleanDepth) || cleanDepth <= 0) return null;
+  return {
+    name: cleanName,
+    depth: cleanDepth,
+    normalized: `${cleanName}:${cleanDepth}`,
+  };
 }
 
 function sanitizeCodeParam(raw: unknown): string {
@@ -1489,7 +1562,11 @@ export default {
       if (cache) {
         try {
           const cached = await cache.match(cacheKey);
-          if (cached) return cached;
+          if (cached) {
+            return request.method === 'HEAD'
+              ? new Response(null, { status: cached.status, headers: cached.headers })
+              : cached;
+          }
         } catch {}
       }
 
@@ -1499,16 +1576,19 @@ export default {
       let plays = 0;
       let topDepth = 0;
       let playerCount = 0;
+      let topLeader = '';
+      let firstPrompt = '';
+      const vsTarget = parseVsQueryTarget(url.searchParams.get('vs'), url.searchParams.get('d'));
+      const vsParam = vsTarget ? vsTarget.normalized : '';
 
       try {
         await ensureSchema(env.DB);
-        const [row, statRow] = await Promise.all([
+        const [row, stats, countRow] = await Promise.all([
           readDiveCached(env, ctx, code),
-          env.DB.prepare(
-            'SELECT COALESCE(MAX(depth), 0) AS top_depth, COUNT(*) AS player_count FROM scores WHERE dive_id = ?'
-          )
+          getCachedStatsPayload(env, ctx, code),
+          env.DB.prepare('SELECT COUNT(*) AS player_count FROM scores WHERE dive_id = ?')
             .bind(code)
-            .first<{ top_depth: number; player_count: number }>(),
+            .first<{ player_count: number }>(),
         ]);
 
         if (row) {
@@ -1516,12 +1596,16 @@ export default {
           creator = row.creator_name;
           plays = row.plays;
           const cfg = JSON.parse(row.config_json);
-          if (Array.isArray(cfg?.prompts)) promptCount = cfg.prompts.length;
+          if (Array.isArray(cfg?.prompts)) {
+            promptCount = cfg.prompts.length;
+            firstPrompt = String(cfg.prompts[0]?.prompt || '').slice(0, 80);
+          }
         }
-        if (statRow) {
-          topDepth = Number(statRow.top_depth || 0);
-          playerCount = Number(statRow.player_count || 0);
+        if (stats.leaderboard.length > 0) {
+          topLeader = String(stats.leaderboard[0].playerName || '');
+          topDepth = Number(stats.leaderboard[0].depth || 0);
         }
+        playerCount = Number(countRow?.player_count || stats.leaderboard.length || 0);
       } catch {}
 
       const pngBytes = await renderDynamicOgPng({
@@ -1532,6 +1616,9 @@ export default {
         plays,
         topDepth,
         playerCount,
+        topLeader,
+        firstPrompt,
+        vsParam,
       });
 
       const res = new Response(request.method === 'HEAD' ? null : (pngBytes as unknown as BodyInit), {
@@ -1739,7 +1826,7 @@ export default {
         }
 
         const isCustomDeck = Boolean(customDiveCode || customPacks);
-        const defaultBots = isCustomDeck ? 0 : 1;
+        const defaultBots = 1;
 
         let initData: Record<string, unknown> | null = null;
         let finalCode = randomChars(6);
@@ -1763,6 +1850,7 @@ export default {
               customPacks,
               rules: body.rules,
               initialBots: typeof body.initialBots === 'number' ? body.initialBots : defaultBots,
+              replaceableBots: true,
             }),
           });
           if (initRes.status === 409) continue;
@@ -2224,22 +2312,39 @@ export default {
         const code = shortMatch[1].toLowerCase();
         const ua = request.headers.get('User-Agent') || '';
         const ch = sanitizeChannel(url.searchParams.get('ch') || 'direct');
+        const vsTarget = parseVsQueryTarget(url.searchParams.get('vs'), url.searchParams.get('d'));
+        const rawVs = vsTarget ? vsTarget.normalized : '';
         try {
-          const row = await readDiveCached(env, ctx, code);
+          const [row, stats] = await Promise.all([
+            readDiveCached(env, ctx, code),
+            getCachedStatsPayload(env, ctx, code).catch(() => ({ leaderboard: [], topMissed: [] })),
+          ]);
           if (row) {
             const nextPlays = bumpDivePlaysAsync(env, ctx, code, row.plays, ua);
             const parsedCfg = JSON.parse(row.config_json);
             const pCount = Array.isArray(parsedCfg?.prompts) ? parsedCfg.prompts.length : 5;
+            const firstPromptText = Array.isArray(parsedCfg?.prompts) && parsedCfg.prompts[0]?.prompt
+              ? String(parsedCfg.prompts[0].prompt).slice(0, 72)
+              : '';
+            const topLeader = stats.leaderboard[0];
             const pageTitle = escapeHtml(`${row.title} – Play Custom Krillion Dive`);
+            const targetHook = vsTarget
+              ? `Beat ${vsTarget.name}'s ${vsTarget.depth.toLocaleString()}m!`
+              : topLeader
+                ? `Beat ${topLeader.playerName}'s ${Number(topLeader.depth || 0).toLocaleString()}m!`
+                : `Can you sink deeper than ${row.creator_name || 'your friends'}?`;
             const pageDesc = escapeHtml(
-              `Can you sink deeper than ${row.creator_name || 'your friends'}? ${pCount} custom prompts · Code ${code.toUpperCase()} · Rarer answers dive deeper!`
+              `${targetHook} ${firstPromptText ? `Q1: "${firstPromptText}" · ` : ''}${pCount} ${pCount === 1 ? 'prompt' : 'prompts'} · Code ${code.toUpperCase()}`
             );
-            const ogVersion = Math.floor((row.plays || 0) / 5);
-            const ogImg = `${url.origin}/og/${encodeURIComponent(code)}.png?v=${ogVersion}`;
+            const ogVersion = topLeader
+              ? `${Number(topLeader.depth || 0)}-${stats.leaderboard.length}`
+              : String(Math.floor((row.plays || 0) / 5));
+            const ogImg = `${url.origin}/og/${encodeURIComponent(code)}.png?v=${encodeURIComponent(ogVersion)}${rawVs ? `&vs=${encodeURIComponent(rawVs)}` : ''}`;
             const preloadPayload = safeJsonForScript({
               ...parsedCfg,
               plays: nextPlays,
             });
+            const statsPayload = safeJsonForScript(stats);
             const lineagePayload = safeJsonForScript({
               diveId: code,
               parentId: row.parent_dive_id || null,
@@ -2280,7 +2385,7 @@ export default {
               )
               .replace(
                 '</head>',
-                `<script>window.__INITIAL_DIVE_CODE__=${safeJsonForScript(code)};window.__INITIAL_DIVE__=${preloadPayload};window.__LINEAGE__=${lineagePayload};</script></head>`
+                `<script>window.__INITIAL_DIVE_CODE__=${safeJsonForScript(code)};window.__INITIAL_DIVE__=${preloadPayload};window.__INITIAL_STATS__=${statsPayload};window.__LINEAGE__=${lineagePayload};</script></head>`
               );
           }
         } catch {

@@ -31,6 +31,7 @@ import {
   computeNextPufferAlarmMs,
   createHiddenFuse,
   createPufferRoomState,
+  planBlitzBots,
   planBotTurn,
   pruneDisconnectedHumans,
   resetRoomForMatch,
@@ -41,6 +42,7 @@ import {
   toPublicRoomSnapshot,
   vetoPlayedWord,
 } from '../src/lib/pufferEngine.ts';
+import { diveConfigToReelScript } from '../src/lib/reelBuilder.ts';
 import { computeMetersForTier, getDepthMilestone } from '../src/lib/types.ts';
 import { buildCrownPromptState, buildQuickTrapSuggestions } from '../src/lib/viralHelpers.ts';
 import {
@@ -1074,6 +1076,98 @@ assert.equal(
   acc.ingest(combinedRows.slice(9));
   assert.equal(acc.count, combinedRows.length);
   assert.deepEqual(acc.finalize(), singlePass);
+}
+
+// Wave 1-3 Tests: Reel Builder, Matcher Equivalents + Core Noun + Closeness + Bullets, OpenJudge, Blitz Bots & Local Elimination
+{
+  // 1. diveConfigToReelScript prioritizes prompt with highest rarity tier & note + attaches /c code
+  const sampleCfg = createBlankDiveConfig(2);
+  sampleCfg.title = 'Coffee Squad Secrets';
+  sampleCfg.prompts[0].prompt = 'Standard pick';
+  sampleCfg.prompts[0].answers = [{ text: 'Drip', tier: 'plankton' }];
+  sampleCfg.prompts[1].prompt = 'Secret cafe order';
+  sampleCfg.prompts[1].answers = [
+    { text: 'Latte', tier: 'plankton' },
+    { text: 'Lavender Oat Matcha', tier: 'krillion', note: 'Only on Tuesdays!' },
+  ];
+  const reel = diveConfigToReelScript(sampleCfg, { code: 'k7m9p2' });
+  assert.ok(reel.scenes.length >= 1 && reel.scenes.length <= 2);
+  assert.equal(reel.scenes[0].prompt, 'Secret cafe order');
+  assert.ok(reel.scenes[0].attempts.some((a) => a.outcome === 'hit' && a.tier === 'krillion' && a.note === 'Only on Tuesdays!'));
+  assert.ok(reel.ctaHandle.includes('K7M9P2'));
+  assert.equal(reel.liveDiveCode, 'K7M9P2');
+
+  // 2. UNIVERSAL_EQUIVALENTS, modifier+core-noun match, closeness, and parseBulkAnswers bullet trimming
+  const equivAnswers = [
+    { text: 'United States', tier: 'plankton' as const },
+    { text: 'New York City', tier: 'schooler' as const },
+    { text: 'Pumpkin Spice Latte', tier: 'rare' as const },
+    { text: 'Macchiato', tier: 'deep_cut' as const },
+  ];
+  assert.equal(matchGuessAgainstAnswers('usa', equivAnswers, 'smart').entry?.text, 'United States');
+  assert.equal(matchGuessAgainstAnswers('NYC', equivAnswers, 'smart').entry?.text, 'New York City');
+  assert.equal(matchGuessAgainstAnswers('psl', equivAnswers, 'smart').entry?.text, 'Pumpkin Spice Latte');
+  assert.equal(matchGuessAgainstAnswers('caramel macchiato', equivAnswers, 'smart').entry?.text, 'Macchiato');
+
+  const closeMiss = matchGuessAgainstAnswers('Mackiattoz', [{ text: 'Macchiato', tier: 'krillion' }], 'smart');
+  assert.equal(closeMiss.matched, false);
+  assert.ok(typeof closeMiss.closeness === 'number' && closeMiss.closeness >= 0.5, 'near miss in smart mode returns positive closeness');
+  const strictMiss = matchGuessAgainstAnswers('Mackiato', [{ text: 'Macchiato', tier: 'krillion' }], 'strict');
+  assert.equal(strictMiss.matched, false);
+  assert.equal(strictMiss.closeness, 0);
+
+  const bulled = parseBulkAnswers('- Oat Latte\n* Iced Matcha, rare\n• Cortado | deep_cut | Morning pick\n1. Flat White');
+  assert.equal(bulled.length, 4);
+  assert.equal(bulled[0].text, 'Oat Latte');
+  assert.equal(bulled[1].text, 'Iced Matcha');
+  assert.equal(bulled[1].tier, 'rare');
+  assert.equal(bulled[2].text, 'Cortado');
+  assert.equal(bulled[2].note, 'Morning pick');
+  assert.equal(bulled[3].text, 'Flat White');
+
+  // 3. partitionPromptsForPublish accepts openJudge with empty answers & counts blank rounds properly
+  const openCfg = createBlankDiveConfig(2);
+  openCfg.prompts[0].prompt = 'Wildest squad memory?';
+  openCfg.prompts[0].openJudge = true;
+  openCfg.prompts[1].prompt = '';
+  const openAudit = partitionPromptsForPublish(openCfg.prompts);
+  assert.equal(openAudit.validPrompts.length, 1);
+  assert.deepEqual(openAudit.invalidIndices, [1]);
+  assert.equal(openAudit.partialInvalidIndices.length, 0);
+
+  // 4. planBlitzBots wave miss curve + resolveFuseExplosion(..., true) local solo elimination
+  const blitzNow = 1_700_000_500_000;
+  const blitzRoom = createPufferRoomState({
+    code: 'blz01',
+    title: 'Blitz Test',
+    hostId: 'p1',
+    hostName: 'Solo',
+    hostToken: 'tok_solo',
+    hostConnected: true,
+    packs: PUFFER_PACKS.slice(0, 1),
+    rules: { gameStyle: 'blitz', startingHearts: 1 },
+    initialBots: 2,
+    nowMs: blitzNow,
+  });
+  resetRoomForMatch(blitzRoom, blitzNow, true);
+  assert.equal(blitzRoom.phase, 'turn');
+  const waveDur = blitzRoom.fuse ? blitzRoom.fuse.explodeAtMs - blitzNow : 15_000;
+  const missPlans = planBlitzBots(blitzRoom, blitzNow, () => 0.05);
+  assert.equal(missPlans.length, 2);
+  assert.ok(missPlans[0].submitAtMs > blitzNow + waveDur, 'low RNG triggers bot miss past fuse explosion');
+
+  const hitPlans = planBlitzBots(blitzRoom, blitzNow, () => 0.9);
+  assert.equal(hitPlans.length, 2);
+  assert.ok(hitPlans[0].submitAtMs < blitzNow + waveDur, 'high RNG triggers timely bot pass');
+
+  // Mark bots safe this round and human unsafed with 1 heart -> endIfNoAliveHumans = true ends game despite >1 alive bots
+  for (const botPlayer of blitzRoom.players.filter((p) => p.isBot)) {
+    botPlayer.safeThisRound = true;
+  }
+  const boom = resolveFuseExplosion(blitzRoom, blitzNow + 15_000, true);
+  assert.ok(boom);
+  assert.equal(blitzRoom.players.find((p) => p.id === 'p1')?.alive, false);
+  assert.equal(blitzRoom.phase, 'finished', 'local bot game ends when last alive human loses final heart');
 }
 
 console.log('✅ All CustomKrillion core engine tests passed!');

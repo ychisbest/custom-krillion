@@ -161,7 +161,7 @@ export function runPlungeTheater(opts: PlungeTheaterOptions): void {
   onGoldActive(false);
   onMascotGilding(false);
   onMascotAnim('');
-  abyssalAudio.playSink();
+  abyssalAudio.playSink(duration);
 
   let goldIgnited = false;
   const igniteGoldFrenzy = () => {
@@ -191,17 +191,43 @@ export function runPlungeTheater(opts: PlungeTheaterOptions): void {
 
   let rareMidFlashed = false;
   const holdBackKrillMeters = tier === 'krillion' ? Math.min(240, Math.round(meters * 0.14)) : 0;
+  const hasDramaticBreak = tier === 'rare' || tier === 'deep_cut' || tier === 'krillion';
+  let startClockMs = now0;
+  let hitStopDone = false;
+  let hitStopUntil = 0;
   let lastHudDepth = startDepth;
-  let lastHudScore = startScore;
 
   const stepPlunge = (now: number) => {
-    const p = Math.min(1, (now - now0) / duration);
-    const eased =
+    if (hitStopUntil > 0 && now < hitStopUntil) {
+      setMainRaf(window.requestAnimationFrame(stepPlunge));
+      return;
+    }
+    if (hitStopUntil > 0 && now >= hitStopUntil) {
+      startClockMs += 70;
+      hitStopUntil = 0;
+    }
+
+    const p = Math.min(1, (now - startClockMs) / duration);
+    if (hasDramaticBreak && !hitStopDone && p >= 0.86 && p < 0.99) {
+      hitStopDone = true;
+      hitStopUntil = now + 70;
+      onBurst('tierline', TIER_META[tier].color);
+      setMainRaf(window.requestAnimationFrame(stepPlunge));
+      return;
+    }
+
+    let eased =
       tier === 'plankton'
         ? -(Math.cos(Math.PI * p) - 1) / 2
         : p < 0.5
           ? 4 * p * p * p
           : 1 - Math.pow(-2 * p + 2, 3) / 2;
+
+    if (hasDramaticBreak && p > 0.74 && p < 0.9) {
+      // Dramatic 240ms near-miss deceleration hover right before breaching the final line
+      const subT = (p - 0.74) / 0.16;
+      eased = eased - 0.045 * Math.sin(subT * Math.PI);
+    }
 
     const chipDepth = chipStartDepth + (targetDepth - chipStartDepth) * eased;
     const lookAhead = lookAheadMax * (1 - p * p);
@@ -249,6 +275,7 @@ export function runPlungeTheater(opts: PlungeTheaterOptions): void {
       if (!line.passed && chipDepth >= line.depthMeters - 4) {
         line.passed = true;
         motion.visualTier = line.tier;
+        onScore(startScore + line.points);
         abyssalAudio.playTierLine(idx);
         onBurst('tierline', line.color);
         if (tier === 'krillion' && line.tier === 'deep_cut') {
@@ -262,11 +289,6 @@ export function runPlungeTheater(opts: PlungeTheaterOptions): void {
     if (Math.abs(nextHudDepth - lastHudDepth) >= 3) {
       lastHudDepth = nextHudDepth;
       onDepth(nextHudDepth);
-    }
-    const nextHudScore = Math.round(startScore + points * eased);
-    if (Math.abs(nextHudScore - lastHudScore) >= 2 || nextHudScore === startScore + points) {
-      lastHudScore = nextHudScore;
-      onScore(nextHudScore);
     }
 
     if (p < 1) {
@@ -353,6 +375,9 @@ export function runPlungeTheater(opts: PlungeTheaterOptions): void {
       }
 
       onScore(startScore + points);
+      if (tier === 'schooler' || tier === 'rare' || tier === 'deep_cut') {
+        onScoreSlam();
+      }
       onLanded();
     }
   };

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { trackEvent } from '../lib/analytics.ts';
 import { abyssalAudio } from '../lib/audio.ts';
 import { TIER_META, TIER_ORDER, type RarityTier } from '../lib/types.ts';
 import { TierSprite } from './PixelSprites.tsx';
@@ -324,13 +323,13 @@ export default function OceanDiveCanvas({
     };
 
     if (burst.kind === 'type') {
-      addBubble(s.w * 0.5 + (Math.random() - 0.5) * 140, s.h - 72, 1);
+      addBubble(s.w * 0.5 + (Math.random() - 0.5) * 140, Math.max(s.h * 0.48, s.h - 155), 1);
     } else if (burst.kind === 'submit') {
-      addBubble(s.w * 0.5, s.h - 70, 9);
+      addBubble(s.w * 0.5, Math.max(s.h * 0.48, s.h - 150), 9);
       addSparks(s.w * 0.5, s.h * 0.34, '#4de3ff', 12, 130);
     } else if (burst.kind === 'reject') {
-      addBubble(s.w * 0.5 - 38, s.h - 105, 3);
-      addBubble(s.w * 0.5 + 38, s.h - 105, 3);
+      addBubble(s.w * 0.5 - 38, Math.max(s.h * 0.48, s.h - 148), 3);
+      addBubble(s.w * 0.5 + 38, Math.max(s.h * 0.48, s.h - 148), 3);
     } else if (burst.kind === 'tierline') {
       addSparks(cx, cy, burst.color || '#4de3ff', 10, 105);
     } else if (burst.kind === 'land') {
@@ -1216,7 +1215,6 @@ export default function OceanDiveCanvas({
     setBlubKey((k) => k + 1);
     setPokeRoll(true);
     window.setTimeout(() => setPokeRoll(false), 900);
-    trackEvent('dive_mascot_poke', { phase, depth: Math.round(currentDepth) });
   }
 
   const vignetteOpacity = Math.min(0.75, 0.25 + Math.max(0, cameraDepth) / 4800).toFixed(3);

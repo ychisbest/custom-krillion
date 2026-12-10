@@ -2,13 +2,16 @@ import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { REEL_PRESETS } from '../data/packs.ts';
 import { trackEvent } from '../lib/analytics.ts';
 import { abyssalAudio } from '../lib/audio.ts';
+import { normalizeImportedDiveJson } from '../lib/codec.ts';
 import { runDescentTheater, runPlungeTheater } from '../lib/plungeTheater.ts';
 import { getPrefs, subscribePrefs, type ClientPrefs } from '../lib/prefs.ts';
+import { diveConfigToReelScript } from '../lib/reelBuilder.ts';
 import {
   TIER_META,
   TIER_ORDER,
   computeMetersForTier,
   getDepthMilestone,
+  type DiveConfig,
   type RarityTier,
   type ReelAttempt,
   type ReelScene,
@@ -39,10 +42,25 @@ interface LandedHitInfo {
   note?: string;
 }
 
-export default function ReelStudio() {
+interface Props {
+  initialDive?: DiveConfig | null;
+  initialDiveCode?: string | null;
+}
+
+export default function ReelStudio({ initialDive = null, initialDiveCode = null }: Props) {
   const uid = useId();
-  const [script, setScript] = useState<ReelScript>(() => structuredClone(REEL_PRESETS[0].script));
+  const [script, setScript] = useState<ReelScript>(() => {
+    if (initialDive && initialDive.prompts.some((p) => p.prompt.trim())) {
+      return diveConfigToReelScript(initialDive, { code: initialDiveCode });
+    }
+    return structuredClone(REEL_PRESETS[0].script);
+  });
   const [prefs, setPrefs] = useState<ClientPrefs>(() => getPrefs());
+  const [loadedSourceNote, setLoadedSourceNote] = useState<string>('');
+  const [canExportWebm, setCanExportWebm] = useState(false);
+  const [exportingWebm, setExportingWebm] = useState(false);
+  const [exportStatus, setExportStatus] = useState('');
+  const userEditedRef = useRef(false);
 
   const [mode, setMode] = useState<'idle' | 'countdown' | 'performing' | 'cta_end'>('idle');
   const [stagePhase, setStagePhase] = useState<DiveStagePhase>('playing');
@@ -83,29 +101,89 @@ export default function ReelStudio() {
   const plungeMotionRef = useRef<LivePlungeMotion>(createInitialPlungeMotion());
   const runIdRef = useRef(0);
   const activeWaitersRef = useRef<Array<() => void>>([]);
+  const compositorRef = useRef<{
+    stop: () => void;
+  } | null>(null);
+  const liveSnapRef = useRef({
+    mode: 'idle' as 'idle' | 'countdown' | 'performing' | 'cta_end',
+    stagePhase: 'playing' as DiveStagePhase,
+    countdownNum: 3 as 3 | 2 | 1,
+    descentCountdown: null as 3 | 2 | 1 | null,
+    sceneIdx: 0,
+    typedDisplay: '',
+    noEchoWord: '',
+    roundTimer: 25,
+    displayDepth: 0,
+    displayScore: 0,
+    landedHit: null as LandedHitInfo | null,
+    script,
+  });
 
   useEffect(() => {
     setPrefs(getPrefs());
+    const supportsRecorder =
+      typeof window !== 'undefined' &&
+      typeof MediaRecorder !== 'undefined' &&
+      typeof HTMLCanvasElement !== 'undefined' &&
+      typeof HTMLCanvasElement.prototype.captureStream === 'function';
+    setCanExportWebm(supportsRecorder);
+
     if (typeof window !== 'undefined') {
       const rawCode = (new URLSearchParams(window.location.search).get('code') || '')
         .trim()
         .replace(/[^a-zA-Z0-9_-]/g, '')
         .slice(0, 16)
         .toUpperCase();
-      if (rawCode.length >= 4) {
+      if (rawCode.length >= 4 && !initialDive) {
+        const cleanLower = rawCode.toLowerCase();
         setScript((prev) => ({
           ...prev,
           liveDiveCode: rawCode,
           ctaHandle: `customkrillion.com/c · ${rawCode}`,
         }));
+        setLoadedSourceNote(`Loading script from /d/${cleanLower}/…`);
+        fetch(`/api/dives/${encodeURIComponent(cleanLower)}`)
+          .then((r) => r.json() as Promise<{ ok?: boolean; dive?: { config?: unknown } }>)
+          .then((data) => {
+            if (userEditedRef.current) return;
+            const parsed = data?.ok && data.dive?.config
+              ? normalizeImportedDiveJson(data.dive.config, { allowOpenPrompts: true })
+              : null;
+            if (parsed) {
+              setScript(diveConfigToReelScript(parsed, { code: rawCode }));
+              setLoadedSourceNote(`Auto-scripted from /d/${rawCode}/`);
+            } else {
+              setLoadedSourceNote('');
+            }
+          })
+          .catch(() => {
+            setLoadedSourceNote('');
+          });
       }
     }
     return subscribePrefs(setPrefs);
   }, []);
 
   useEffect(() => {
+    if (
+      initialDive &&
+      initialDive.prompts.some((p) => p.prompt.trim()) &&
+      !userEditedRef.current &&
+      mode === 'idle'
+    ) {
+      setScript(diveConfigToReelScript(initialDive, { code: initialDiveCode }));
+      setLoadedSourceNote(
+        initialDiveCode
+          ? `Synced from /d/${initialDiveCode.toUpperCase()}/`
+          : 'Auto-scripted from your active Maker draft'
+      );
+    }
+  }, [initialDive, initialDiveCode]);
+
+  useEffect(() => {
     return () => {
       runIdRef.current += 1;
+      compositorRef.current?.stop();
       clearStageTimers();
     };
   }, []);
@@ -212,12 +290,17 @@ export default function ReelStudio() {
     setMascotAnim('');
   }
 
-  async function startAutoPerformance() {
+  async function startAutoPerformance(opts?: { exportWebm?: boolean }) {
     const myRunId = ++runIdRef.current;
+    compositorRef.current?.stop();
     clearStageTimers();
     plungeMotionRef.current = createInitialPlungeMotion();
 
-    stageRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (opts?.exportWebm) {
+      startWebmCompositor(myRunId);
+    } else {
+      setExportingWebm(false);
+    }
 
     setDisplayDepth(0);
     setDisplayScore(0);
@@ -544,17 +627,186 @@ export default function ReelStudio() {
       scenes: script.scenes.length,
       speed: script.typingSpeed,
     });
+    if (compositorRef.current) {
+      scheduleTimeout(() => {
+        if (runIdRef.current === myRunId) {
+          compositorRef.current?.stop();
+        }
+      }, 1600);
+    }
   }
 
-  function stopPerformance(userInitiated = true) {
-    if (userInitiated && mode !== 'idle') {
-      trackEvent('reel_stop', { scene_idx: sceneIdx + 1 });
+  function startWebmCompositor(myRunId: number) {
+    if (typeof MediaRecorder === 'undefined') {
+      setExportStatus('Direct .webm export is not supported in this browser — use 3-2-1 Auto-Play + Screen Record.');
+      return;
     }
+    const outCanvas = document.createElement('canvas');
+    outCanvas.width = 540;
+    outCanvas.height = 960;
+    const ctx = outCanvas.getContext('2d');
+    if (!ctx || typeof outCanvas.captureStream !== 'function') {
+      setExportStatus('Direct .webm export is unavailable here — use 3-2-1 Auto-Play + Screen Record.');
+      return;
+    }
+
+    const mimeCandidates = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+    const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || '';
+    const stream = outCanvas.captureStream(30);
+    let recorder: MediaRecorder;
+    try {
+      recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+    } catch {
+      setExportStatus('Could not start video recorder — use 3-2-1 Auto-Play + Screen Record.');
+      return;
+    }
+
+    const chunks: Blob[] = [];
+    recorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+    };
+    recorder.onstop = () => {
+      setExportingWebm(false);
+      if (chunks.length === 0) return;
+      const blob = new Blob(chunks, { type: mimeType || 'video/webm' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const slug = (script.liveDiveCode || 'custom-krillion').toLowerCase();
+      a.download = `krillion-reel-${slug}.webm`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setExportStatus('Downloaded 9:16 .webm clip ✓');
+    };
+
+    let stopped = false;
+    let rafId = 0;
+    const drawFrame = () => {
+      if (stopped || runIdRef.current !== myRunId) return;
+      const W = 540;
+      const H = 960;
+      const srcCanvas = stageRef.current?.querySelector('canvas');
+      if (srcCanvas && srcCanvas.width > 0 && srcCanvas.height > 0) {
+        ctx.drawImage(srcCanvas, 0, 0, W, H);
+      } else {
+        ctx.fillStyle = '#050a14';
+        ctx.fillRect(0, 0, W, H);
+      }
+
+      const snap = liveSnapRef.current;
+      const curSc = snap.script.scenes[snap.sceneIdx] || snap.script.scenes[0];
+
+      if (snap.mode === 'countdown') {
+        ctx.fillStyle = 'rgba(5, 10, 20, 0.72)';
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = '#4de3ff';
+        ctx.font = '700 120px VT323, ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(String(snap.countdownNum), W / 2, H / 2);
+        ctx.textAlign = 'left';
+      } else if (snap.mode === 'cta_end') {
+        ctx.fillStyle = 'rgba(10, 21, 35, 0.94)';
+        ctx.fillRect(42, 260, W - 84, 380);
+        ctx.strokeStyle = '#ff5d8f';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(42, 260, W - 84, 380);
+        ctx.fillStyle = '#4de3ff';
+        ctx.font = '700 32px VT323, ui-monospace, monospace';
+        ctx.fillText(`${snap.displayDepth.toLocaleString()}M · ${snap.displayScore} PTS`, 70, 324);
+        ctx.fillStyle = '#e8f1ff';
+        ctx.font = '700 42px VT323, ui-monospace, monospace';
+        ctx.fillText(snap.script.ctaHeadline.slice(0, 26), 70, 402);
+        ctx.fillStyle = '#ffd166';
+        ctx.font = '700 32px VT323, ui-monospace, monospace';
+        ctx.fillText(
+          snap.script.liveDiveCode ? `CUSTOMKRILLION.COM/C · ${snap.script.liveDiveCode}` : snap.script.ctaHandle,
+          70,
+          560
+        );
+      } else {
+        // HUD top depth/score
+        ctx.fillStyle = 'rgba(10, 21, 35, 0.88)';
+        ctx.fillRect(20, 24, 150, 56);
+        ctx.fillRect(W - 170, 24, 150, 56);
+        ctx.fillStyle = '#4de3ff';
+        ctx.font = '700 30px VT323, ui-monospace, monospace';
+        ctx.fillText(`${snap.displayDepth.toLocaleString()}m`, 34, 64);
+        ctx.fillStyle = '#ffd166';
+        ctx.fillText(`${snap.displayScore} PTS`, W - 154, 64);
+
+        if (snap.stagePhase === 'playing' && curSc) {
+          ctx.fillStyle = 'rgba(10, 21, 35, 0.92)';
+          ctx.fillRect(36, 120, W - 72, 132);
+          ctx.strokeStyle = '#4de3ff';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(36, 120, W - 72, 132);
+          ctx.fillStyle = '#e8f1ff';
+          ctx.font = '700 34px VT323, ui-monospace, monospace';
+          ctx.fillText(curSc.prompt.slice(0, 34), 56, 186);
+
+          ctx.fillStyle = '#060f1d';
+          ctx.fillRect(36, H - 150, W - 72, 74);
+          ctx.strokeStyle = '#ff5d8f';
+          ctx.strokeRect(36, H - 150, W - 72, 74);
+          ctx.fillStyle = '#e8f1ff';
+          ctx.font = '700 34px VT323, ui-monospace, monospace';
+          ctx.fillText(snap.typedDisplay || '...', 56, H - 102);
+
+          if (snap.noEchoWord) {
+            ctx.fillStyle = '#ff5252';
+            ctx.font = '700 28px VT323, ui-monospace, monospace';
+            ctx.fillText(`"${snap.noEchoWord}": no echo`, 56, H - 172);
+          }
+        } else if (snap.stagePhase === 'landed' && snap.landedHit) {
+          ctx.fillStyle = 'rgba(10, 21, 35, 0.92)';
+          ctx.fillRect(48, 280, W - 96, 260);
+          ctx.strokeStyle = TIER_META[snap.landedHit.tier].color;
+          ctx.lineWidth = 4;
+          ctx.strokeRect(48, 280, W - 96, 260);
+          ctx.fillStyle = TIER_META[snap.landedHit.tier].color;
+          ctx.font = '700 40px VT323, ui-monospace, monospace';
+          ctx.fillText(TIER_META[snap.landedHit.tier].label, 74, 346);
+          ctx.fillStyle = '#e8f1ff';
+          ctx.font = '700 44px VT323, ui-monospace, monospace';
+          ctx.fillText(`"${snap.landedHit.label.slice(0, 22)}"`, 74, 412);
+          ctx.fillStyle = '#ffd166';
+          ctx.font = '700 32px VT323, ui-monospace, monospace';
+          ctx.fillText(`+${snap.landedHit.points} PTS · ${snap.landedHit.meters.toLocaleString()}M`, 74, 474);
+        }
+      }
+
+      rafId = window.requestAnimationFrame(drawFrame);
+    };
+
+    setExportingWebm(true);
+    setExportStatus('Recording 9:16 .webm clip…');
+    recorder.start(250);
+    rafId = window.requestAnimationFrame(drawFrame);
+
+    compositorRef.current = {
+      stop: () => {
+        if (stopped) return;
+        stopped = true;
+        window.cancelAnimationFrame(rafId);
+        if (recorder.state !== 'inactive') {
+          try {
+            recorder.stop();
+          } catch {}
+        }
+        compositorRef.current = null;
+      },
+    };
+  }
+
+  function stopPerformance(_userInitiated = true) {
     runIdRef.current += 1;
+    compositorRef.current?.stop();
+    setExportingWebm(false);
     resetVisualStageToIdle();
   }
 
   function updateScene(idx: number, patch: Partial<ReelScene>) {
+    userEditedRef.current = true;
     setScript((prev) => {
       const next = structuredClone(prev);
       next.scenes[idx] = { ...next.scenes[idx], ...patch };
@@ -563,6 +815,7 @@ export default function ReelStudio() {
   }
 
   function updateAttempt(sIdx: number, aIdx: number, patch: Partial<ReelAttempt>) {
+    userEditedRef.current = true;
     setScript((prev) => {
       const next = structuredClone(prev);
       next.scenes[sIdx].attempts[aIdx] = { ...next.scenes[sIdx].attempts[aIdx], ...patch };
@@ -571,7 +824,7 @@ export default function ReelStudio() {
   }
 
   function addSuspenseAttempt(sIdx: number) {
-    trackEvent('reel_edit_action', { action: 'add_suspense' });
+    userEditedRef.current = true;
     setScript((prev) => {
       const next = structuredClone(prev);
       next.scenes[sIdx].attempts.unshift({
@@ -584,7 +837,7 @@ export default function ReelStudio() {
 
   function addScene() {
     if (script.scenes.length >= 5) return;
-    trackEvent('reel_edit_action', { action: 'add_scene' });
+    userEditedRef.current = true;
     setScript((prev) => ({
       ...prev,
       scenes: [
@@ -609,6 +862,32 @@ export default function ReelStudio() {
   const activeScene = script.scenes[sceneIdx] || script.scenes[0];
   const milestone = getDepthMilestone(displayDepth);
   const isCleanRecording = mode === 'performing' || mode === 'cta_end' || mode === 'countdown';
+  liveSnapRef.current = {
+    mode,
+    stagePhase,
+    countdownNum,
+    descentCountdown,
+    sceneIdx,
+    typedDisplay,
+    noEchoWord,
+    roundTimer,
+    displayDepth,
+    displayScore,
+    landedHit,
+    script,
+  };
+
+  useEffect(() => {
+    if (!isCleanRecording) return;
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        stopPerformance(true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isCleanRecording]);
+
   const cameraDepth =
     stagePhase === 'intro' || stagePhase === 'finished'
       ? -14
@@ -624,6 +903,11 @@ export default function ReelStudio() {
     <div class="ck-reel-layout">
       {/* Left Column: Director Script Sequencer */}
       <div class="ck-reel-controls">
+        {loadedSourceNote && (
+          <div class="ck-autosave-pill ck-reel-source-banner" role="status">
+            <Icon name="check" size={14} /> {loadedSourceNote}
+          </div>
+        )}
         <div class="ck-preset-strip">
           <span class="ck-section-kicker">9:16 PROMO REEL PRESETS · TIKTOK &amp; CLUB PR</span>
           <div class="ck-preset-pills">
@@ -673,7 +957,6 @@ export default function ReelStudio() {
                 value={script.typingSpeed}
                 onChange={(e) => {
                   const speed = (e.currentTarget as HTMLSelectElement).value as ReelScript['typingSpeed'];
-                  trackEvent('reel_edit_action', { action: 'speed' });
                   setScript({
                     ...script,
                     typingSpeed: speed,
@@ -699,7 +982,6 @@ export default function ReelStudio() {
                 id={`${uid}-safezone`}
                 checked={script.showSafeZone}
                 onChange={(e) => {
-                  trackEvent('reel_edit_action', { action: 'safezone' });
                   setScript({ ...script, showSafeZone: (e.currentTarget as HTMLInputElement).checked });
                 }}
               />
@@ -728,7 +1010,6 @@ export default function ReelStudio() {
                       class="ck-icon-btn ck-danger-icon"
                       aria-label={`Remove Scene ${sIdx + 1}`}
                       onClick={() => {
-                        trackEvent('reel_edit_action', { action: 'remove_scene' });
                         setScript({ ...script, scenes: script.scenes.filter((_, i) => i !== sIdx) });
                       }}
                     >
@@ -912,19 +1193,52 @@ export default function ReelStudio() {
             + ADD SCENE ({script.scenes.length}/5)
           </button>
           {mode === 'idle' ? (
-            <button type="button" class="btn-descend" onClick={startAutoPerformance}>
-              3-2-1 AUTO-PLAY (RECORD)
-            </button>
+            <>
+              <button type="button" class="btn-descend" onClick={() => startAutoPerformance()}>
+                3-2-1 AUTO-PLAY (RECORD)
+              </button>
+              {canExportWebm && (
+                <button
+                  type="button"
+                  class="btn-cyan"
+                  disabled={exportingWebm}
+                  onClick={() => startAutoPerformance({ exportWebm: true })}
+                >
+                  {exportingWebm ? 'RECORDING .WEBM…' : '⬇ DOWNLOAD .WEBM CLIP'}
+                </button>
+              )}
+            </>
           ) : (
             <button type="button" class="btn-cyan" onClick={() => stopPerformance(true)}>
               STOP &amp; EDIT SCRIPT
             </button>
           )}
         </div>
+        {exportStatus && (
+          <p class="ck-copy-tip-inline" role="status">
+            {exportStatus}
+          </p>
+        )}
       </div>
 
-      {/* Right Column: Live 9:16 Pixel-Ocean Recording Stage */}
-      <div class="ck-reel-stage-wrap">
+      {/* Right Column: Live 9:16 Pixel-Ocean Recording Stage (upgrades to Clean Full-Viewport Recording Mode during play) */}
+      <div class={`ck-reel-stage-wrap${isCleanRecording ? ' is-fullscreen-recording' : ''}`}>
+        {isCleanRecording && (
+          <div class="ck-reel-fs-controls">
+            {mode === 'cta_end' && (
+              <button type="button" class="btn-descend ck-btn-compact" onClick={() => startAutoPerformance()}>
+                REPLAY 3-2-1
+              </button>
+            )}
+            <button
+              type="button"
+              class="btn-quiet ck-btn-compact ck-reel-fs-exit"
+              onClick={() => stopPerformance(true)}
+            >
+              EXIT RECORDING (ESC) ×
+            </button>
+          </div>
+        )}
         <div
           ref={stageRef}
           class="ck-reel-stage-pixel ds-root ds-root-reel"
@@ -1165,30 +1479,30 @@ export default function ReelStudio() {
         </div>
 
         {/* Recording Controls Directly Below Stage */}
-        <div class="ck-reel-stage-actions">
-          {mode === 'idle' ? (
-            <button type="button" class="btn-descend ck-btn-compact" onClick={startAutoPerformance}>
+        {!isCleanRecording && (
+          <div class="ck-reel-stage-actions">
+            <button type="button" class="btn-descend ck-btn-compact" onClick={() => startAutoPerformance()}>
               3-2-1 AUTO-PLAY (RECORD)
             </button>
-          ) : mode === 'cta_end' ? (
-            <>
-              <button type="button" class="btn-descend ck-btn-compact" onClick={startAutoPerformance}>
-                REPLAY 3-2-1
+            {canExportWebm && (
+              <button
+                type="button"
+                class="btn-cyan ck-btn-compact"
+                disabled={exportingWebm}
+                onClick={() => startAutoPerformance({ exportWebm: true })}
+              >
+                ⬇ .WEBM
               </button>
-              <button type="button" class="btn-quiet ck-btn-compact" onClick={() => stopPerformance(true)}>
-                EDIT SCRIPT
-              </button>
-            </>
-          ) : (
-            <button type="button" class="btn-cyan ck-btn-compact" onClick={() => stopPerformance(true)}>
-              STOP &amp; RESET
-            </button>
-          )}
-        </div>
+            )}
+          </div>
+        )}
 
-        <p class="ck-reel-tip">
-          Tip: Tap <strong>3-2-1 Auto-Play</strong>, swipe down iOS/Android Screen Recording, and trim the first second.
-        </p>
+        {!isCleanRecording && (
+          <p class="ck-reel-tip">
+            Tip: Tap <strong>3-2-1 Auto-Play</strong> for clean full-screen 9:16 recording, or export a direct{' '}
+            <code>.webm</code> clip on desktop.
+          </p>
+        )}
       </div>
     </div>
   );

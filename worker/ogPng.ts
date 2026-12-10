@@ -12,6 +12,9 @@ export interface DynamicOgOptions {
   plays: number;
   topDepth: number;
   playerCount: number;
+  topLeader?: string;
+  firstPrompt?: string;
+  vsParam?: string;
 }
 
 const VW = 600;
@@ -78,6 +81,7 @@ const FONT_5X7: Record<string, readonly string[]> = {
   '>': ['10000', '01000', '00100', '00010', '00100', '01000', '10000'],
   '|': ['00100', '00100', '00100', '00100', '00100', '00100', '00100'],
   '_': ['00000', '00000', '00000', '00000', '00000', '00000', '11111'],
+  '"': ['01010', '01010', '00000', '00000', '00000', '00000', '00000'],
 };
 
 type RGBA = readonly [number, number, number, number];
@@ -318,44 +322,61 @@ export async function renderDynamicOgPng(opts: DynamicOgOptions): Promise<Uint8A
   const safePlays = Math.max(0, Math.round(Number(opts.plays) || 0));
   const safeTopDepth = Math.max(0, Math.round(Number(opts.topDepth) || 0));
   const safePlayers = Math.max(0, Math.round(Number(opts.playerCount) || 0));
+  const safeLeader = sanitizeOgText(opts.topLeader || '', '', 18);
+  const safeFirstPrompt = sanitizeOgText(opts.firstPrompt || '', '', 72);
+  const safeVs = sanitizeOgText(opts.vsParam || '', '', 28);
 
   // Header Row: Brand pill (left) + 6-char Short Code badge (right)
-  fillRect(vBuf, 42, 42, 208, 28, COL.panelAlt);
-  strokeRect(vBuf, 42, 42, 208, 28, 2, COL.pink);
-  drawText(vBuf, 'CUSTOM KRILLION', 56, 50, 2, COL.cyan);
-  drawText(vBuf, 'CUSTOM KRILLION', 55, 49, 2, COL.pink);
+  fillRect(vBuf, 42, 38, 208, 26, COL.panelAlt);
+  strokeRect(vBuf, 42, 38, 208, 26, 2, COL.pink);
+  drawText(vBuf, 'CUSTOM KRILLION', 56, 45, 2, COL.cyan);
+  drawText(vBuf, 'CUSTOM KRILLION', 55, 44, 2, COL.pink);
 
   const codeLabel = `CODE: ${safeCode}`;
   const codeBoxW = Math.max(156, measureTextWidth(codeLabel, 2) + 28);
   const codeBoxX = VW - 42 - codeBoxW;
-  fillRect(vBuf, codeBoxX, 42, codeBoxW, 28, COL.codeBg);
-  strokeRect(vBuf, codeBoxX, 42, codeBoxW, 28, 2, COL.gold);
-  drawText(vBuf, codeLabel, codeBoxX + 14, 49, 2, COL.gold);
+  fillRect(vBuf, codeBoxX, 38, codeBoxW, 26, COL.codeBg);
+  strokeRect(vBuf, codeBoxX, 38, codeBoxW, 26, 2, COL.gold);
+  drawText(vBuf, codeLabel, codeBoxX + 14, 44, 2, COL.gold);
 
-  // Main Title (up to 2 lines at scale 3 => 42px real height)
+  // Main Title (compact 1-2 lines at scale 3)
   const titleLines = wrapBitmapText(safeTitle, 28, 2);
-  const titleStartY = titleLines.length === 1 ? 104 : 88;
+  const titleStartY = titleLines.length === 1 ? 84 : 74;
   titleLines.forEach((line, idx) => {
-    const ty = titleStartY + idx * 30;
+    const ty = titleStartY + idx * 24;
     drawText(vBuf, line, 44, ty + 2, 3, COL.shadow);
     drawText(vBuf, line, 42, ty, 3, COL.white);
   });
 
-  // 3 Controlled Metric Pills (No unmoderated user text!)
-  const depthPill = safeTopDepth > 0 ? `TOP DEPTH ${safeTopDepth.toLocaleString()}M` : '0M > 10,900M ABYSS';
-  const countPill =
-    safePlayers > 0
-      ? `${safePlayers} ${safePlayers === 1 ? 'DIVER' : 'DIVERS'}`
-      : `${safePlays} ${safePlays === 1 ? 'DIVE' : 'DIVES'}`;
-  const roundPill = `${safePrompts} ${safePrompts === 1 ? 'ROUND' : 'ROUNDS'}`;
+  // Challenge Hook Banner (?vs=Name:Depth or Top Leader Depth, plus Round/Player count pills)
+  let hookLabel = `BEAT ${safeCreator}'S DIVE`;
+  if (safeVs && safeVs.includes(':')) {
+    const [vsNameRaw, vsDepthRaw] = safeVs.split(':');
+    const vsDepthNum = Number(String(vsDepthRaw || '').replace(/\D+/g, ''));
+    if (vsNameRaw && vsDepthNum > 0) {
+      hookLabel = `BEAT ${vsNameRaw}'S ${vsDepthNum.toLocaleString()}M`;
+    }
+  } else if (safeLeader && safeTopDepth > 0) {
+    hookLabel = `BEAT ${safeLeader}'S ${safeTopDepth.toLocaleString()}M`;
+  } else if (safeTopDepth > 0) {
+    hookLabel = `TARGET TO BEAT: ${safeTopDepth.toLocaleString()}M`;
+  }
+
   const pills: Array<{ text: string; color: RGBA }> = [
-    { text: depthPill, color: COL.cyan },
-    { text: countPill, color: COL.gold },
-    { text: roundPill, color: COL.lavender },
+    { text: hookLabel, color: safeTopDepth > 0 || safeVs ? COL.gold : COL.cyan },
+    {
+      text: `${safePrompts} ${safePrompts === 1 ? 'ROUND' : 'ROUNDS'}`,
+      color: COL.lavender,
+    },
+    ...(safePlayers > 0
+      ? [{ text: `${safePlayers} ${safePlayers === 1 ? 'DIVER' : 'DIVERS'}`, color: COL.cyan }]
+      : safePlays > 0
+        ? [{ text: `${safePlays} DIVES`, color: COL.cyan }]
+        : []),
   ];
 
   let pillX = 42;
-  const pillY = 160;
+  const pillY = 132;
   for (const p of pills) {
     const pw = measureTextWidth(p.text, 2) + 20;
     if (pillX + pw > VW - 42) break;
@@ -366,22 +387,18 @@ export async function renderDynamicOgPng(opts: DynamicOgOptions): Promise<Uint8A
     pillX += pw + 10;
   }
 
-  // 4-Tier Rarity Swatch Bar
-  const tiers: Array<{ label: string; color: RGBA; width: number }> = [
-    { label: 'PLANKTON +10', color: COL.slate, width: 118 },
-    { label: 'SCHOOLER +30', color: COL.cyan, width: 120 },
-    { label: 'RARE +60', color: COL.red, width: 98 },
-    { label: 'KRILLION +120', color: COL.gold, width: 156 },
-  ];
-  let tx = 42;
-  const ty = 202;
-  for (const t of tiers) {
-    fillRect(vBuf, tx, ty, t.width, 24, COL.panel);
-    strokeRect(vBuf, tx, ty, t.width, 24, 1, t.color);
-    fillRect(vBuf, tx, ty, t.width, 4, t.color);
-    const tw = measureTextWidth(t.label, 1);
-    drawText(vBuf, t.label, tx + Math.floor((t.width - tw) / 2), ty + 10, 1, t.color);
-    tx += t.width + 8;
+  // Hero Prompt Teaser Box (shows actual Round 1 prompt to hook friends immediately)
+  fillRect(vBuf, 42, 170, VW - 84, 58, COL.panel);
+  strokeRect(vBuf, 42, 170, VW - 84, 58, 2, COL.cyan);
+  fillRect(vBuf, 42, 170, 6, 58, COL.pink);
+  if (safeFirstPrompt) {
+    const qLines = wrapBitmapText(`Q1: "${safeFirstPrompt}"`, 38, 2);
+    const qY = qLines.length === 1 ? 192 : 181;
+    qLines.forEach((ql, idx) => {
+      drawText(vBuf, ql, 58, qY + idx * 20, 2, idx === 0 ? COL.white : COL.cyan);
+    });
+  } else {
+    drawText(vBuf, 'SKIP THE OBVIOUS GUESS & SINK DEEPER!', 58, 192, 2, COL.white);
   }
 
   // Bottom CTA Bar: Anti-link-blocking /c entry + Creator Attribution

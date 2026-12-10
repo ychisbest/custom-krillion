@@ -16,7 +16,7 @@ const DEFAULTS: ClientPrefs = {
   colorblindMode: false,
   lowPowerMode: false,
   answerCorrections: true,
-  clearRejectedEntry: false,
+  clearRejectedEntry: true,
 };
 
 function readBool(key: string, fallback: boolean): boolean {

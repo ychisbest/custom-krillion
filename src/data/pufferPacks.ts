@@ -432,7 +432,7 @@ export const PUFFER_PACKS: PufferCategoryPack[] = [
   {
     id: 'periodic-elements-full',
     title: 'All 118 Periodic Table Elements',
-    shortLabel: 'Elements (118)',
+    shortLabel: 'Elements',
     prompt: 'Name Any Chemical Element on the Periodic Table',
     badge: 'Science · All 118 IUPAC Elements',
     classroomSafe: true,
@@ -741,7 +741,7 @@ export const PUFFER_PACKS: PufferCategoryPack[] = [
   {
     id: 'animals-creatures',
     title: 'Animals, Birds & Sea Creatures',
-    shortLabel: 'Animals (156)',
+    shortLabel: 'Animals',
     prompt: 'Name Any Animal, Bird, Reptile, or Sea Creature',
     badge: 'Nature · 156 Creatures',
     classroomSafe: true,

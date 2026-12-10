@@ -934,13 +934,6 @@ export default function PufferPartyStage({
               item.chargeAdded,
               Boolean(item.gainedHeart)
             );
-            if (item.playerId === myPlayerIdRef.current) {
-              trackEvent('puffer_pass', {
-                mode: 'live',
-                tier: item.tier,
-                heart: Boolean(item.gainedHeart),
-              });
-            }
           }
           if (msg.blindLocked) {
             setBlindWaveHits((prev) => ({
@@ -974,14 +967,6 @@ export default function PufferPartyStage({
               0,
               Boolean(msg.gainedHeart)
             );
-            if (pid === myPlayerIdRef.current) {
-              trackEvent('puffer_pass', {
-                mode: 'live',
-                tier,
-                blind: true,
-                heart: Boolean(msg.gainedHeart),
-              });
-            }
           }
           setFeedback({
             kind: msg.gainedHeart ? 'heart' : 'hit',
@@ -1053,14 +1038,6 @@ export default function PufferPartyStage({
             : [];
         if (!boom?.squadClear) {
           triggerExplosionFx(vids);
-          const myVictim = boom?.victims?.find((v) => v.id === myPlayerIdRef.current);
-          const hitMe = Boolean(myVictim) || boom?.victimId === myPlayerIdRef.current;
-          if (hitMe) {
-            trackEvent('puffer_explode', {
-              mode: 'live',
-              eliminated: Boolean(myVictim ? myVictim.eliminated : boom?.eliminated),
-            });
-          }
         }
         setLiveTypingByPlayer({});
         setFeedback({ kind: 'boom', text: boom?.squadClear ? '🎉 PERFECT SQUAD CLEAR!' : 'BOOM! The pufferfish exploded!' });
@@ -1136,13 +1113,14 @@ export default function PufferPartyStage({
         window.sessionStorage.setItem(`${PUFFER_TOKEN_PREFIX}${data.code}`, data.sessionToken);
       } catch {}
       const targetUrl = data.roomUrl || `/p/${encodeURIComponent(data.code)}/`;
-      if (window.location.pathname === targetUrl) {
-        setRoomCode(data.code);
-        setMode('live');
-        connectWebSocket(data.code, data.sessionToken, cleanName, selectedBuddy);
-      } else {
-        window.location.href = targetUrl;
-      }
+      try {
+        if (window.location.pathname !== targetUrl) {
+          window.history.pushState(null, '', targetUrl);
+        }
+      } catch {}
+      setRoomCode(data.code);
+      setMode('live');
+      connectWebSocket(data.code, data.sessionToken, cleanName, selectedBuddy);
     } catch {
       setLiveError('Network error finding an online match.');
     } finally {
@@ -1155,6 +1133,7 @@ export default function PufferPartyStage({
     customDeckOverride?: DiveConfig;
     gameStyleOverride?: PufferGameStyle;
     hostNameOverride?: string;
+    rulesOverride?: Partial<PufferRules>;
   }) {
     if (creatingRoom || isMatchmaking) return;
     setCreatingRoom(true);
@@ -1165,13 +1144,14 @@ export default function PufferPartyStage({
       savePlayerBuddy(selectedBuddy);
       const effectiveDiveCode = opts?.diveCodeOverride ?? customDiveCode;
       const effectiveDeck = opts?.customDeckOverride ?? customDiveConfig;
+      const baseRules = opts?.rulesOverride ? { ...rules, ...opts.rulesOverride } : rules;
       const nextRules = opts?.gameStyleOverride
         ? sanitizePufferRules({
-            ...rules,
+            ...baseRules,
             gameStyle: opts.gameStyleOverride,
-            maxPlayers: opts.gameStyleOverride === 'blitz' && effectiveDeck ? 24 : rules.maxPlayers,
+            maxPlayers: opts.gameStyleOverride === 'blitz' && effectiveDeck ? 24 : baseRules.maxPlayers,
           })
-        : rules;
+        : sanitizePufferRules(baseRules);
 
       const res = await fetch('/api/puffer/rooms', {
         method: 'POST',
@@ -1184,7 +1164,7 @@ export default function PufferPartyStage({
           customDeck: effectiveDeck && !effectiveDiveCode ? effectiveDeck : undefined,
           packIds: effectiveDeck ? undefined : selectedPackIds,
           rules: nextRules,
-          initialBots: effectiveDeck || effectiveDiveCode ? 0 : 1,
+          initialBots: 1,
         }),
       });
       const data = (await res.json()) as {
@@ -1205,7 +1185,16 @@ export default function PufferPartyStage({
       try {
         window.sessionStorage.setItem(`${PUFFER_TOKEN_PREFIX}${data.code}`, data.sessionToken);
       } catch {}
-      window.location.href = data.roomUrl || `/p/${encodeURIComponent(data.code)}/`;
+      const targetUrl = data.roomUrl || `/p/${encodeURIComponent(data.code)}/`;
+      try {
+        if (window.location.pathname !== targetUrl) {
+          window.history.pushState(null, '', targetUrl);
+        }
+      } catch {}
+      setRules(nextRules);
+      setRoomCode(data.code);
+      setMode('live');
+      connectWebSocket(data.code, data.sessionToken, cleanName, selectedBuddy);
     } catch {
       setLiveError('Network error creating room.');
     } finally {
@@ -1619,7 +1608,7 @@ export default function PufferPartyStage({
         }
 
         if (stageInfo.exploded) {
-          const boom = resolveFuseExplosion(room, nowMs);
+          const boom = resolveFuseExplosion(room, nowMs, modeRef.current === 'bots');
           abyssalAudio.playPufferExplode();
           const vids = boom?.victims?.length
             ? boom.victims.map((v) => v.id)
@@ -1633,10 +1622,6 @@ export default function PufferPartyStage({
           setFeedback({
             kind: 'boom',
             text: boom?.squadClear ? '🎉 PERFECT SQUAD CLEAR!' : `BOOM! ${boom?.victimName || 'Player'} got spiked!`,
-          });
-          trackEvent('puffer_explode', {
-            mode: modeRef.current,
-            eliminated: Boolean(boom?.eliminated),
           });
           setSnapshot(toPublicRoomSnapshot(room));
           if ((room.phase as PufferRoomPhase) === 'finished') {
@@ -1733,9 +1718,6 @@ export default function PufferPartyStage({
   })();
 
   function handleSelectBuddy(buddyId: PufferBuddyId) {
-    if (buddyId !== selectedBuddy) {
-      trackEvent('puffer_buddy_select', { buddy: buddyId, mode });
-    }
     setSelectedBuddy(buddyId);
     savePlayerBuddy(buddyId);
     if (mode === 'live' && wsRef.current?.readyState === WebSocket.OPEN && (snapshot.phase === 'lobby' || snapshot.phase === 'finished')) {
@@ -1756,6 +1738,7 @@ export default function PufferPartyStage({
   }
 
   function handleGuessInput(val: string) {
+    if (snapshot.phase !== 'turn' || !isMyTurn) return;
     setGuessText(val);
     if (
       mode === 'live' &&
@@ -1775,7 +1758,7 @@ export default function PufferPartyStage({
   function handleSubmitGuess(e: Event) {
     e.preventDefault();
     const raw = guessText.trim();
-    if (!raw || snapshot.phase !== 'turn') return;
+    if (!raw || snapshot.phase !== 'turn' || !isMyTurn) return;
 
     if (mode === 'live') {
       if (!isMyTurn || wsRef.current?.readyState !== WebSocket.OPEN) return;
@@ -1815,7 +1798,6 @@ export default function PufferPartyStage({
         outcome.item.chargeAdded,
         Boolean(outcome.item.gainedHeart)
       );
-      trackEvent('puffer_pass', { mode, tier: outcome.item.tier });
       setGuessText('');
       setLiveTypingByPlayer({});
       if (outcome.blindLocked) {
@@ -2570,53 +2552,23 @@ export default function PufferPartyStage({
       {screenFlashSeq > 0 && <div key={screenFlashSeq} class="ds-flash pf-boom-flash" aria-hidden="true" />}
       <div key={crtZapSeq} class={`ds-crt${crtZapSeq > 0 ? ' zap' : ''}`} aria-hidden="true" />
 
-      {/* Minimal Floating Top Corner Utility Controls (zero clutter over reef clearing) */}
+      {/* Minimal 2-Pill Floating Top Corner Controls (zero clutter over reef clearing) */}
       <div class="pf-corner-tools">
         {!needsLiveRoomHub && !waitingForJoin && !connectingOrFailedLive && (
           <div class="pf-corner-pills" role="group" aria-label="Arena controls">
-            {mode !== 'live' && (
-              <>
-                <button
-                  type="button"
-                  class="pf-mini-action is-cyan"
-                  disabled={isMatchmaking || creatingRoom}
-                  onClick={() => handleQuickMatch('public', rules.gameStyle || 'blitz')}
-                >
-                  {isMatchmaking ? 'MATCHING...' : '⚡ QUICK MATCH'}
-                </button>
-                <button
-                  type="button"
-                  class="pf-mini-action"
-                  disabled={creatingRoom || isMatchmaking}
-                  onClick={() => handleHostLiveRoom()}
-                >
-                  🔒 LIVE ROOM
-                </button>
-                <button
-                  type="button"
-                  class={`pf-mini-action${mode === 'bots' ? ' is-on' : ''}`}
-                  onClick={() => switchLocalMode('bots')}
-                >
-                  BOTS
-                </button>
-                <button
-                  type="button"
-                  class={`pf-mini-action${mode === 'pass' ? ' is-on' : ''}`}
-                  onClick={() => switchLocalMode('pass')}
-                >
-                  PASS
-                </button>
-              </>
-            )}
-            {mode === 'live' && (
-              <>
-                <button type="button" class="pf-mini-action is-cyan" onClick={handleCopyInvite}>
-                  {inviteCopied ? 'COPIED ✓' : `INVITE ${roomCode.toUpperCase()}`}
-                </button>
-                <button type="button" class="pf-mini-action" onClick={handleLeaveLiveRoom}>
-                  LEAVE
-                </button>
-              </>
+            {mode === 'live' ? (
+              <button type="button" class="pf-mini-action is-cyan" onClick={handleCopyInvite}>
+                {inviteCopied ? 'COPIED ✓' : `INVITE ${roomCode.toUpperCase()}`}
+              </button>
+            ) : (
+              <button
+                type="button"
+                class="pf-mini-action is-cyan"
+                disabled={isMatchmaking || creatingRoom}
+                onClick={() => handleQuickMatch('public', rules.gameStyle || 'blitz')}
+              >
+                {isMatchmaking ? 'MATCHING...' : '⚡ PLAY LIVE'}
+              </button>
             )}
             <button
               type="button"
@@ -2624,10 +2576,7 @@ export default function PufferPartyStage({
               aria-expanded={showDeckDrawer ? 'true' : 'false'}
               onClick={() => setShowDeckDrawer((s) => !s)}
             >
-              ⚙ DECK &amp; STUDIO
-            </button>
-            <button type="button" class="pf-mini-action" onClick={() => setShowHowTo(true)}>
-              ? RULES
+              ⚙ MENU
             </button>
           </div>
         )}
@@ -2641,7 +2590,7 @@ export default function PufferPartyStage({
                 setShowCustomBuilder(true);
               }}
             >
-              ✨ CUSTOM STUDIO
+              ✨ CUSTOM DECK
             </button>
             <button type="button" class="pf-mini-action" onClick={() => setShowDeckDrawer(true)}>
               ⚙ PACKS &amp; RULES
@@ -2666,24 +2615,20 @@ export default function PufferPartyStage({
       )}
 
       {/* =====================================================================
-         VIEW 1: 3-COLUMN AMPHITHEATER ENTRY DOOR (/p/ Hub)
+         VIEW 1: STREAMLINED LIVE ENTRY HUB (/p/)
          ===================================================================== */}
       {needsLiveRoomHub && (
         <div class="pf-door">
           <div class="pf-door-title">
-            <h1 class="ds-title">CUSTOM KRILLION</h1>
-            <p class="ds-tagline">PUFFER PARTY · PASS OR POP</p>
-            <p class="pf-door-description">
-              Name an answer &amp; pass the swelling pufferfish before it pops. Battle live in Simultaneous Blitz,
-              Classic Pass, or custom /d/ friend quizzes.
-            </p>
+            <h1 class="ds-title">PUFFER PARTY</h1>
+            <p class="ds-tagline">PASS OR POP · LIVE ARENA</p>
           </div>
 
           {(customDiveCode || customDiveConfig) && (
             <div class="pf-door-custom-banner pf-panel" role="region" aria-label="Loaded custom quiz launch options">
               <span class="ck-section-kicker">
-                {customDiveCode ? `LOADED QUIZ /D/${customDiveCode.toUpperCase()}/` : 'LOADED CUSTOM DECK'}
-                {customDiveConfig ? ` · ${customDiveConfig.prompts.length} ROUNDS` : ''}
+                {customDiveCode ? `QUIZ /D/${customDiveCode.toUpperCase()}/` : 'CUSTOM DECK'} ·{' '}
+                {customDiveConfig?.prompts.length || 1} ROUNDS
               </span>
               <strong>{customDiveConfig?.title || deckLabel}</strong>
               <div class="pf-hub-quick-row">
@@ -2694,7 +2639,7 @@ export default function PufferPartyStage({
                     disabled={isMatchmaking || creatingRoom}
                     onClick={() => handleQuickMatch('dive', rules.gameStyle || 'blitz', customDiveCode)}
                   >
-                    {isMatchmaking ? 'MATCHING...' : '⚡ AUTO-MATCH THIS QUIZ'}
+                    {isMatchmaking ? 'MATCHING...' : '⚡ QUICK MATCH'}
                   </button>
                 )}
                 <button
@@ -2703,10 +2648,10 @@ export default function PufferPartyStage({
                   disabled={creatingRoom || isMatchmaking}
                   onClick={() => handleHostLiveRoom()}
                 >
-                  {creatingRoom ? 'CREATING...' : '🔒 HOST PRIVATE WITH QUIZ'}
+                  {creatingRoom ? 'CREATING...' : '🔒 HOST PRIVATE ROOM'}
                 </button>
                 <button type="button" class="pf-privacy" onClick={() => switchLocalMode('bots')}>
-                  🤖 PLAY VS BOTS
+                  🤖 SOLO VS BOTS
                 </button>
               </div>
             </div>
@@ -2716,13 +2661,13 @@ export default function PufferPartyStage({
           <div ref={doorGapRef} class="pf-door-gap" aria-hidden="true" />
 
           <div class="pf-door-cols">
-            {/* LEFT COLUMN: WHO'S PLAYING + PLAY NOW */}
+            {/* LEFT COLUMN: IDENTITY + INSTANT LAUNCH */}
             <div class="pf-door-col">
-              <section class="pf-panel">
+              <section class="pf-panel pf-quick">
                 <div class="pf-panel-heading">
-                  <h3>WHO&apos;S PLAYING</h3>
+                  <h3>READY TO DIVE</h3>
                   <button type="button" class="pf-howto-trigger" onClick={() => setShowHowTo(true)}>
-                    HOW TO PLAY
+                    RULES
                   </button>
                 </div>
                 <label class="pf-field">
@@ -2754,70 +2699,22 @@ export default function PufferPartyStage({
                       >
                         <img src={`/art/puffer/buddy-${b.id}.png`} alt="" />
                         <span>{b.label}</span>
-                        <small>{b.sub}</small>
                       </button>
                     );
                   })}
                 </div>
-              </section>
 
-              <section class="pf-panel pf-quick">
-                <h3>PLAY NOW</h3>
-                <div class="pf-sizes" role="radiogroup" aria-label="Mode pacing preset">
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={rules.gameStyle === 'blitz' ? 'true' : 'false'}
-                    class="pf-size"
-                    onClick={() => updateRule('gameStyle', 'blitz')}
-                  >
-                    BLITZ
-                  </button>
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={rules.gameStyle === 'classic' ? 'true' : 'false'}
-                    class="pf-size"
-                    onClick={() => updateRule('gameStyle', 'classic')}
-                  >
-                    CLASSIC
-                  </button>
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked="false"
-                    class="pf-size"
-                    onClick={() => switchLocalMode('bots')}
-                  >
-                    VS BOTS
-                  </button>
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked="false"
-                    class="pf-size"
-                    onClick={() => switchLocalMode('pass')}
-                  >
-                    PASS
-                  </button>
-                </div>
-                <span class="pf-hint pf-size-hint">
-                  {rules.gameStyle === 'blitz'
-                    ? 'Simultaneous all-play waves (2–24 seats)'
-                    : 'Hot-potato single fuse per turn (2–8 seats)'}
-                </span>
-
-                <div class="pf-modes">
+                <div class="pf-modes" style={{ marginTop: '12px' }}>
                   <div class="pf-mode">
                     <button
                       type="button"
                       class="ds-begin-btn"
                       disabled={isMatchmaking || creatingRoom}
-                      onClick={() => handleQuickMatch('public', rules.gameStyle)}
+                      onClick={() => handleQuickMatch('public', rules.gameStyle || 'blitz')}
                     >
-                      {isMatchmaking ? 'MATCHING...' : '▶ QUICK MATCH ◀'}
+                      {isMatchmaking ? 'MATCHING...' : '▶ PLAY LIVE NOW'}
                     </button>
-                    <span class="pf-hint">live public arena</span>
+                    <span class="pf-hint">instant online blitz</span>
                   </div>
                   <div class="pf-mode pf-host-panel">
                     <button
@@ -2826,9 +2723,9 @@ export default function PufferPartyStage({
                       disabled={creatingRoom || isMatchmaking}
                       onClick={() => handleHostLiveRoom()}
                     >
-                      {creatingRoom ? 'CREATING...' : 'HOST ROOM'}
+                      {creatingRoom ? 'CREATING...' : '🔒 HOST PRIVATE'}
                     </button>
-                    <span class="pf-hint">private link · up to {rules.gameStyle === 'blitz' ? 24 : 8}</span>
+                    <span class="pf-hint">invite friends with 1 link</span>
                   </div>
                 </div>
 
@@ -2836,20 +2733,28 @@ export default function PufferPartyStage({
                   <button
                     type="button"
                     class="pf-privacy"
-                    onClick={() => {
-                      setShowDeckDrawer(true);
-                      setShowCustomBuilder(true);
-                    }}
+                    disabled={creatingRoom || isMatchmaking}
+                    onClick={() =>
+                      handleHostLiveRoom({
+                        gameStyleOverride: 'blitz',
+                        rulesOverride: { startingHearts: 1, fuseSpeed: 'chaos', suddenDeathSec: 120 },
+                      })
+                    }
                   >
-                    ✨ CUSTOM DECK STUDIO
+                    ⚡ 1♥ SUDDEN DEATH
                   </button>
-                  <span class="pf-hint">{deckLabel}</span>
+                  <button type="button" class="pf-privacy" onClick={() => switchLocalMode('bots')}>
+                    🤖 WARM UP VS BOTS
+                  </button>
+                  <button type="button" class="pf-privacy" onClick={() => switchLocalMode('pass')}>
+                    🛋 PASS &amp; PLAY
+                  </button>
                 </div>
                 {liveError && <p class="pf-err">{liveError}</p>}
               </section>
             </div>
 
-            {/* RIGHT COLUMN: JOIN BY CODE + PUBLIC ROOMS */}
+            {/* RIGHT COLUMN: JOIN CODE + LIVE ROOMS */}
             <div class="pf-door-col">
               <section class="pf-panel">
                 <h3>JOIN BY CODE</h3>
@@ -2882,7 +2787,7 @@ export default function PufferPartyStage({
                 </h3>
                 {publicRooms.length > 0 ? (
                   <div class="pf-rooms">
-                    {publicRooms.slice(0, 8).map((rm) => {
+                    {publicRooms.slice(0, 6).map((rm) => {
                       const full = rm.humanCount >= rm.maxPlayers;
                       const playing = rm.phase !== 'lobby';
                       return (
@@ -2898,7 +2803,7 @@ export default function PufferPartyStage({
                           <span class="c">{rm.code.toUpperCase()}</span>
                           <span class="h">{rm.title || 'Public Arena'}</span>
                           <span class={`s${playing ? ' playing' : ''}`}>
-                            {rm.humanCount}/{rm.maxPlayers} · {playing ? 'PLAYING' : 'IN THE LOBBY'}
+                            {rm.humanCount}/{rm.maxPlayers} · {playing ? 'PLAYING' : 'LOBBY'}
                           </span>
                           <span class="go">{full ? 'FULL' : 'JOIN ▸'}</span>
                         </button>
@@ -2907,8 +2812,7 @@ export default function PufferPartyStage({
                   </div>
                 ) : (
                   <p class="pf-empty">
-                    No public rooms open right now — hit <b>▶ QUICK MATCH ◀</b> or <b>HOST ROOM</b> on the left to
-                    open Seat #1 immediately!
+                    Hit <b>▶ PLAY LIVE NOW</b> to claim Seat #1!
                   </p>
                 )}
               </section>
@@ -3306,7 +3210,8 @@ export default function PufferPartyStage({
                   name="pufferGuess"
                   type="text"
                   value={guessText}
-                  disabled={snapshot.phase !== 'turn' || !isMyTurn}
+                  readOnly={snapshot.phase !== 'turn' || !isMyTurn}
+                  aria-readonly={snapshot.phase !== 'turn' || !isMyTurn ? 'true' : undefined}
                   onFocus={() => {
                     inputFocusedRef.current = true;
                     syncKbRef.current?.();
@@ -3335,7 +3240,7 @@ export default function PufferPartyStage({
                   autocapitalize="none"
                   spellcheck={false}
                   enterkeyhint="send"
-                  class="ds-input"
+                  class={`ds-input${snapshot.phase !== 'turn' || !isMyTurn ? ' is-waiting' : ''}`}
                 />
                 <div class="ds-fuse" aria-hidden="true">
                   <div
@@ -3348,7 +3253,9 @@ export default function PufferPartyStage({
               <button
                 type="submit"
                 class="ds-dive-btn"
-                disabled={snapshot.phase !== 'turn' || !isMyTurn}
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                }}
               >
                 {isBlitz ? 'LOCK IN' : 'PASS'}
               </button>
@@ -3632,9 +3539,69 @@ export default function PufferPartyStage({
         >
           <div class="pf-drawer pf-panel">
             <div class="pf-modal-head">
-              <h3>DECK &amp; CUSTOMIZE ({deckLabel})</h3>
-              <button type="button" class="pf-modal-close" aria-label="Close Deck Studio" onClick={() => setShowDeckDrawer(false)}>
+              <h3>MENU · DECK &amp; MODES ({deckLabel})</h3>
+              <button type="button" class="pf-modal-close" aria-label="Close Menu" onClick={() => setShowDeckDrawer(false)}>
                 ×
+              </button>
+            </div>
+
+            <div class="pf-drawer-mode-bar" role="group" aria-label="Switch party mode">
+              {mode === 'live' ? (
+                <button type="button" class="btn-quiet ck-btn-compact" onClick={() => { setShowDeckDrawer(false); handleLeaveLiveRoom(); }}>
+                  ← LEAVE LIVE ROOM
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    class={`pf-mini-chip${mode === 'bots' ? ' is-selected' : ''}`}
+                    onClick={() => { switchLocalMode('bots'); setShowDeckDrawer(false); }}
+                  >
+                    🤖 SOLO VS BOTS
+                  </button>
+                  <button
+                    type="button"
+                    class={`pf-mini-chip${mode === 'pass' ? ' is-selected' : ''}`}
+                    onClick={() => { switchLocalMode('pass'); setShowDeckDrawer(false); }}
+                  >
+                    🛋 PASS &amp; PLAY
+                  </button>
+                  <button
+                    type="button"
+                    class="pf-mini-chip"
+                    onClick={() => { setShowDeckDrawer(false); void handleHostLiveRoom(); }}
+                  >
+                    🔒 HOST PRIVATE ROOM
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                class={`pf-mini-chip${rules.startingHearts === 1 && rules.fuseSpeed === 'chaos' ? ' is-selected' : ''}`}
+                onClick={() => {
+                  const next = sanitizePufferRules({
+                    ...rules,
+                    gameStyle: 'blitz',
+                    startingHearts: 1,
+                    fuseSpeed: 'chaos',
+                    suddenDeathSec: 120,
+                  });
+                  setRules(next);
+                  if (isConnectedLiveRoom && isHost) {
+                    sendHostAction('update_rules', { rules: next });
+                  } else if (mode !== 'live') {
+                    rebuildLocalMatch({ targetMode: mode, nextRules: next, standby: mode === 'bots' });
+                  }
+                }}
+              >
+                ⚡ 1♥ SUDDEN DEATH
+              </button>
+              <button
+                type="button"
+                class="pf-mini-chip"
+                onClick={() => { setShowDeckDrawer(false); setShowHowTo(true); }}
+              >
+                ? HOW TO PLAY
               </button>
             </div>
 

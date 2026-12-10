@@ -26,7 +26,6 @@ export default function FriendsRoomHub() {
     const bareMatch = compact.match(/^([A-Za-z0-9_-]{4,16})$/);
     if (!explicitDive && !bareMatch) {
       trackEvent('code_join_submit', { valid: false, source: 'friends_page' });
-      trackEvent('friends_join_submit', { valid: false });
       setJoinErr('Enter a valid 6-character code (e.g. k7m9p2) or paste a full /d/ or /p/ link.');
       return;
     }
@@ -51,12 +50,26 @@ export default function FriendsRoomHub() {
     }
 
     trackEvent('code_join_submit', { valid: true, source: 'friends_page', dive_id: resolved });
-    trackEvent('friends_join_submit', { valid: true });
     window.location.href = `/d/${encodeURIComponent(resolved)}/?ch=friends_code`;
   }
 
   return (
     <div class="ck-friends-hub">
+      <div class="ck-pixel-panel ck-sync-intent-banner">
+        <div>
+          <span class="ck-section-kicker">INSTANT LIVE SQUAD PARTY · ZERO APP</span>
+          <h2 class="ck-subhead">Want everyone typing live at once on voice chat?</h2>
+        </div>
+        <div class="pf-hub-quick-row">
+          <a href="/p/?quickmatch=1" class="btn-descend ck-btn-compact" data-track-click="friends_to_puffer">
+            ⚡ LAUNCH LIVE PUFFER PARTY →
+          </a>
+          <a href="/p/?mode=live&builder=1" class="btn-cyan ck-btn-compact" data-track-click="friends_private_puffer">
+            🔒 PRIVATE SQUAD ROOM
+          </a>
+        </div>
+      </div>
+
       <div class="ck-pixel-panel ck-join-banner">
         <div>
           <span class="ck-section-kicker">JOIN A FRIEND’S DIVE OR PUFFER PARTY ROOM</span>
@@ -85,17 +98,6 @@ export default function FriendsRoomHub() {
             {joining ? 'CHECKING...' : 'JOIN ROOM / DIVE'}
           </button>
         </form>
-        <div class="pf-friends-cta-bar">
-          <span>Want simultaneous all-play Blitz or online Quick Match instead of async leaderboards?</span>
-          <div class="pf-hub-quick-row">
-            <a href="/p/?quickmatch=1" class="btn-cyan ck-btn-compact" data-track-click="friends_to_puffer">
-              ⚡ QUICK MATCH ONLINE →
-            </a>
-            <a href="/p/?mode=live&builder=1" class="btn-quiet ck-btn-compact">
-              🔒 HOST CUSTOM LIVE ROOM →
-            </a>
-          </div>
-        </div>
         {joinErr && (
           <p class="ck-error-msg" role="alert">
             {joinErr}

@@ -6,6 +6,7 @@ class AbyssalAudio {
   private ctx: AudioContext | null = null;
   private sfxGain: GainNode | null = null;
   private muted = false;
+  private lastTapMs = 0;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -167,10 +168,11 @@ class AbyssalAudio {
     this.tone({ f0: 1150, dur: 0.16, a: 0.003, peak: 0.14 });
   }
 
-  playSink(): void {
-    this.tone({ f0: 1150, dur: 0.6, a: 0.01, peak: 0.09 });
-    this.noise({ dur: 1.15, lp: 1400, sweepTo: 180, peak: 0.14 });
-    this.tone({ f0: 300, f1: 60, dur: 1.15, peak: 0.1 });
+  playSink(durationMs = 1150): void {
+    const durSec = Math.max(0.6, Math.min(3.6, durationMs / 1000));
+    this.tone({ f0: 1150, f1: 180, dur: durSec * 0.85, a: 0.01, peak: 0.085 });
+    this.noise({ dur: durSec, lp: 1400, sweepTo: 180, peak: 0.14 });
+    this.tone({ f0: 300, f1: 52, dur: durSec, peak: 0.11 });
   }
 
   playTierLine(tierIdx = 0): void {
@@ -228,7 +230,10 @@ class AbyssalAudio {
   }
 
   playKeyTap(): void {
-    this.tone({ f0: 520 + Math.random() * 90, dur: 0.025, peak: 0.03 });
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - this.lastTapMs < 40) return;
+    this.lastTapMs = now;
+    this.tone({ f0: 520 + Math.random() * 90, dur: 0.025, peak: 0.028 });
   }
 
   playPufferInflate(critical = false): void {
