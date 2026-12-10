@@ -400,23 +400,28 @@ export default function PufferPartyStage({
     mode === 'live' && Boolean(roomCode) && wsStatus !== 'idle' && snapshot.code === 'local1';
   const isActiveMatchPhase = !needsLiveRoomHub && !waitingForJoin && !connectingOrFailedLive;
   const showRightSidebar = isActiveMatchPhase && (snapshot.phase === 'lobby' || snapshot.phase === 'turn' || snapshot.phase === 'countdown' || snapshot.phase === 'exploding');
-  const isActiveRoundKbPinned =
+  const canPinActiveRound =
     isActiveMatchPhase &&
     !showDeckDrawer &&
     !showHowTo &&
+    !showMobileFeed &&
     snapshot.phase !== 'finished' &&
-    snapshot.phase !== 'lobby' &&
-    rawKbOpen;
-  const isLobbyCrowdKbPinned =
+    snapshot.phase !== 'lobby';
+  const canPinLobbyCrowd =
     isActiveMatchPhase &&
     !showDeckDrawer &&
     !showHowTo &&
+    !showMobileFeed &&
     snapshot.phase === 'lobby' &&
     showCrowdForm &&
-    crowdInputFocused &&
-    rawKbOpen;
+    crowdInputFocused;
+  const canPinStage = canPinActiveRound || canPinLobbyCrowd;
+  const isActiveRoundKbPinned = canPinActiveRound && rawKbOpen;
+  const isLobbyCrowdKbPinned = canPinLobbyCrowd && rawKbOpen;
   const kbOpen = isActiveRoundKbPinned || isLobbyCrowdKbPinned;
   const kbTight = kbOpen && rawKbTight;
+
+  const measureStageRef = useRef<() => void>(() => {});
 
   // Measure amphitheater stage container smoothly with ResizeObserver
   useEffect(() => {
@@ -432,15 +437,27 @@ export default function PufferPartyStage({
         );
       }
     };
+    measureStageRef.current = measure;
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     const settleId = window.setTimeout(() => setRingSettled(true), 80);
     return () => {
+      measureStageRef.current = () => {};
       ro.disconnect();
       window.clearTimeout(settleId);
     };
   }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const raf1 = window.requestAnimationFrame(() => measureStageRef.current());
+    const tId = window.setTimeout(() => measureStageRef.current(), 120);
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      window.clearTimeout(tId);
+    };
+  }, [kbOpen, snapshot.phase]);
 
   // Build seat list for 360-degree elliptical coral-perch ring (includes dimmed open lobby perches up to 8!)
   const ringEntries = useMemo(() => {
@@ -1744,7 +1761,7 @@ export default function PufferPartyStage({
         })
       );
       setGuessText('');
-      inputRef.current?.focus();
+      inputRef.current?.focus({ preventScroll: true });
       return;
     }
 
@@ -1814,7 +1831,7 @@ export default function PufferPartyStage({
       });
       setSnapshot(toPublicRoomSnapshot(room));
     }
-    inputRef.current?.focus();
+    inputRef.current?.focus({ preventScroll: true });
   }
 
   function handleOverrideDispute(targetNormWord?: string, disputeTurnSeq?: number) {
@@ -1853,7 +1870,7 @@ export default function PufferPartyStage({
         text: `ACCEPTED ANYWAY: "${res.item.word}" locked in!`,
       });
       setSnapshot(toPublicRoomSnapshot(room));
-      inputRef.current?.focus();
+      inputRef.current?.focus({ preventScroll: true });
     }
   }
 
@@ -2289,6 +2306,7 @@ export default function PufferPartyStage({
       data-tight={ringLayout.tight ? '' : undefined}
       data-kb-open={kbOpen ? '1' : '0'}
       data-kb-tight={kbTight ? '1' : '0'}
+      data-kb-pin-host={canPinStage ? '1' : undefined}
       data-kb-stage-pinned={kbOpen ? '1' : undefined}
       data-kb-crowd={isLobbyCrowdKbPinned ? '1' : undefined}
     >
@@ -3225,6 +3243,7 @@ export default function PufferPartyStage({
                   autocapitalize="none"
                   spellcheck={false}
                   enterkeyhint="send"
+                  data-kb-no-scroll="1"
                   class={`ds-input${snapshot.phase !== 'turn' || !isMyTurn ? ' is-waiting' : ''}`}
                 />
                 <div class="ds-fuse" aria-hidden="true">

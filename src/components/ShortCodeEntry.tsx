@@ -1,4 +1,4 @@
-import { useId, useState } from 'preact/hooks';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { trackEvent } from '../lib/analytics.ts';
 import { TierSprite } from './PixelSprites.tsx';
 
@@ -12,8 +12,15 @@ function extractDiveCode(raw: string): string {
 
 export default function ShortCodeEntry() {
   const uid = useId();
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const [codeInput, setCodeInput] = useState('');
   const [errMsg, setErrMsg] = useState('');
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.innerWidth > 900) {
+      inputRef.current?.focus({ preventScroll: true });
+    }
+  }, []);
 
   function handleSubmit(e: Event) {
     e.preventDefault();
@@ -49,6 +56,7 @@ export default function ShortCodeEntry() {
           6-character Custom Krillion dive code
         </label>
         <input
+          ref={inputRef}
           id={`${uid}-input`}
           type="text"
           value={codeInput}
@@ -61,7 +69,6 @@ export default function ShortCodeEntry() {
           autocapitalize="characters"
           spellcheck={false}
           enterkeyhint="go"
-          autofocus
           class="ck-pixel-input ck-code-big-input"
         />
         <button type="submit" class="btn-descend ck-code-submit-btn">

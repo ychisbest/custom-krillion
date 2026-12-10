@@ -5,6 +5,7 @@ export interface MobileKeyboardInput {
   vvTop: number;
   vvLeft: number;
   vvWidth: number;
+  vvScale?: number;
   baselineHeight: number;
   focusedEditable: boolean;
 }
@@ -87,11 +88,20 @@ export function computeMobileKeyboardSnapshot(input: MobileKeyboardInput): Mobil
     };
   }
 
-  const overlayDiff = Math.max(0, Math.round(input.layoutHeight - input.vvHeight));
-  const overlayKb = overlayDiff > 95;
+  const isPinchZoomed =
+    typeof input.vvScale === 'number' && Number.isFinite(input.vvScale) && input.vvScale > 1.05;
+  const refH = input.baselineHeight > 0 ? input.baselineHeight : safeLayoutH;
+  const kbThreshold = Math.min(95, Math.max(75, Math.round(refH * 0.22)));
+  const overlayDiff = isPinchZoomed
+    ? 0
+    : Math.max(0, Math.round(input.layoutHeight - input.vvHeight));
+  const overlayKb = Boolean(input.focusedEditable) && overlayDiff >= kbThreshold;
   const baselineDrop =
     input.baselineHeight > 0 ? Math.max(0, Math.round(input.baselineHeight - input.vvHeight)) : 0;
-  const resizedKb = input.focusedEditable && (baselineDrop > 95 || input.vvHeight <= 540);
+  const resizedKb =
+    Boolean(input.focusedEditable) &&
+    !isPinchZoomed &&
+    (baselineDrop >= kbThreshold || (input.baselineHeight <= 0 && input.vvHeight <= 460));
   const open = overlayKb || resizedKb;
 
   const visTop = open ? Math.max(0, Math.round(input.vvTop || 0)) : 0;
@@ -146,9 +156,15 @@ const DEFAULT_SNAPSHOT: MobileKeyboardSnapshot = {
 let initialized = false;
 let lastWidth = 0;
 let baselineHeight = 0;
+let prevVvHeight = 0;
+let restingScrollY = 0;
+let savedPinScrollY: number | null = null;
+let wasPinnedDuringSession = false;
 let focusedEditable = false;
 let blurTimer: number | null = null;
 let scrollTimers: number[] = [];
+let restoreTimers: number[] = [];
+let settleTimers: number[] = [];
 let currentSnapshot: MobileKeyboardSnapshot = { ...DEFAULT_SNAPSHOT };
 const pinnedOwners = new Set<string>();
 const subscribers = new Set<(snap: MobileKeyboardSnapshot) => void>();
@@ -167,12 +183,64 @@ function snapshotsEqual(a: MobileKeyboardSnapshot, b: MobileKeyboardSnapshot): b
   );
 }
 
-function clearScrollTimers(): void {
-  if (typeof window === 'undefined') return;
-  for (const id of scrollTimers) {
-    window.clearTimeout(id);
+function clearTimers(list: number[]): number[] {
+  if (typeof window !== 'undefined') {
+    for (const id of list) {
+      window.clearTimeout(id);
+    }
   }
-  scrollTimers = [];
+  return [];
+}
+
+function clearScrollTimers(): void {
+  scrollTimers = clearTimers(scrollTimers);
+}
+
+function schedulePostHideScrollRestore(targetY: number): void {
+  if (typeof window === 'undefined') return;
+  restoreTimers = clearTimers(restoreTimers);
+  const safeY = Math.max(0, Math.round(targetY));
+  const apply = () => {
+    if (pinnedOwners.size > 0 || currentSnapshot.open) return;
+    if (Math.abs(window.scrollY - safeY) > 2) {
+      window.scrollTo({ top: safeY, left: 0, behavior: 'instant' });
+    }
+  };
+  apply();
+  if (typeof window.requestAnimationFrame === 'function') {
+    window.requestAnimationFrame(() => apply());
+  }
+  restoreTimers.push(window.setTimeout(apply, 140));
+  restoreTimers.push(window.setTimeout(apply, 320));
+}
+
+function clampPostHideScroll(): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  const clamp = () => {
+    if (pinnedOwners.size > 0 || currentSnapshot.open) return;
+    const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    if (window.scrollY > maxY + 2) {
+      window.scrollTo({ top: maxY, left: 0, behavior: 'instant' });
+    }
+  };
+  clamp();
+  if (typeof window.requestAnimationFrame === 'function') {
+    window.requestAnimationFrame(() => clamp());
+  }
+  restoreTimers.push(window.setTimeout(clamp, 200));
+}
+
+function scheduleDismissSettle(): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  settleTimers = clearTimers(settleTimers);
+  const resync = () => {
+    if (blurTimer === null) {
+      focusedEditable = isTextEditableElement(document.activeElement);
+    }
+    syncKeyboardState();
+  };
+  settleTimers.push(window.setTimeout(resync, 220));
+  settleTimers.push(window.setTimeout(resync, 450));
 }
 
 function findScrollParent(el: Element): HTMLElement | null {
@@ -190,9 +258,16 @@ function findScrollParent(el: Element): HTMLElement | null {
 function ensureFocusedInputVisible(el: Element): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   if (window.innerWidth > 900) return;
+  if (!currentSnapshot.open) return;
   if (document.activeElement !== el) return;
-  if (pinnedOwners.size > 0 && el.closest('[data-kb-stage-pinned="1"]')) return;
-  if (el.getAttribute('data-kb-no-scroll') === '1') return;
+  if (
+    pinnedOwners.size > 0 ||
+    el.closest('[data-kb-pin-host="1"]') ||
+    el.closest('[data-kb-stage-pinned="1"]') ||
+    el.getAttribute('data-kb-no-scroll') === '1'
+  ) {
+    return;
+  }
 
   const vv = window.visualViewport;
   const vvTop = vv ? vv.offsetTop : 0;
@@ -277,11 +352,21 @@ function syncKeyboardState(): void {
   const vvTop = vv ? vv.offsetTop : 0;
   const vvLeft = vv ? vv.offsetLeft : 0;
   const vvWidth = vv ? vv.width : w;
-  const activeEditable = focusedEditable || isTextEditableElement(document.activeElement);
+  const vvScale = vv && typeof vv.scale === 'number' ? vv.scale : 1;
+  const isPinchZoomed = Number.isFinite(vvScale) && vvScale > 1.05;
 
-  if (!activeEditable || vvH > baselineHeight) {
+  const domEditable = isTextEditableElement(document.activeElement);
+  if (blurTimer === null && !domEditable) {
+    focusedEditable = false;
+  }
+  const activeEditable = focusedEditable || domEditable;
+
+  if (!isPinchZoomed && (!activeEditable || vvH > baselineHeight)) {
     baselineHeight = Math.max(baselineHeight, layoutH, vvH);
   }
+
+  const growingViewport = prevVvHeight > 0 && vvH > prevVvHeight + 10;
+  prevVvHeight = vvH;
 
   const prevOpen = currentSnapshot.open;
   const nextSnap = computeMobileKeyboardSnapshot({
@@ -291,6 +376,7 @@ function syncKeyboardState(): void {
     vvTop,
     vvLeft,
     vvWidth,
+    vvScale,
     baselineHeight,
     focusedEditable: activeEditable,
   });
@@ -304,8 +390,25 @@ function syncKeyboardState(): void {
     }
   }
 
-  if (!prevOpen && nextSnap.open && isTextEditableElement(document.activeElement)) {
-    scheduleScrollIntoView(document.activeElement as Element);
+  if (growingViewport && (prevOpen || nextSnap.open)) {
+    scheduleDismissSettle();
+  }
+
+  if (!prevOpen && nextSnap.open && domEditable) {
+    const activeEl = document.activeElement as Element;
+    if (!activeEl.closest('[data-kb-pin-host="1"]')) {
+      scheduleScrollIntoView(activeEl);
+    }
+  } else if (prevOpen && !nextSnap.open) {
+    clearScrollTimers();
+    if (wasPinnedDuringSession && savedPinScrollY !== null && pinnedOwners.size === 0) {
+      const targetY = savedPinScrollY;
+      savedPinScrollY = null;
+      wasPinnedDuringSession = false;
+      schedulePostHideScrollRestore(targetY);
+    } else if (pinnedOwners.size === 0) {
+      clampPostHideScroll();
+    }
   }
 }
 
@@ -321,17 +424,51 @@ export function initMobileKeyboardGuard(): void {
   initialized = true;
   lastWidth = window.innerWidth;
   baselineHeight = window.innerHeight;
+  prevVvHeight = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+  restingScrollY = window.scrollY;
+
+  const updateRestingScroll = () => {
+    if (
+      !currentSnapshot.open &&
+      !focusedEditable &&
+      pinnedOwners.size === 0 &&
+      !isTextEditableElement(document.activeElement)
+    ) {
+      restingScrollY = window.scrollY;
+    }
+  };
+
+  const cancelAutoRestore = () => {
+    restoreTimers = clearTimers(restoreTimers);
+    if (!currentSnapshot.open && pinnedOwners.size === 0) {
+      savedPinScrollY = null;
+      wasPinnedDuringSession = false;
+    }
+  };
 
   const onFocusIn = (ev: FocusEvent) => {
     if (blurTimer !== null) {
       window.clearTimeout(blurTimer);
       blurTimer = null;
     }
+    settleTimers = clearTimers(settleTimers);
+    restoreTimers = clearTimers(restoreTimers);
     const target = ev.target as Element | null;
     if (isTextEditableElement(target)) {
       focusedEditable = true;
+      const insidePinHost = Boolean(target?.closest('[data-kb-pin-host="1"]'));
+      if (insidePinHost) {
+        if (savedPinScrollY === null) {
+          savedPinScrollY = restingScrollY <= 60 ? 0 : restingScrollY;
+        }
+      } else {
+        savedPinScrollY = null;
+        wasPinnedDuringSession = false;
+      }
       syncKeyboardState();
-      if (target) scheduleScrollIntoView(target);
+      if (target && currentSnapshot.open && !insidePinHost) {
+        scheduleScrollIntoView(target);
+      }
     } else if (focusedEditable) {
       focusedEditable = false;
       syncKeyboardState();
@@ -346,7 +483,14 @@ export function initMobileKeyboardGuard(): void {
       blurTimer = null;
       focusedEditable = isTextEditableElement(document.activeElement);
       syncKeyboardState();
-    }, 120);
+      if (!focusedEditable && savedPinScrollY !== null && pinnedOwners.size === 0 && !currentSnapshot.open) {
+        const targetY = savedPinScrollY;
+        savedPinScrollY = null;
+        wasPinnedDuringSession = false;
+        schedulePostHideScrollRestore(targetY);
+      }
+    }, 60);
+    scheduleDismissSettle();
   };
 
   const vv = window.visualViewport;
@@ -354,6 +498,10 @@ export function initMobileKeyboardGuard(): void {
   vv?.addEventListener('scroll', syncKeyboardState);
   window.addEventListener('resize', syncKeyboardState);
   window.addEventListener('orientationchange', syncKeyboardState);
+  window.addEventListener('scroll', updateRestingScroll, { passive: true });
+  document.addEventListener('pointerdown', updateRestingScroll, { capture: true, passive: true });
+  document.addEventListener('touchmove', cancelAutoRestore, { capture: true, passive: true });
+  window.addEventListener('wheel', cancelAutoRestore, { passive: true });
   document.addEventListener('focusin', onFocusIn, true);
   document.addEventListener('focusout', onFocusOut, true);
 
@@ -386,14 +534,28 @@ export function requestMobileKeyboardSync(): void {
 
 export function setMobileStagePinned(owner: string, pinned: boolean): void {
   if (typeof document === 'undefined') return;
+  const hadPinned = pinnedOwners.size > 0;
   if (pinned) {
     pinnedOwners.add(owner);
   } else {
     pinnedOwners.delete(owner);
   }
-  if (pinnedOwners.size > 0) {
+  const hasPinned = pinnedOwners.size > 0;
+  if (hasPinned) {
     document.documentElement.setAttribute('data-kb-stage-pinned', '1');
+    if (!hadPinned) {
+      wasPinnedDuringSession = true;
+      if (savedPinScrollY === null) {
+        savedPinScrollY = restingScrollY <= 60 ? 0 : restingScrollY;
+      }
+    }
   } else {
     document.documentElement.removeAttribute('data-kb-stage-pinned');
+    if (hadPinned && typeof window !== 'undefined') {
+      const targetY = savedPinScrollY ?? (restingScrollY <= 60 ? 0 : restingScrollY);
+      savedPinScrollY = null;
+      wasPinnedDuringSession = false;
+      schedulePostHideScrollRestore(targetY);
+    }
   }
 }

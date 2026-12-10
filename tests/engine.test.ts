@@ -1298,6 +1298,60 @@ assert.equal(
   });
   assert.equal(restSnap.open, false);
 
+  // Android Hide-Keyboard without blur on normal phone -> open === false
+  const androidHideSnap = computeMobileKeyboardSnapshot({
+    innerWidth: 390,
+    layoutHeight: 844,
+    vvHeight: 844,
+    vvTop: 0,
+    vvLeft: 0,
+    vvWidth: 390,
+    baselineHeight: 844,
+    focusedEditable: true,
+  });
+  assert.equal(androidHideSnap.open, false);
+
+  // Android Hide-Keyboard without blur on small WebView (<= 540px baseline) -> open === false
+  const smallWebviewHideSnap = computeMobileKeyboardSnapshot({
+    innerWidth: 375,
+    layoutHeight: 520,
+    vvHeight: 520,
+    vvTop: 0,
+    vvLeft: 0,
+    vvWidth: 375,
+    baselineHeight: 520,
+    focusedEditable: true,
+  });
+  assert.equal(smallWebviewHideSnap.open, false);
+
+  // iOS Safari blur/Done mid-dismiss animation -> open === false
+  const iosBlurDismissSnap = computeMobileKeyboardSnapshot({
+    innerWidth: 390,
+    layoutHeight: 844,
+    vvHeight: 624,
+    vvTop: 0,
+    vvLeft: 0,
+    vvWidth: 390,
+    baselineHeight: 844,
+    focusedEditable: false,
+  });
+  assert.equal(iosBlurDismissSnap.open, false);
+
+  // Pinch-zoom must not trigger fake mobile keyboard overlay
+  const pinchZoomSnap = computeMobileKeyboardSnapshot({
+    innerWidth: 390,
+    layoutHeight: 844,
+    vvHeight: 560,
+    vvTop: 40,
+    vvLeft: 20,
+    vvWidth: 260,
+    vvScale: 1.5,
+    baselineHeight: 844,
+    focusedEditable: true,
+  });
+  assert.equal(pinchZoomSnap.open, false);
+  assert.equal(pinchZoomSnap.overlayKbHeight, 0);
+
   // Scroll delta: element obscured below iOS keyboard -> positive scroll
   const belowDelta = computeKeyboardScrollDelta({
     rectTop: 640,

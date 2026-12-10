@@ -123,8 +123,46 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const errorBannerRef = useRef<HTMLDivElement | null>(null);
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const bottomBarRef = useRef<HTMLDivElement | null>(null);
+  const [stickyBarVisible, setStickyBarVisible] = useState(false);
   const firstEditAtRef = useRef<number | null>(null);
   const openLiveAfterPublishRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const updateStickyVisibility = () => {
+      const formEl = formRef.current;
+      if (!formEl) {
+        setStickyBarVisible(false);
+        return;
+      }
+      const vh = window.innerHeight || 800;
+      const formRect = formEl.getBoundingClientRect();
+      const pubEl = bottomBarRef.current;
+      const pubRect = pubEl ? pubEl.getBoundingClientRect() : null;
+      const formInView = formRect.top < vh - 140 && formRect.bottom > 110;
+      const mainPublishVisible = pubRect ? pubRect.top < vh - 24 && pubRect.bottom > 40 : false;
+      setStickyBarVisible(formInView && !mainPublishVisible);
+    };
+
+    updateStickyVisibility();
+    let io: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined') {
+      io = new IntersectionObserver(updateStickyVisibility, {
+        threshold: [0, 0.05, 0.25, 0.5, 1],
+      });
+      if (formRef.current) io.observe(formRef.current);
+      if (bottomBarRef.current) io.observe(bottomBarRef.current);
+    }
+    window.addEventListener('scroll', updateStickyVisibility, { passive: true });
+    window.addEventListener('resize', updateStickyVisibility, { passive: true });
+    return () => {
+      io?.disconnect();
+      window.removeEventListener('scroll', updateStickyVisibility);
+      window.removeEventListener('resize', updateStickyVisibility);
+    };
+  }, []);
 
   function markFirstEdit(field: string) {
     if (firstEditAtRef.current === null) {
@@ -490,7 +528,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     trackEvent('maker_template_select', { template_id: 'blank' });
     resetWorkspaceDraft('blank', createBlankDiveConfig(1), 'Blank 1-round deck');
     window.requestAnimationFrame(() => {
-      titleInputRef.current?.focus();
+      titleInputRef.current?.focus({ preventScroll: true });
     });
   }
 
@@ -1326,7 +1364,13 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
       )}
 
       {/* 2. Main Maker Form */}
-      <form class="ck-maker-form" onSubmit={handlePublish} noValidate aria-label="Custom Krillion Game Maker">
+      <form
+        ref={formRef}
+        class="ck-maker-form"
+        onSubmit={handlePublish}
+        noValidate
+        aria-label="Custom Krillion Game Maker"
+      >
         <div class="ck-pixel-panel">
           <div class="ck-field">
             <label for={`${uid}-title`} class="ck-field-label">
@@ -2092,7 +2136,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
         </div>
 
         {/* Add Round + Action Bar */}
-        <div class="ck-maker-bottom-bar">
+        <div ref={bottomBarRef} class="ck-maker-bottom-bar">
           <div class="ck-maker-left-btns">
             <button type="button" class="btn-quiet" onClick={addPromptCard}>
               + ADD ROUND ({config.prompts.length}/30)
@@ -2163,7 +2207,11 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
         </div>
 
         {/* Sticky single-row mobile publish bar */}
-        <div class="ck-maker-sticky-bar">
+        <div
+          class="ck-maker-sticky-bar"
+          data-visible={stickyBarVisible ? '1' : '0'}
+          aria-hidden={!stickyBarVisible}
+        >
           <span class="ck-sticky-count">
             {config.prompts.length}R · {config.prompts.reduce((sum, item) => sum + item.answers.length, 0)}w
           </span>

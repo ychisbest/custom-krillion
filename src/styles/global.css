@@ -5275,8 +5275,8 @@ html[data-low-power="1"] .ds-crt-zap {
 
   /* Ocean Dive Stage (Hero, Playing, Plunging, Landed, Done) */
   .ds-root {
-    height: min(100dvh, 800px);
-    min-height: 540px;
+    height: clamp(480px, calc(100svh - 52px), 780px);
+    min-height: 480px;
   }
 
   .ds-root[data-phase="finished"] {
@@ -5991,8 +5991,8 @@ html[data-low-power="1"] .ds-crt-zap {
 
 /* Android / Mobile Soft Keyboard Guard (covers both resizes-content & overlay visualViewport) */
 @media (max-width: 900px) and (max-height: 560px) {
-  .ds-root[data-phase="playing"]:not(.ds-root-compact) {
-    height: var(--ck-vv-h, 100dvh);
+  .ds-root[data-phase="playing"]:not(.ds-root-compact):not([data-kb-open="1"]) {
+    height: calc(100dvh - 52px);
     min-height: 0;
   }
 
@@ -9152,8 +9152,8 @@ html[data-low-power="1"] .ds-crt-zap {
 /* Mobile Keyboard & Tight Viewport Handling */
 @media (max-width: 1099px) {
   .pf-root.pf-stage {
-    height: clamp(540px, calc(100svh - 52px), 820px);
-    min-height: 540px;
+    height: clamp(480px, calc(100svh - 52px), 800px);
+    min-height: 480px;
   }
 
   .pf-root[data-mode="door"] {
@@ -9321,6 +9321,12 @@ html[data-low-power="1"] .ds-crt-zap {
   html[data-kb-open="1"] .pf-howto-panel {
     max-height: calc(var(--ck-vv-h, 100dvh) - 16px);
     overflow-y: auto;
+  }
+
+  html[data-kb-open="1"] .pf-chat-sheet {
+    top: calc(var(--ck-vv-top, 0px) + 52px);
+    max-height: calc(var(--ck-vv-h, 100dvh) - 64px);
+    bottom: auto;
   }
 }
 
@@ -10199,7 +10205,7 @@ html[data-low-power="1"] .pf-root .ds-edge.danger {
     right: 0;
     bottom: 0;
     z-index: 110;
-    display: flex;
+    display: none;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
@@ -10208,6 +10214,10 @@ html[data-low-power="1"] .pf-root .ds-edge.danger {
     background: rgba(6, 13, 25, 0.96);
     border-top: 2px solid var(--color-line);
     backdrop-filter: blur(8px);
+  }
+
+  .ck-maker-sticky-bar[data-visible="1"] {
+    display: flex;
   }
 
   .ck-sticky-count {

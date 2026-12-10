@@ -239,6 +239,7 @@ export default function DivePlayer({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const dockInnerRef = useRef<HTMLFormElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const nextBtnRef = useRef<HTMLButtonElement | null>(null);
   const [kbOpen, setKbOpen] = useState(false);
   const [kbTight, setKbTight] = useState(false);
   const [oxygenFocused, setOxygenFocused] = useState(false);
@@ -486,6 +487,12 @@ export default function DivePlayer({
       window.setTimeout(() => {
         inputRef.current?.focus({ preventScroll: true });
       }, 45);
+    } else if (phase === 'landed') {
+      if (typeof window !== 'undefined' && window.innerWidth > 900) {
+        window.requestAnimationFrame(() => {
+          nextBtnRef.current?.focus({ preventScroll: true });
+        });
+      }
     }
   }, [phase, roundIdx]);
 
@@ -505,6 +512,7 @@ export default function DivePlayer({
 
   const hasOpenDialog =
     dialogRevision >= 0 && Boolean(creatorDialogRef.current?.open || remixDialogRef.current?.open);
+  const canPinStage = !compact && !hasOpenDialog && (phase === 'playing' || phase === 'landed');
   const isPlayingKbPinned = !compact && !hasOpenDialog && kbOpen && phase === 'playing';
   const isOxygenKbPinned = !compact && !hasOpenDialog && kbOpen && phase === 'landed' && oxygenFocused;
   const isStageKbPinned = isPlayingKbPinned || isOxygenKbPinned;
@@ -594,6 +602,9 @@ export default function DivePlayer({
   ) {
     if (phaseRef.current !== 'playing') return;
     clearStageTimers();
+    setKbOpen(false);
+    inputRef.current?.blur();
+    requestMobileKeyboardSync();
 
     const startDepth = totalDepth;
     const startScore = totalScore;
@@ -875,7 +886,18 @@ export default function DivePlayer({
     if (!trimmed) return;
     const mode = activePrompt.matchMode || dive.defaultMatchMode || 'smart';
     const outcome = matchGuessAgainstAnswers(trimmed, activePrompt.answers, mode);
+    const matched = Boolean(outcome.matched && outcome.entry);
+    trackEvent('dive_oxygen_bonus', {
+      matched,
+      tier: outcome.entry?.tier ?? 'miss',
+      mode: playerMode,
+    });
     if (outcome.matched && outcome.entry) {
+      setOxygenFocused(false);
+      if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+      requestMobileKeyboardSync();
       abyssalAudio.playHit(outcome.entry.tier);
       fireBurst('land', TIER_META[outcome.entry.tier].color);
       setOxygenUnlocked(outcome.entry);
@@ -1642,6 +1664,7 @@ export default function DivePlayer({
       ref={stageRef}
       class={`ds-root ${compact ? 'ds-root-compact' : ''} ${isHeroHome || isVerticalHero ? 'ds-root-hero' : ''}`}
       data-phase={phase}
+      data-kb-pin-host={canPinStage ? '1' : undefined}
       data-kb-open={isStageKbPinned ? '1' : undefined}
       data-kb-tight={isStageKbPinned && kbTight ? '1' : undefined}
       data-kb-oxygen={isOxygenKbPinned ? '1' : undefined}
@@ -1848,7 +1871,6 @@ export default function DivePlayer({
                   <a
                     href={customizeHref}
                     class="ck-home-maker-card ck-vertical-maker-link"
-                    data-track-click="vertical_customize_click"
                     onClick={() => trackEvent('vertical_customize_click', { title: verticalTitle || '' })}
                   >
                     <span class="ck-home-maker-badge">5 ROUNDS · REMIX FREE</span>
@@ -2024,6 +2046,7 @@ export default function DivePlayer({
                   autocapitalize="none"
                   spellcheck={false}
                   enterkeyhint="go"
+                  data-kb-no-scroll={!compact ? '1' : undefined}
                   class="ds-input"
                 />
                 <div class="ds-fuse" aria-hidden="true">
@@ -2147,6 +2170,7 @@ export default function DivePlayer({
                               }}
                               onInput={(e) => setOxygenGuess((e.currentTarget as HTMLInputElement).value)}
                               placeholder="one quick unranked try..."
+                              data-kb-no-scroll={!compact ? '1' : undefined}
                               class="ck-pixel-input"
                             />
                             <button type="submit" class="btn-cyan ck-btn-compact">
@@ -2206,7 +2230,7 @@ export default function DivePlayer({
           </div>
 
           <div class="ds-next-wrap">
-            <button type="button" class="ds-next-btn" onClick={nextRound} autofocus>
+            <button ref={nextBtnRef} type="button" class="ds-next-btn" onClick={nextRound}>
               {roundIdx + 1 >= dive.prompts.length
                 ? 'SEE LEADERBOARD & RESULTS ▲'
                 : `NEXT PROMPT (${roundIdx + 2}/${dive.prompts.length}) ▼`}
@@ -2667,7 +2691,6 @@ export default function DivePlayer({
                     <a
                       href={`/reel-studio/${diveCode ? `?code=${encodeURIComponent(diveCode)}` : ''}`}
                       class="btn-quiet ck-btn-compact"
-                      data-track-click="done_open_reel"
                       onClick={() => trackEvent('done_open_reel', { mode: playerMode, dive_id: diveCode || '' })}
                     >
                       RECORD 9:16 PROMO REEL ↗
@@ -2702,7 +2725,6 @@ export default function DivePlayer({
                     <a
                       href={`/reel-studio/${diveCode ? `?code=${encodeURIComponent(diveCode)}` : ''}`}
                       class="btn-quiet ck-btn-compact"
-                      data-track-click="done_open_reel"
                       onClick={() => trackEvent('done_open_reel', { mode: playerMode, dive_id: diveCode || '' })}
                     >
                       RECORD 9:16 PROMO REEL ↗
@@ -2717,7 +2739,6 @@ export default function DivePlayer({
                     <a
                       href={`/reel-studio/${diveCode ? `?code=${encodeURIComponent(diveCode)}` : ''}`}
                       class="btn-quiet ck-btn-compact"
-                      data-track-click="done_open_reel"
                       onClick={() => trackEvent('done_open_reel', { mode: playerMode, dive_id: diveCode || '' })}
                     >
                       RECORD 9:16 PROMO REEL ↗

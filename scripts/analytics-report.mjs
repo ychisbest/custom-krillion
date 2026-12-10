@@ -212,28 +212,29 @@ async function detectDeepD1Friction(queryD1, days) {
   const windowSql = `ts_utc >= '${sinceIso}'`;
   const findings = [];
 
-  const [makerDiveSessionRows, rageRows, errRows] = await Promise.all([
+  const [sessionRows, rageRows, errRows] = await Promise.all([
     queryD1(`
       SELECT
         session_id,
-        SUM(CASE WHEN event = 'maker_answer_action' AND json_extract(props_json,'$.action') = 'remove' THEN 1 ELSE 0 END) AS rem,
-        SUM(CASE WHEN event = 'maker_answer_action' AND json_extract(props_json,'$.action') = 'add' THEN 1 ELSE 0 END) AS adds,
-        SUM(CASE WHEN event = 'maker_answer_action' AND json_extract(props_json,'$.action') IN ('clear_round','clear_all_rounds') THEN 1 ELSE 0 END) AS clears,
         SUM(CASE WHEN event = 'maker_template_select' THEN 1 ELSE 0 END) AS switches,
-        SUM(CASE WHEN event = 'maker_publish_success' THEN 1 ELSE 0 END) AS pub,
-        MAX(CASE WHEN event = 'dive_answer_attempt' THEN CAST(COALESCE(json_extract(props_json,'$.no_echo_seq'), 0) AS INTEGER) ELSE 0 END) AS max_seq
+        SUM(CASE WHEN event = 'maker_publish_submit' THEN 1 ELSE 0 END) AS pub_submits,
+        SUM(CASE WHEN event = 'maker_publish_success' THEN 1 ELSE 0 END) AS pub_ok,
+        SUM(CASE WHEN event = 'maker_publish_error' THEN 1 ELSE 0 END) AS pub_err,
+        SUM(CASE WHEN event = 'dive_round_complete' THEN 1 ELSE 0 END) AS rounds_done,
+        SUM(CASE WHEN event = 'dive_round_complete' AND json_extract(props_json,'$.outcome') IN ('timeout','skip') THEN 1 ELSE 0 END) AS miss_rounds,
+        MAX(CASE WHEN event = 'dive_round_complete' THEN CAST(COALESCE(json_extract(props_json,'$.no_echo_count'), 0) AS INTEGER) ELSE 0 END) AS max_no_echo
       FROM analytics_events
       WHERE ${windowSql}
-        AND event IN ('maker_answer_action','maker_template_select','maker_publish_success','dive_answer_attempt')
+        AND event IN ('maker_template_select','maker_publish_submit','maker_publish_success','maker_publish_error','dive_round_complete')
       GROUP BY session_id
-      HAVING rem >= 5 OR switches >= 3 OR max_seq >= 4
+      HAVING switches >= 3 OR pub_err >= 1 OR max_no_echo >= 4 OR miss_rounds >= 2
     `),
     queryD1(`
       WITH gaps AS (
         SELECT session_id, event,
           (julianday(ts_utc) - LAG(julianday(ts_utc)) OVER (PARTITION BY session_id, event ORDER BY ts_utc)) * 86400.0 AS dt
         FROM analytics_events
-        WHERE ${windowSql} AND event IN ('maker_answer_action','dive_answer_attempt','ui_click','maker_publish_submit')
+        WHERE ${windowSql} AND event IN ('ui_click','maker_publish_submit','maker_template_select')
       )
       SELECT session_id, event, COUNT(*) + 1 AS rapid_burst
       FROM gaps
@@ -261,35 +262,27 @@ async function detectDeepD1Friction(queryD1, days) {
     `),
   ]);
 
-  const remRows = makerDiveSessionRows
-    .filter((r) => {
-      const rem = Number(r.rem || 0);
-      const adds = Number(r.adds || 0);
-      return rem >= 10 || (rem >= 5 && adds > 0 && rem / adds > 0.35);
-    })
-    .sort((a, b) => Number(b.rem || 0) - Number(a.rem || 0));
-  const tplRows = makerDiveSessionRows
-    .filter((r) => Number(r.switches || 0) >= 3 && Number(r.pub || 0) === 0)
+  const pubErrRows = sessionRows
+    .filter((r) => Number(r.pub_err || 0) >= 1)
+    .sort((a, b) => Number(b.pub_err || 0) - Number(a.pub_err || 0));
+  const tplRows = sessionRows
+    .filter((r) => Number(r.switches || 0) >= 3 && Number(r.pub_ok || 0) === 0)
     .sort((a, b) => Number(b.switches || 0) - Number(a.switches || 0));
-  const noEchoRows = makerDiveSessionRows
-    .filter((r) => Number(r.max_seq || 0) >= 4)
-    .sort((a, b) => Number(b.max_seq || 0) - Number(a.max_seq || 0));
+  const noEchoRows = sessionRows
+    .filter((r) => Number(r.max_no_echo || 0) >= 4 || Number(r.miss_rounds || 0) >= 2)
+    .sort((a, b) => Number(b.max_no_echo || 0) - Number(a.max_no_echo || 0));
 
-  const unmitigatedRem = remRows.filter((r) => Number(r.clears || 0) === 0);
-  if (remRows.length > 0) {
-    const maxRem = Math.max(...remRows.map((r) => Number(r.rem || 0)));
+  if (pubErrRows.length > 0) {
+    const totalErrs = pubErrRows.reduce((sum, r) => sum + Number(r.pub_err || 0), 0);
     findings.push({
-      severity: unmitigatedRem.length > 0 ? 'P0' : 'P2',
-      rule: 'HIGH_REMOVE_LABOR',
-      affected: remRows.length,
-      metric: `sessions=${remRows.length} (unmitigated_no_clear=${unmitigatedRem.length}, max_single_removals=${maxRem})`,
-      threshold: 'rem >= 10 OR rem/add > 0.35 (when rem >= 5)',
-      component: 'src/components/MakerStudio.tsx (Clear All / Bulk Edit)',
-      hypothesis:
-        unmitigatedRem.length === 0
-          ? 'All high-remove sessions also invoked Clear All; feature is actively mitigating mass deletion.'
-          : 'Creators manually deleting many preset items one-by-one; inspect why Clear All or bulk delete was skipped.',
-      sql: `SELECT session_id, SUM(CASE WHEN json_extract(props_json,'$.action')='remove' THEN 1 ELSE 0 END) rem, SUM(CASE WHEN json_extract(props_json,'$.action') IN ('clear_round','clear_all_rounds') THEN 1 ELSE 0 END) clears FROM analytics_events WHERE ${windowSql} AND event='maker_answer_action' GROUP BY session_id HAVING rem>=10;`,
+      severity: 'P1',
+      rule: 'MAKER_PUBLISH_VALIDATION_ERRORS',
+      affected: pubErrRows.length,
+      metric: `sessions=${pubErrRows.length} (total_errors=${totalErrs})`,
+      threshold: 'maker_publish_error >= 1',
+      component: 'src/components/MakerStudio.tsx / worker/index.ts',
+      hypothesis: 'Creators hit validation or server errors while publishing; inspect incomplete round prompts or error payloads.',
+      sql: `SELECT props_json, COUNT(*) c FROM analytics_events WHERE ${windowSql} AND event='maker_publish_error' GROUP BY props_json ORDER BY c DESC;`,
     });
   }
 
@@ -308,16 +301,16 @@ async function detectDeepD1Friction(queryD1, days) {
   }
 
   if (noEchoRows.length > 0) {
-    const maxSeq = Math.max(...noEchoRows.map((r) => Number(r.max_seq || 0)));
+    const maxSeq = Math.max(...noEchoRows.map((r) => Number(r.max_no_echo || 0)));
     findings.push({
       severity: 'P1',
-      rule: 'HIGH_NO_ECHO_FRUSTRATION',
+      rule: 'HIGH_NO_ECHO_OR_MISS_FRUSTRATION',
       affected: noEchoRows.length,
-      metric: `sessions=${noEchoRows.length} (max_streak=${maxSeq})`,
-      threshold: 'no_echo_seq >= 4 in single round',
+      metric: `sessions=${noEchoRows.length} (max_round_no_echo=${maxSeq})`,
+      threshold: 'round no_echo_count >= 4 OR missed rounds >= 2',
       component: 'src/lib/matcher.ts & src/data/packs.ts (Aliases / Word coverage)',
-      hypothesis: 'Players hit >=4 misses in a row; inspect Top Missed Words in D1 and expand built-in pack aliases.',
-      sql: `SELECT session_id, MAX(CAST(json_extract(props_json,'$.no_echo_seq') AS INT)) max_seq FROM analytics_events WHERE ${windowSql} AND event='dive_answer_attempt' GROUP BY session_id HAVING max_seq>=4;`,
+      hypothesis: 'Players hit >=4 misses in a round or >=2 timeouts/skips; inspect Top Missed Words in D1 and expand built-in pack aliases.',
+      sql: `SELECT session_id, json_extract(props_json,'$.outcome') outcome, CAST(json_extract(props_json,'$.no_echo_count') AS INT) misses FROM analytics_events WHERE ${windowSql} AND event='dive_round_complete' ORDER BY misses DESC LIMIT 20;`,
     });
   }
 
@@ -409,7 +402,9 @@ printSection('Countries', data.by_country, ['country', 'sessions', 'views']);
 printSection('Round Outcomes / Autocorrect', data.autocorrect_breakdown, ['outcome', 'count']);
 printSection('Top Templates', data.top_templates, ['template_id', 'count']);
 printSection('Top Packs', data.top_packs, ['pack_id', 'count']);
-printSection('Scroll Depth', data.scroll_depth, ['pct', 'sessions']);
+if (Array.isArray(data.scroll_depth) && data.scroll_depth.length > 0) {
+  printSection('Scroll Depth', data.scroll_depth, ['pct', 'sessions']);
+}
 printSection('Recent Client Errors', data.recent_errors, ['ts_utc', 'path', 'device', 'props_json']);
 
 if (opts.friction) {
