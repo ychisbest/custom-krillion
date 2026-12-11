@@ -177,23 +177,33 @@ assert.equal(classifyRouteGroup('/d/abc123/'), 'shared_dive');
 assert.equal(classifyRouteGroup('/prompts/'), 'prompts');
 assert.equal(classifyRouteGroup('/reel-studio/'), 'reel_studio');
 assert.equal(classifyRouteGroup('/friends/'), 'friends');
+assert.equal(classifyRouteGroup('/discord/'), 'discord');
+assert.equal(classifyRouteGroup('/templates/'), 'template');
 assert.equal(classifyRouteGroup('/templates/classroom/'), 'template');
 assert.equal(classifyRouteGroup('/medical-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/sports-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/geography-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/minecraft-krillion/'), 'vertical');
+assert.equal(classifyRouteGroup('/mun-krillion/'), 'vertical');
+assert.equal(classifyRouteGroup('/law-krillion/'), 'vertical');
+assert.equal(classifyRouteGroup('/science-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/about/'), 'legal');
 assert.equal(classifyRouteGroup('/contact/'), 'legal');
 assert.equal(classifyRouteGroup('/privacy-policy/'), 'legal');
 assert.equal(classifyRouteGroup('/terms/'), 'legal');
 
 // 10. Curated vertical decks structure & domain matcher checks
-assert.equal(VERTICAL_DECK_LIST.length, 4);
+assert.equal(VERTICAL_DECK_LIST.length, 7);
 for (const deck of VERTICAL_DECK_LIST) {
   assert.equal(deck.dive.prompts.length, 5, `${deck.id} must have 5 prompts`);
   for (const prompt of deck.dive.prompts) {
-    assert.ok(prompt.answers.length >= 25, `${deck.id}/${prompt.id} must have >=25 answers`);
+    assert.ok(prompt.answers.length >= 35, `${deck.id}/${prompt.id} must have >=35 answers`);
     assert.ok(prompt.answers.some((a) => a.tier === 'krillion'), `${deck.id}/${prompt.id} must have krillion tier`);
+    for (const ans of prompt.answers) {
+      if (ans.note) {
+        assert.ok(ans.note.length <= 60, `${deck.id}/${prompt.id}/${ans.text} note > 60 chars`);
+      }
+    }
   }
 }
 
@@ -211,6 +221,24 @@ assert.equal(matchGuessAgainstAnswers('ngerulmud', geoDeck.dive.prompts[1].answe
 const mcDeck = getVerticalDeck('minecraft-krillion')!;
 assert.equal(matchGuessAgainstAnswers('mooshroom', mcDeck.dive.prompts[0].answers, 'smart').entry?.tier, 'krillion');
 assert.equal(matchGuessAgainstAnswers('notch apple', mcDeck.dive.prompts[4].answers, 'smart').entry?.text, 'Enchanted Golden Apple');
+
+const munDeck = getVerticalDeck('mun-krillion')!;
+assert.equal(matchGuessAgainstAnswers('unsc', munDeck.dive.prompts[0].answers, 'smart').entry?.tier, 'plankton');
+assert.equal(matchGuessAgainstAnswers('upu', munDeck.dive.prompts[0].answers, 'smart').entry?.tier, 'krillion');
+assert.equal(matchGuessAgainstAnswers('dilatory', munDeck.dive.prompts[3].answers, 'smart').entry?.tier, 'krillion');
+
+const lawDeck = getVerticalDeck('law-krillion')!;
+assert.equal(matchGuessAgainstAnswers('eggshell skull rule', lawDeck.dive.prompts[0].answers, 'smart').entry?.tier, 'krillion');
+assert.equal(matchGuessAgainstAnswers('palsgraf', lawDeck.dive.prompts[1].answers, 'smart').entry?.text, 'Palsgraf v. Long Island Railroad');
+assert.equal(matchGuessAgainstAnswers('coram nobis', lawDeck.dive.prompts[2].answers, 'smart').entry?.tier, 'krillion');
+assert.equal(matchGuessAgainstAnswers('rap', lawDeck.dive.prompts[4].answers, 'smart').entry?.text, 'Rule Against Perpetuities');
+
+const sciDeck = getVerticalDeck('science-krillion')!;
+assert.equal(matchGuessAgainstAnswers('ytterbium', sciDeck.dive.prompts[0].answers, 'smart').entry?.tier, 'krillion');
+assert.equal(matchGuessAgainstAnswers('yb', sciDeck.dive.prompts[0].answers, 'smart').entry?.text, 'Ytterbium');
+assert.equal(matchGuessAgainstAnswers('hz', sciDeck.dive.prompts[1].answers, 'smart').entry?.text, 'Hertz');
+assert.equal(matchGuessAgainstAnswers('barn', sciDeck.dive.prompts[1].answers, 'smart').entry?.tier, 'krillion');
+assert.equal(matchGuessAgainstAnswers("noether's theorem", sciDeck.dive.prompts[4].answers, 'smart').entry?.tier, 'krillion');
 assert.equal(classifyTrafficSource('', 'TikTok_Bio', 'customkrillion.com'), 'tiktok_bio');
 assert.equal(classifyTrafficSource('https://www.reddit.com/r/Krillion/', '', 'customkrillion.com'), 'reddit');
 assert.equal(classifyTrafficSource('https://customkrillion.com/prompts/', '', 'www.customkrillion.com'), 'internal');

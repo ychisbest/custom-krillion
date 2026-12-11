@@ -1,0 +1,72 @@
+---
+import VerticalEditionPage from '../../components/VerticalEditionPage.astro';
+
+const title = 'MUN Krillion (MUNkrillion) – Play Model UN Trivia Free';
+const description =
+  'Play MUN Krillion (MUNkrillion) free online across 5 Model UN rounds: UN organs, parliamentary motions, treaties & crisis arcs. Remix for your club today.';
+
+const overviewParagraphs = [
+  'MUN Krillion—often searched across delegate group chats as MUNkrillion—brings the deep-sea rarity word game to Model United Nations teams, high school debate squads, and collegiate secretariat staff. Unlike static once-a-day MUN quizzes, all 5 rounds here open immediately in your browser with zero login and can be replayed endlessly or cloned straight into our Custom Maker Studio for your next conference prep meeting.',
+  'Under the 25-second ocean timer, obvious first guesses barely nudge your submarine past the sunlight zone. Dropping UNSC, WHO, Recalling, United States, Moderated Caucus, or UN Charter earns just +10 Plankton points. Meanwhile, predictable "clever" delegate picks such as DISEC, ICJ, Vatican City, DPRK, Point of Personal Privilege, or HMUN sit in Too Clever (+15). To sink past the Titanic (3,800m) and reach Challenger Deep (10,900m), you have to dig for deep procedural mastery: Trusteeship Council, Viewing with appreciation, Saint Vincent and the Grenadines (the smallest nation ever elected to the Security Council), Dilatory, and the 1874 Universal Postal Union.',
+  'Model UN directors and crisis-arc chairs can also tap Customize in Maker above to tailor this 5-round deck to a single conference agenda—like NAIMUN, THIMUN, or BMUN. Clear any round with 2-step confirmation to plug in committee-specific country matrices, toggle Smart vs. Strict spelling for French/UN state names, and publish a 6-character /d/ challenge link for your delegation group chat or club rush poster.',
+];
+
+const tips = [
+  {
+    title: 'Run a 5-Minute Committee Warm-Up Before Roll Call',
+    body: 'Have novice delegates play Rounds 1 and 4 first to sharpen UN organ acronyms (SOCHUM, SPECPOL, ECOFIN) and Robert’s Rules motions under real 25-second pressure before stepping up to the General Speakers List.',
+  },
+  {
+    title: 'Avoid the "UNESCO / Unmod / GSL" Trap',
+    body: 'Experienced chairs expect newcomers to reach immediately for UNESCO, Unmod Caucus, and Deeply concerned. Skip past +15 traps toward procedural cuts like Division of the Question, Crisis Directive, or Dilatory for 60–120 points.',
+  },
+  {
+    title: 'Customize Matrices for Club Rush & Conference Prep',
+    body: 'Click Customize in Maker, use Clear All Answers inside any round card (protected by two-step confirmation), and paste your conference’s exact 35-country matrix or crisis cabinet roster with 60-character strategy Answer Notes.',
+  },
+  {
+    title: 'Take Your Delegation Live in Puffer Party',
+    body: 'After building a custom MUN study deck, send the /d/ code straight into a live Puffer Party hot-potato room for 2–24 club members in Discord voice chat or weekly chapter meetings.',
+  },
+];
+
+const faqs = [
+  {
+    q: 'How is MUN Krillion different from daily MUNillion games?',
+    a: 'Daily Model UN games lock players to seven fixed questions once every 24 hours. MUN Krillion lets your delegation practice all 5 curated diplomatic rounds unlimited times for free, customize any round with your own conference country matrix in 30 seconds, or launch live multiplayer Puffer Party matches.',
+  },
+  {
+    q: 'Does MUN Krillion accept standard Model UN acronyms like UNSC, DISEC, GSL, and PoO?',
+    a: 'Yes! Built-in aliases recognize UNSC, UNGA, DISEC, GA1–GA4, SOCHUM, SPECPOL, ECOFIN, ICJ, DPRK, ROK, SVG, FSM, GSL, PoO, PoPP, PoI, RoR, DR, WP, HMUN, NPT, and UDHR right alongside their full formal names.',
+  },
+  {
+    q: 'Can our Model UN club customize this deck for conference tryouts or club rush PR?',
+    a: 'Definitely. Tap Customize All 5 Rounds in Maker, replace prompts with your campus club perks or specific conference committee topics, attach 60-character Answer Notes (e.g., meeting room times), and print the 6-character /d/ link onto a booth QR flyer.',
+  },
+  {
+    q: 'How does the difficulty curve balance novice delegates against Head Chairs?',
+    a: 'First-time delegates stay engaged by hitting Plankton (+10) staples like WHO, France, NATO, and Roll Call, while veteran chairs and secretariat vets separate themselves on Deep Cut (+90) and Krillion (+120) pulls such as Trusteeship Council, Eswatini, Cloture, Peace of Westphalia, and Dilatory.',
+  },
+  {
+    q: 'Why are preambulatory and operative clause starters graded together in Round 2?',
+    a: 'Writing draft resolutions at 2 a.m. forces delegates to cycle far beyond Recalling, Recognizing, and Calls upon. Round 2 tests whether you can recall rarer UN-sanctioned starters like Bearing in mind, Deplores, Designates, and Viewing with appreciation.',
+  },
+  {
+    q: 'Do delegates need to sign up or download anything to play MUN Krillion?',
+    a: 'Zero logins and zero downloads. Open /mun-krillion/ on iPhone, Android, or Chromebook, play instantly in the ocean stage, or drop any shared /d/ or /p/ short code into your club Discord server.',
+  },
+];
+---
+
+<VerticalEditionPage
+  deckId="mun-krillion"
+  title={title}
+  description={description}
+  overviewHeading="From GSL to UNSC: How MUN Krillion Tests Model UN Diplomacy Depth"
+  overviewParagraphs={overviewParagraphs}
+  roundTableCaption="MUN Krillion (MUNkrillion) · All 5 Model UN Rounds & Rarity Tiers"
+  tipsHeading="Model UN Strategy Guide: Outscore the Dais & Customize for Club Prep"
+  tips={tips}
+  faqHeading="MUN Krillion & MUNkrillion FAQ"
+  faqs={faqs}
+/>

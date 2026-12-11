@@ -1,0 +1,287 @@
+---
+import OceanVisuals from '../../components/OceanVisuals.astro';
+import TemplatesHub from '../../components/TemplatesHub.tsx';
+import AdNative from '../../components/ads/AdNative.astro';
+import { SCENARIO_TEMPLATES } from '../../data/packs.ts';
+import { VERTICAL_DECK_LIST } from '../../data/verticalDecks.ts';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+
+const title = 'Krillion Template – How to Make Your Own Game (No HTML)';
+const description =
+  'Make your own custom Krillion with free templates—no krillion.html downloads or 2,000-char URLs. Import modded JSON, remix 4 presets & share a 6-char link.';
+
+const faqs = [
+  {
+    q: 'How do I make my own custom Krillion game for free?',
+    a: 'Pick any template above (or click Start Blank for a 1-round clean slate), click Open in Maker, customize your prompts and tiered answers, and press Publish & Get Short Link. You get an instant 6-character /d/xxxxxx/ URL with a live leaderboard and zero sign-up.',
+  },
+  {
+    q: 'Do I need to download a krillion.html file or run code on GitHub?',
+    a: 'No. Older GitHub repos required downloading a local krillion.html file and emailing or importing files manually across devices. CustomKrillion.com runs natively in any mobile or desktop browser and stores published decks behind a 6-character Cloudflare D1 link.',
+  },
+  {
+    q: 'How do I import or export modded Krillion JSON templates?',
+    a: 'Click Copy JSON on any card above—or paste your own deep-dive / everythingle JSON into Import JSON inside the Custom Maker Studio workbench. You can also export backups of any custom game to Google Drive or edit locally in VS Code.',
+  },
+  {
+    q: 'Why are 6-character /d/ links better than 2,000-character #g= hash URLs?',
+    a: 'Hash-encoded URL makers jam every single word into a giant link (often over 2,000 characters) that breaks in text messages, clips on mobile Discord/iMessage, cannot display Open Graph preview cards, and cannot track friend scores or accept live answer updates.',
+  },
+  {
+    q: 'Can I start with zero pre-filled sample words instead of deleting a template?',
+    a: 'Yes! Select + Start Blank above (/?blank=1#studio-workbench) to open a clean 1-round shell with zero cleanup, or tap Clear All Answers inside any existing template round guarded by a 2-step confirmation dialog.',
+  },
+  {
+    q: 'Can I update a published Krillion template after sending it to friends or a class?',
+    a: 'Yes. Save your private Creator Manage Link or edit directly on the same device using your editToken to add answers or promote funny "no echo" friend guesses live without breaking or changing the /d/ URL.',
+  },
+];
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    name: 'Krillion Templates & How to Make Your Own Custom Game',
+    url: 'https://customkrillion.com/templates/',
+    description,
+    numberOfItems: SCENARIO_TEMPLATES.length + VERTICAL_DECK_LIST.length + 1,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    name: 'Free Custom Krillion Templates & Playable Decks',
+    itemListElement: [
+      ...SCENARIO_TEMPLATES.map((tpl, idx) => ({
+        '@type': 'ListItem',
+        position: idx + 1,
+        name: tpl.title,
+        url: `https://customkrillion.com${tpl.route}`,
+      })),
+      ...VERTICAL_DECK_LIST.map((deck, idx) => ({
+        '@type': 'ListItem',
+        position: SCENARIO_TEMPLATES.length + idx + 1,
+        name: deck.shortLabel,
+        url: `https://customkrillion.com${deck.route}`,
+      })),
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'HowTo',
+    name: 'How to Make Your Own Custom Krillion Game in 30 Seconds',
+    step: [
+      {
+        '@type': 'HowToStep',
+        name: 'Choose a scenario template, themed deck, or Start Blank',
+        text: 'Pick Birthday Gift, Club PR, Classroom, Fandom, or any 5-round edition above and open it directly in MakerStudio.',
+      },
+      {
+        '@type': 'HowToStep',
+        name: 'Edit prompts, tiers, Answer Notes, or paste Bulk/JSON data',
+        text: 'Assign answers across Plankton (+10) to One in a Krillion (+120) or import compatible modded Krillion JSON.',
+      },
+      {
+        '@type': 'HowToStep',
+        name: 'Enable Smart Autocorrect and set round timing',
+        text: 'Choose 15s, 25s, 40s, 60s, or Untimed and toggle 4-stage typo forgiveness.',
+      },
+      {
+        '@type': 'HowToStep',
+        name: 'Publish a 6-character /d/ short link with Top 20 scores',
+        text: 'Share the clean short link anywhere on mobile, Discord, or Google Classroom—no krillion.html file needed.',
+      },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Custom Krillion Maker', item: 'https://customkrillion.com/' },
+      { '@type': 'ListItem', position: 2, name: 'Templates & DIY Guide', item: 'https://customkrillion.com/templates/' },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map((f) => ({
+      '@type': 'Question',
+      name: f.q,
+      acceptedAnswer: { '@type': 'Answer', text: f.a },
+    })),
+  },
+];
+---
+
+<BaseLayout title={title} description={description} canonicalPath="/templates/" jsonLd={jsonLd}>
+  <header class="ck-subpage-header">
+    <a href="/" class="ck-subpage-brand">CUSTOM KRILLION</a>
+    <nav class="ck-breadcrumbs" aria-label="Breadcrumb">
+      <a href="/">Maker Home</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Templates &amp; DIY Guide</span>
+    </nav>
+    <p class="ck-subpage-eyebrow">12 STARTER TEMPLATES · MODDED JSON · ZERO .HTML DOWNLOADS</p>
+    <h1>Krillion Templates &amp; How to Make Your Own Custom Game</h1>
+    <p class="hero-lead">
+      Stop downloading fragile <code>krillion.html</code> files or fighting 2,000-character URL hashes. Filter our
+      ready-made scenario templates and playable vertical decks below, copy starter JSON in one click, or jump straight
+      into the <a href="/?blank=1#studio-workbench">blank 30-second Maker</a>.
+    </p>
+  </header>
+
+  <TemplatesHub client:load />
+
+  <div class="seo-prose">
+    <section class="seo-section">
+      <h2>How to Make Your Own Custom Krillion in 30 Seconds (4 Steps)</h2>
+      <p>
+        Whether you searched for a clean <strong>Krillion template</strong>, how to make your own Krillion game on mobile,
+        or compatible <strong>modded Krillion JSON</strong> files, you can build and host a live leaderboard dive in four
+        fast steps without touching HTML source code:
+      </p>
+
+      <div class="ck-steps-grid">
+        <article class="ck-step-card">
+          <span class="ck-section-kicker">STEP 01 · PICK OR BLANK</span>
+          <h3>Load Any Template or Start Blank</h3>
+          <p>
+            Open <a href="/?blank=1#studio-workbench">+ Start Blank</a> for zero pre-filled words, remix one of our 4
+            scenario templates below, or pull starter pools from <a href="/prompts/">15 Graded Prompt Packs</a>.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <span class="ck-section-kicker">STEP 02 · GRADE 6 TIERS</span>
+          <h3>Bulk Paste Lines or Modded JSON</h3>
+          <p>
+            Paste lines ranked from Plankton (+10) down to One in a Krillion (+120), attach 60-character Answer Notes,
+            or import <code>.json</code> files directly from Notion, spreadsheets, or GitHub deep-dive backups.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <span class="ck-section-kicker">STEP 03 · TUNE TIMERS</span>
+          <h3>Choose Smart vs. Strict Autocorrect</h3>
+          <p>
+            Run 25s competitive sprints, 40s relaxed classroom rounds, or Untimed gift reveals with 4-stage typo
+            forgiveness that saves accidental swaps like <code>bartisas → Barista</code>.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <span class="ck-section-kicker">STEP 04 · SHARE &amp; TRACK</span>
+          <h3>Publish a 6-Char /d/ Short Link</h3>
+          <p>
+            Get a permanent <code>/d/xxxxxx/</code> link with a 1200×630 Open Graph preview card, live Top 20 depth
+            leaderboard, and one-click promotion of funny friend <em>no echo</em> guesses.
+          </p>
+        </article>
+      </div>
+
+      <OceanVisuals variant="autocorrect-flow" />
+    </section>
+
+    <section class="seo-section">
+      <h2>Why Cloud Templates Beat <code>krillion.html</code> Downloads &amp; Long <code>#g=</code> URLs</h2>
+      <p>
+        Fandom forums and Reddit threads constantly run into two painful limits with older makers: static{' '}
+        <code>krillion.html</code> files that cannot host shared friend leaderboards, and URL-only makers whose links
+        stretch past 2,000 characters and get truncated inside Discord, iMessage, and Fandom wikis.
+      </p>
+
+      <div tabindex="0" role="region" aria-labelledby="tbl-tpl-cap" class="table-wrapper">
+        <table
+          style="--label-2: 'CustomKrillion /d/ Template'; --label-3: '2,000-Char Hash URL (#g=)'; --label-4: 'Local krillion.html File';"
+        >
+          <caption id="tbl-tpl-cap">Custom Krillion Hosting &amp; Template Format Comparison</caption>
+          <thead>
+            <tr>
+              <th>Creator Requirement</th>
+              <th>CustomKrillion <code>/d/</code> Template</th>
+              <th>2,000-Char Hash URL (<code>#g=</code>)</th>
+              <th>Local <code>krillion.html</code> File</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th>Link Size &amp; Embeds</th>
+              <td>6-character link + rich 1200×630 OG card</td>
+              <td>2,000+ chars, often clipped in chat/mobile</td>
+              <td>Requires downloading &amp; opening HTML file</td>
+            </tr>
+            <tr>
+              <th>Shared Friend Leaderboard</th>
+              <td>Live Top 20 board backed by Cloudflare D1</td>
+              <td>None (solo local score only)</td>
+              <td>None (offline file only)</td>
+            </tr>
+            <tr>
+              <th>Edit After Sharing</th>
+              <td>Yes — promote missed words live, same URL</td>
+              <td>Breaks old link; must re-send giant string</td>
+              <td>Must re-edit, re-export &amp; resend file</td>
+            </tr>
+            <tr>
+              <th>Modded JSON Portability</th>
+              <td>1-click JSON Copy, Import &amp; Export compatible</td>
+              <td>Locked inside proprietary URL payload</td>
+              <td>Manual JSON/file copy between users</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <AdNative />
+
+    <section class="seo-section">
+      <h2>All Ready-Made Scenario Templates &amp; Playable Editions</h2>
+      <p>
+        Browse every template guide and curated 5-round edition available on CustomKrillion.com:
+      </p>
+      <div class="ck-templates-grid">
+        <article class="ck-tpl-card">
+          <h3><a href="/templates/birthday-gift/" data-track-click="tpl_dir:gift">Birthday &amp; Couple Gift Template</a></h3>
+          <p>Phone-friendly 3-round envelope flow with personal memory Answer Notes and a birthday reveal card.</p>
+        </article>
+        <article class="ck-tpl-card">
+          <h3><a href="/templates/club-pr/" data-track-click="tpl_dir:club_pr">Campus Club &amp; Rush PR Template</a></h3>
+          <p>QR booth icebreakers, student org recruitment decks, and 9:16 TikTok Reel promo scripts.</p>
+        </article>
+        <article class="ck-tpl-card">
+          <h3><a href="/templates/classroom/" data-track-click="tpl_dir:classroom">Classroom &amp; Teacher Template</a></h3>
+          <p>Zero-login Chromebook bell-ringers with 40s timers and Smart Spelling forgiveness.</p>
+        </article>
+        <article class="ck-tpl-card">
+          <h3><a href="/templates/fandom/" data-track-click="tpl_dir:fandom">Anime, Gaming &amp; Fandom Template</a></h3>
+          <p>Calibrate mainstream casual picks vs. deep trench lore for Discord and stan communities.</p>
+        </article>
+        <article class="ck-tpl-card">
+          <h3><a href="/discord/" data-track-click="tpl_dir:discord">Discord No-Bot &amp; Voice Rooms</a></h3>
+          <p>Copy spoiler-safe Discord invites or start 2–24 player live Puffer Party matches without bots.</p>
+        </article>
+        {
+          VERTICAL_DECK_LIST.map((deck) => (
+            <article class="ck-tpl-card">
+              <h3>
+                <a href={deck.route} data-track-click={`tpl_dir:${deck.id}`}>
+                  {deck.shortLabel}
+                </a>
+              </h3>
+              <p>{deck.heroSubline}</p>
+            </article>
+          ))
+        }
+      </div>
+    </section>
+
+    <section class="ck-faq seo-section" aria-labelledby="tpl-faq-heading">
+      <h2 id="tpl-faq-heading">Krillion Templates &amp; Custom Maker FAQ</h2>
+      {
+        faqs.map((item) => (
+          <details>
+            <summary>{item.q}</summary>
+            <p>{item.a}</p>
+          </details>
+        ))
+      }
+    </section>
+  </div>
+</BaseLayout>

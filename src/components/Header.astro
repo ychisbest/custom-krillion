@@ -60,6 +60,25 @@ const isMoreActive = !isPuffer && path !== '/' && path !== '/reel-studio/';
           <span class="ck-more-caret" aria-hidden="true">▾</span>
         </button>
         <ul id="ck-more-nav" popover="auto" class="ck-more-popover">
+          <li class="ck-more-group-label">Tools &amp; Community</li>
+          <li>
+            <a href="/discord/" data-track-click="menu_nav:discord" aria-current={path === '/discord/' ? 'page' : undefined}>
+              <span>Krillion on Discord</span>
+              <small>No bot needed · voice rooms</small>
+            </a>
+          </li>
+          <li>
+            <a href="/templates/" data-track-click="menu_nav:templates" aria-current={path === '/templates/' ? 'page' : undefined}>
+              <span>Templates &amp; DIY</span>
+              <small>12 starters · modded JSON</small>
+            </a>
+          </li>
+          <li>
+            <a href="/friends/" data-track-click="menu_nav:friends" aria-current={path === '/friends/' ? 'page' : undefined}>
+              <span>Friends 1v1</span>
+              <small>Short codes &amp; group chats</small>
+            </a>
+          </li>
           <li>
             <a href="/prompts/" data-track-click="menu_nav:prompts" aria-current={path === '/prompts/' ? 'page' : undefined}>
               <span>15 Word Packs</span>
@@ -67,39 +86,9 @@ const isMoreActive = !isPuffer && path !== '/' && path !== '/reel-studio/';
             </a>
           </li>
           <li>
-            <a href="/friends/" data-track-click="menu_nav:friends" aria-current={path === '/friends/' ? 'page' : undefined}>
-              <span>Friends 1v1</span>
-              <small>Live squad &amp; Discord battles</small>
-            </a>
-          </li>
-          <li>
-            <a href="/templates/classroom/" data-track-click="menu_nav:classroom" aria-current={path === '/templates/classroom/' ? 'page' : undefined}>
-              <span>Classroom</span>
-              <small>Live drills &amp; bell-ringers</small>
-            </a>
-          </li>
-          <li>
             <a href="/c/" data-track-click="menu_nav:code" aria-current={path === '/c/' ? 'page' : undefined}>
               <span>Enter Short Code</span>
               <small>Join any 6-char dive or room</small>
-            </a>
-          </li>
-          <li>
-            <a href="/templates/birthday-gift/" data-track-click="menu_nav:gift" aria-current={path === '/templates/birthday-gift/' ? 'page' : undefined}>
-              <span>Gift Maker</span>
-              <small>Birthday envelope + finale card</small>
-            </a>
-          </li>
-          <li>
-            <a href="/templates/club-pr/" data-track-click="menu_nav:club_pr" aria-current={path === '/templates/club-pr/' ? 'page' : undefined}>
-              <span>Club Rush PR</span>
-              <small>Campus recruitment challenges</small>
-            </a>
-          </li>
-          <li>
-            <a href="/templates/fandom/" data-track-click="menu_nav:fandom" aria-current={path === '/templates/fandom/' ? 'page' : undefined}>
-              <span>Fandom Lore</span>
-              <small>Deep-cut trivia templates</small>
             </a>
           </li>
           <li>
@@ -112,6 +101,49 @@ const isMoreActive = !isPuffer && path !== '/' && path !== '/reel-studio/';
             <a href="/about/" data-track-click="menu_nav:about" aria-current={path === '/about/' ? 'page' : undefined}>
               <span>About &amp; Rules</span>
               <small>How tiers &amp; autocorrect work</small>
+            </a>
+          </li>
+          <li class="ck-more-group-label">Playable Editions (7)</li>
+          <li>
+            <a href="/medical-krillion/" data-track-click="menu_nav:medical" aria-current={path === '/medical-krillion/' ? 'page' : undefined}>
+              <span>Medical Krillion</span>
+              <small>Anatomy, pharma &amp; clinical</small>
+            </a>
+          </li>
+          <li>
+            <a href="/law-krillion/" data-track-click="menu_nav:law" aria-current={path === '/law-krillion/' ? 'page' : undefined}>
+              <span>Law Krillion</span>
+              <small>Torts, Crim, cases &amp; Latin</small>
+            </a>
+          </li>
+          <li>
+            <a href="/science-krillion/" data-track-click="menu_nav:science" aria-current={path === '/science-krillion/' ? 'page' : undefined}>
+              <span>Science Krillion</span>
+              <small>Physics, chem, bio &amp; space</small>
+            </a>
+          </li>
+          <li>
+            <a href="/mun-krillion/" data-track-click="menu_nav:mun" aria-current={path === '/mun-krillion/' ? 'page' : undefined}>
+              <span>MUN Krillion</span>
+              <small>Model UN organs &amp; clauses</small>
+            </a>
+          </li>
+          <li>
+            <a href="/sports-krillion/" data-track-click="menu_nav:sports" aria-current={path === '/sports-krillion/' ? 'page' : undefined}>
+              <span>Sports Krillion</span>
+              <small>Olympics, pros &amp; venues</small>
+            </a>
+          </li>
+          <li>
+            <a href="/minecraft-krillion/" data-track-click="menu_nav:minecraft" aria-current={path === '/minecraft-krillion/' ? 'page' : undefined}>
+              <span>Minecraft Krillion</span>
+              <small>Mobs, biomes &amp; redstone</small>
+            </a>
+          </li>
+          <li>
+            <a href="/geography-krillion/" data-track-click="menu_nav:geography" aria-current={path === '/geography-krillion/' ? 'page' : undefined}>
+              <span>Geography Krillion</span>
+              <small>Nations, capitals &amp; trenches</small>
             </a>
           </li>
         </ul>

@@ -4,7 +4,7 @@ import OceanVisuals from '../../../components/OceanVisuals.astro';
 import AdNative from '../../../components/ads/AdNative.astro';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 
-const title = 'Club Krillion Maker – Campus Rush, Model UN & Student Org PR';
+const title = 'Club Krillion Maker – Campus Rush, Student Orgs & PR';
 const description =
   'Build a Custom Krillion challenge for your college club, Model UN team, robotics org, or Greek rush booth. Share a 6-character link with leaderboard or film a 9:16 TikTok PR Reel.';
 
@@ -108,7 +108,8 @@ const jsonLd = [
     '@type': 'BreadcrumbList',
     itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Custom Krillion Maker', item: 'https://customkrillion.com/' },
-      { '@type': 'ListItem', position: 2, name: 'Club & Rush PR', item: 'https://customkrillion.com/templates/club-pr/' },
+      { '@type': 'ListItem', position: 2, name: 'Templates', item: 'https://customkrillion.com/templates/' },
+      { '@type': 'ListItem', position: 3, name: 'Club & Rush PR', item: 'https://customkrillion.com/templates/club-pr/' },
     ],
   },
   {
@@ -128,6 +129,8 @@ const jsonLd = [
     <a href="/" class="ck-subpage-brand">CUSTOM KRILLION</a>
     <nav class="ck-breadcrumbs" aria-label="Breadcrumb">
       <a href="/">Maker Home</a>
+      <span aria-hidden="true">/</span>
+      <a href="/templates/">Templates</a>
       <span aria-hidden="true">/</span>
       <span aria-current="page">Campus Club &amp; Rush PR</span>
     </nav>
@@ -150,9 +153,10 @@ const jsonLd = [
     <section class="seo-section">
       <h2>Campus Organization Prompt Blueprints (From Model UN to Greek Rush)</h2>
       <p>
-        Inspired by real campus initiatives like <em>MUN Krillion</em> and thousands of student-org promo Reels on
-        TikTok, pairing your club’s domain knowledge with campus inside jokes turns passive scrollers into active
-        participants. Mix one broad campus prompt with one domain prompt and one recruitment perk prompt.
+        Inspired by campus teams playing our <a href="/mun-krillion/">MUN Krillion edition</a> and thousands of
+        student-org promo Reels on TikTok, pairing your club’s domain knowledge with campus inside jokes turns passive
+        scrollers into active participants. Mix one broad campus prompt with one domain prompt and one recruitment perk
+        prompt.
       </p>
 
       <OceanVisuals variant="reel-safezone" />

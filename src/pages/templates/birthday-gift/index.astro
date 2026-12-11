@@ -108,9 +108,10 @@ const jsonLd = [
     '@type': 'BreadcrumbList',
     itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Custom Krillion Maker', item: 'https://customkrillion.com/' },
+      { '@type': 'ListItem', position: 2, name: 'Templates', item: 'https://customkrillion.com/templates/' },
       {
         '@type': 'ListItem',
-        position: 2,
+        position: 3,
         name: 'Birthday & Couple Gift Maker',
         item: 'https://customkrillion.com/templates/birthday-gift/',
       },
@@ -138,6 +139,8 @@ const jsonLd = [
     <a href="/" class="ck-subpage-brand">CUSTOM KRILLION</a>
     <nav class="ck-breadcrumbs" aria-label="Breadcrumb">
       <a href="/">Maker Home</a>
+      <span aria-hidden="true">/</span>
+      <a href="/templates/">Templates</a>
       <span aria-hidden="true">/</span>
       <span aria-current="page">Birthday &amp; Couple Gift</span>
     </nav>

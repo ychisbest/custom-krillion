@@ -450,6 +450,22 @@ html[data-low-power="1"] .hub-crt {
   color: var(--color-lumen-cyan);
 }
 
+.ck-more-group-label {
+  padding: 6px 10px 3px;
+  font-family: var(--font-pixel);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-lumen-gold);
+  border-top: 1px solid var(--hairline);
+  margin-top: 4px;
+}
+
+.ck-more-group-label:first-child {
+  border-top: none;
+  margin-top: 0;
+}
+
 .ck-nav-tools {
   display: flex;
   align-items: center;
@@ -10353,6 +10369,124 @@ html[data-low-power="1"] .pf-root .ds-edge.danger {
   .ds-note-pop {
     animation: none;
   }
+}
+
+/* ==========================================================================
+   Discord Hub Formatter & Templates Hub Grid
+   ========================================================================== */
+
+.ck-discord-hub,
+.ck-templates-hub {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.ck-discord-formatter,
+.ck-templates-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ck-discord-inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+.ck-discord-inputs .ck-field {
+  min-width: 0;
+}
+
+.ck-discord-preview {
+  margin: 0;
+  padding: 12px 14px;
+  background: #060f1d;
+  border: 1px solid var(--hairline-hi);
+  color: var(--color-foam);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-x: auto;
+}
+
+.ck-live-note {
+  margin: 0;
+  font-size: 16px;
+  color: var(--color-lumen-cyan);
+}
+
+.ck-templates-hub-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(265px, 1fr));
+  gap: 14px;
+  min-width: 0;
+}
+
+.ck-tpl-hub-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  background: rgba(10, 21, 35, 0.95);
+  border: 2px solid var(--color-line);
+  border-top: 3px solid var(--tc, var(--color-lumen-cyan));
+  min-width: 0;
+}
+
+.ck-tpl-hub-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.ck-tpl-hub-tag {
+  padding: 2px 7px;
+  background: rgba(5, 10, 20, 0.94);
+  border: 1px solid var(--tc, var(--color-lumen-cyan));
+  color: var(--color-foam);
+  letter-spacing: 0.08em;
+}
+
+.ck-tpl-hub-stats {
+  color: var(--color-drift);
+  font-size: 14px;
+}
+
+.ck-tpl-hub-card h3 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1.05;
+  color: var(--color-foam);
+}
+
+.ck-tpl-hub-card p {
+  margin: 0;
+  font-size: 18px;
+  color: var(--color-drift);
+  line-height: 1.28;
+}
+
+.ck-tpl-hub-actions {
+  margin-top: auto;
+  padding-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.ck-tpl-hub-actions > * {
+  max-width: 100%;
 }
 
 

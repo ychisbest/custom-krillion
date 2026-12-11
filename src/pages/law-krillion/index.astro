@@ -1,0 +1,78 @@
+---
+import VerticalEditionPage from '../../components/VerticalEditionPage.astro';
+
+const title = 'Law Krillion – Play Torts, Crim & Law School Trivia Free';
+const description =
+  'Play Law Krillion (Tortsillion & Crimillion) free across 5 rounds: torts, crim law, cases, Latin maxims & A-Level Law review. Dive or remix your deck now.';
+
+const disclaimerBanner = {
+  heading: 'Educational Trivia Notice (Not Legal Advice)',
+  body: 'Law Krillion is an independent educational study game built for 1L law students, UK A-Level Law learners, pre-law societies, and trivia fans. It is not affiliated with any bar-prep provider and does not constitute legal advice.',
+};
+
+const overviewParagraphs = [
+  'Inspired by viral student-created decks like Tortsillion and Crimillion, Law Krillion turns 1L casebooks, Criminal Law elements, UK A-Level Law doctrines, and courtroom Latin into a 25-second active recall sprint. Instead of passively rereading commercial outlines, you race a rising deep-sea clock where first-year reflex answers like Negligence, Murder, Roe v. Wade, Habeas Corpus, and First Amendment stay near the surface at +10 Plankton points.',
+  'Sinking past 3,800 meters and cracking 10,900m Challenger Deep rewards real doctrine and memorable common-law cases across both American and English jurisdictions. Reach past crowd favorites like Palsgraf v. Long Island Railroad, Mens Rea, and Miranda v. Arizona toward Eggshell Skull Rule, Hawkins v. McGee (the infamous 1L Contracts "Hairy Hand" case), Donoghue v. Stevenson, Coram Nobis, Star Chamber, and the dreaded Rule Against Perpetuities (RAP).',
+  'Smart Autocorrect understands how real law students actually type under exam pressure—accepting both v. and vs. in landmark cases, common abbreviations like SCOTUS, IIED, NIED, ABH, GBH, RAP, SOF, and UCC 2-207, plus quick nickname pulls like Carbolic Smoke Ball or Falling Barrel Case. Study groups can also click Customize in Maker to clone all 5 rounds, clear answers for a dedicated Evidence or CivPro deck, and compete on a shared 6-character /d/ leaderboard.',
+];
+
+const tips = [
+  {
+    title: 'Turn Tortsillion & Crimillion Sprints into Active Recall',
+    body: 'Open-ended recall forces your brain to retrieve tort elements, mens rea distinctions, and constitutional tests without multiple-choice hints—making 5-minute breaks between cold-call readings genuinely sticky.',
+  },
+  {
+    title: 'Toggle Strict Mode for Bar-Level Latin Maxims',
+    body: 'Default Smart Autocorrect rescues fast mobile typos on Res Ipsa Loquitur or Certiorari. Once you clone into MakerStudio, flip Smart Mode to Strict if your study group wants to drill exact Latin spelling.',
+  },
+  {
+    title: 'Clone & Import Your Casebook Outline via Bulk Paste',
+    body: 'Tap Customize All 5 Rounds in Maker, click Clear All Answers inside any card (2-step protected), and paste your doctrinal outline using "Case Name | rare | Holding summary | alias" to generate instant study notes.',
+  },
+  {
+    title: 'Mix US 1L Cold Calls With UK A-Level Law Revision',
+    body: 'Every round bridges core US 1L subjects (Palsgraf, Marbury, Consideration, ERIE) and UK A-Level / LLB staples (Donoghue v. Stevenson, Rylands v. Fletcher, ABH, GBH, Barrister, King’s Counsel).',
+  },
+];
+
+const faqs = [
+  {
+    q: 'Does Law Krillion cover the same style as community Tortsillion and Crimillion decks?',
+    a: 'Yes! Law Krillion blends Tortsillion intentional torts and negligence doctrines, Crimillion defenses and homicides, Contracts classics like Hadley v. Baxendale and Hawkins v. McGee, plus Constitutional Law and Latin writs into one ready-to-play 5-round edition.',
+  },
+  {
+    q: 'Can UK A-Level Law and LLB students use Law Krillion too?',
+    a: 'Yes. Alongside US Supreme Court and 1L cases, Rounds 1–4 include Donoghue v. Stevenson, Rylands v. Fletcher, Balfour v. Balfour, Carlill v. Carbolic Smoke Ball, Entick v. Carrington, R v. Dudley and Stephens, ABH, GBH, Volenti Non Fit Injuria, Barrister, and Crown Court.',
+  },
+  {
+    q: 'Do I have to type "v." with exact periods in landmark court case names?',
+    a: 'No. Our 4-stage matcher normalizes v., vs., and vs cleanly, and accepts short case names (like Palsgraf, Marbury, Miranda, Hadley, Donoghue) alongside classic casebook nicknames like Hairy Hand Case or Spring Gun Case.',
+  },
+  {
+    q: 'Can my law school study group compete on a private leaderboard?',
+    a: 'Click Customize All 5 Rounds in Maker (or launch straight into Puffer Party with your custom deck) to generate a clean 6-character /d/ or /p/ short link for your section GroupMe or Discord—complete with Top 20 depth rankings and missed-answer promotion.',
+  },
+  {
+    q: 'Are 60-character Answer Notes useful for memorizing case holdings?',
+    a: 'Yes! Rare and Deep Cut pulls immediately display crisp doctrinal notes (for example: "Hawkins v. McGee — 1L Contracts Hairy Hand expectation case") so your study group gets quick reinforcement on every pull.',
+  },
+  {
+    q: 'Is Law Krillion legal advice or affiliated with official bar prep companies?',
+    a: 'No. Law Krillion is purely an educational word trivia game and study recall aid with zero affiliation with bar-prep providers, and nothing on this site constitutes legal advice.',
+  },
+];
+---
+
+<VerticalEditionPage
+  deckId="law-krillion"
+  title={title}
+  description={description}
+  disclaimerBanner={disclaimerBanner}
+  overviewHeading="Built for 1L Finals & A-Level Law: From Tortsillion to Rule Against Perpetuities"
+  overviewParagraphs={overviewParagraphs}
+  roundTableCaption="Law Krillion · All 5 Legal Rounds & Rarity Tier Breakdown"
+  tipsHeading="How to Ace Law Krillion & Turn Outlines Into Custom Study Games"
+  tips={tips}
+  faqHeading="Law Krillion (Tortsillion & Crimillion) FAQ"
+  faqs={faqs}
+/>

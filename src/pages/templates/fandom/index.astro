@@ -86,9 +86,10 @@ const jsonLd = [
     '@type': 'BreadcrumbList',
     itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Custom Krillion Maker', item: 'https://customkrillion.com/' },
+      { '@type': 'ListItem', position: 2, name: 'Templates', item: 'https://customkrillion.com/templates/' },
       {
         '@type': 'ListItem',
-        position: 2,
+        position: 3,
         name: 'Fandom Deep-Cut Maker',
         item: 'https://customkrillion.com/templates/fandom/',
       },
@@ -111,6 +112,8 @@ const jsonLd = [
     <a href="/" class="ck-subpage-brand">CUSTOM KRILLION</a>
     <nav class="ck-breadcrumbs" aria-label="Breadcrumb">
       <a href="/">Maker Home</a>
+      <span aria-hidden="true">/</span>
+      <a href="/templates/">Templates</a>
       <span aria-hidden="true">/</span>
       <span aria-current="page">Fandom Deep-Cut Maker</span>
     </nav>
@@ -189,8 +192,9 @@ const jsonLd = [
         <article class="ck-step-card">
           <h3>Run Weekly Server Tournaments</h3>
           <p>
-            Post a fresh 4-round link in your Discord every Friday, then open our <a href="/friends/">Friends Hub</a>{' '}
-            or check your Top Missed list to crown the server lore champion.
+            Post a fresh 4-round link in your server via our <a href="/discord/">Krillion Discord guide</a>, test lore
+            inside <a href="/minecraft-krillion/">Minecraft Krillion</a>, or open <a href="/friends/">Friends 1v1</a> to
+            crown your server champion.
           </p>
         </article>
         <article class="ck-step-card">

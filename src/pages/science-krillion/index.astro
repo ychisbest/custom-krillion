@@ -1,0 +1,68 @@
+---
+import VerticalEditionPage from '../../components/VerticalEditionPage.astro';
+
+const title = 'Science Krillion – Play Physics, Chem & Bio Trivia Free';
+const description =
+  'Play Science Krillion free across 5 STEM rounds: physics laws, periodic elements, cell biology, space & lab gear with Smart Autocorrect. Dive or remix now.';
+
+const overviewParagraphs = [
+  'Science Krillion turns AP Chemistry, AP Physics, Biology, and deep-space astrophysics into a fast 25-second deep-sea dive with zero multiple-choice crutches. If you landed here looking for science krillion or a Krillion edition built specifically for physics and STEM recall, all five curated rounds play immediately in your browser with no sign-up required.',
+  'Because the ocean depth meter rewards rarity over raw speed, reflexive high-school staples like Hydrogen, Oxygen, Meter, Proton, Mitochondria, Black Hole, and Albert Einstein barely clear +10 Plankton points. Even classic trivia-night "smart" picks—Mercury, Speed of Light, Ribosome, Andromeda, and Ohm’s Law—stall out in Too Clever (+15). To descend past 3,800m Titanic depth and hit Challenger Deep (+120), you need deep STEM pulls like Ytterbium (named after Ytterby, Sweden), the nuclear Barn unit (10^-28 m^2), Plasmodesmata, the Roche Limit, and Emmy Noether’s Theorem.',
+  'Whether you are warming up an AP Physics block or quizzing your Discord study server, Smart Autocorrect handles element symbols (Au, Fe, W, Sb, Yb, Og), SI unit abbreviations (Hz, Pa, eV, cd, mol), physics formulas (E=mc^2, F=ma, PV=nRT), UK/US spelling shifts (Metre, Sulphur, Caesium), and messy mobile typos on long words like Praseodymium or Schrodinger Equation.',
+];
+
+const tips = [
+  {
+    title: 'Use Element Symbols & Physics Abbreviations Under the Clock',
+    body: 'Out of time to spell Tungsten, Antimony, Electronvolt, or Cosmic Microwave Background? Round 1 and Round 2 accept authentic symbols and shorthands including W, Sb, Yb, Og, Hz, Pa, eV, cd, CMB, and GRB.',
+  },
+  {
+    title: 'Run a 3-Minute STEM Classroom Bell-Ringer',
+    body: 'Project Science Krillion at the start of AP Physics, Chemistry, or Biology—or click Customize in Maker to switch the timer to 40s or Untimed before sharing a 6-character /d/ code on Google Classroom or Canvas.',
+  },
+  {
+    title: 'Skip the "Mitochondria Is the Powerhouse" Reflex',
+    body: 'Everyone types Mitochondria, Nucleus, and Hydrogen in the first two seconds. Aim immediately past Golgi Apparatus and Krebs Cycle toward RuBisCO, Okazaki Fragments, Magnetar, or Bootes Void.',
+  },
+  {
+    title: 'Remix Into Unit-Only Physics or Organic Chem Decks',
+    body: 'Clone this deck into MakerStudio, use Clear All Answers (with 2-step confirmation) on rounds you want to replace, and paste your unit terms or organic functional groups via Bulk Paste Lines.',
+  },
+];
+
+const faqs = [
+  {
+    q: 'Does Science Krillion cover dedicated Physics questions as well as Chemistry and Biology?',
+    a: 'Yes! Two of the five rounds—Round 2 (Physics Units, Constants & Subatomic Particles) and Round 5 (Famous Scientists, Laws & Equations)—focus heavily on physics from Newton, Ohm, Maxwell, and Heisenberg down to Barn units, Jiffies, and Noether’s Theorem, alongside Space astrophysics in Round 4.',
+  },
+  {
+    q: 'Can I type element symbols like Au, Fe, Hg, W, or equation shortcuts like E=mc2?',
+    a: 'Yes. Chemical element symbols (Au, Fe, Ag, Hg, Na, K, W, Cu, Sb, Og, Yb), SI units (Hz, Pa, mol, eV, cd), bio shorthands (ATP, ER, CRISPR), and formulas (E=mc^2, E=mc2, F=ma, PV=nRT) are all mapped directly as accepted aliases.',
+  },
+  {
+    q: 'Are UK and US scientific spellings both accepted?',
+    a: 'Yes. Smart Autocorrect and explicit aliases accept both Meter and Metre, Sulfur and Sulphur, Cesium and Caesium, plus accented astronomer names like Schrödinger or Boötes Void cleanly.',
+  },
+  {
+    q: 'How hard are the Deep Cut and One in a Krillion answers for AP and college students?',
+    a: 'Causal players easily enjoy +10/+30 surface answers like DNA, Carbon, Saturn’s Titan, and Tesla, while AP/IB/STEM majors score +90 and +120 bragging rights on Technetium, Candela, Plasmodesmata, Roche Limit, Chien-Shiung Wu, and Noether’s Theorem.',
+  },
+  {
+    q: 'Can teachers customize Science Krillion for a specific unit without student logins?',
+    a: 'Yes! Click Customize All 5 Rounds in Maker to remove or add rounds, swap in unit vocabulary via Bulk Paste or JSON import, set a 40s or Untimed clock, and distribute one clean 6-character /d/ link.',
+  },
+];
+---
+
+<VerticalEditionPage
+  deckId="science-krillion"
+  title={title}
+  description={description}
+  overviewHeading="Active STEM Recall Under a 25-Second Clock: Physics, Chemistry, Bio & Space"
+  overviewParagraphs={overviewParagraphs}
+  roundTableCaption="Science Krillion · All 5 STEM Rounds & Rarity Tier Breakdown"
+  tipsHeading="How to Sink Deeper in Science Krillion & Use It in STEM Classrooms"
+  tips={tips}
+  faqHeading="Science Krillion FAQ"
+  faqs={faqs}
+/>

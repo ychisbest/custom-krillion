@@ -37,6 +37,7 @@ export default function HomeWorkbench({ initialTab = 'maker', presetId }: Props)
       url.searchParams.has('pack') ||
       url.searchParams.has('prompt') ||
       url.searchParams.has('preset') ||
+      url.searchParams.has('template') ||
       url.searchParams.has('blank') ||
       url.searchParams.has('edit') ||
       url.hash === '#studio-workbench'

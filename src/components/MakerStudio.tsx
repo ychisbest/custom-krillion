@@ -191,7 +191,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     const url = new URL(window.location.href);
     const qDeck = url.searchParams.get('deck');
     const qPack = url.searchParams.get('pack');
-    const qPreset = url.searchParams.get('preset');
+    const qPreset = url.searchParams.get('preset') || url.searchParams.get('template');
     const qBlank = url.searchParams.get('blank');
     const qPrompt = url.searchParams.get('prompt') || initialPromptText;
     const editId = url.searchParams.get('edit');

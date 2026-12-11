@@ -1,0 +1,213 @@
+---
+import DiscordHubWidget from '../../components/DiscordHubWidget.tsx';
+import OceanVisuals from '../../components/OceanVisuals.astro';
+import AdNative from '../../components/ads/AdNative.astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+
+const title = 'Krillion Discord – No Bot Needed, Activity & Server 1v1';
+const description =
+  'Official Krillion is a Discord Activity, not a custom bot. Drop 6-char custom decks in any server with rich embeds—no bot install. Launch a 1v1 room free.';
+
+const faqs = [
+  {
+    q: 'Is there an official Krillion Discord bot?',
+    a: 'No. Official daily Krillion runs inside Discord as an official Discord Activity (Application ID 1552528852784259112) rather than a slash-command bot, and unrelated bots on Top.gg (such as tag utilities named Krile) are not the word game. To play custom server topics or live Puffer Party in your server, drop a CustomKrillion.com /c/ or /p/ short link with zero bot permissions needed.',
+  },
+  {
+    q: 'How do I add Krillion to a Discord server without admin permissions?',
+    a: 'If you want the official daily 7-prompt game, click the Rocket Activities icon inside any voice channel and pick Krillion. If you want your own server inside jokes, anime/gaming prompts, or live hot-potato lobbies, build a custom deck here and paste the 6-character /c/xxxxxx/ or /p/xxxxxx/ link into text chat—zero OAuth scopes or server admin permissions required.',
+  },
+  {
+    q: 'Can we run custom prompts or server inside jokes inside Discord?',
+    a: 'Yes! Official Discord Activity only runs fixed daily prompts. With CustomKrillion.com, build a 1–30 round deck around your server members, click Publish & Get Short Link, and drop the clean 6-character /c/ URL in Discord so every member sees a rich Open Graph preview card and competes on the shared Top 20 leaderboard.',
+  },
+  {
+    q: 'How do we play live Puffer Party together in a Discord voice channel?',
+    a: 'Click Start Voice Room or Private Server Room in the launcher above, copy your 6-character /p/xxxxxx/ room code, and post it in your voice channel text chat. Two to twenty-four friends join simultaneously on desktop or mobile and pass the puffer bomb live while talking on voice.',
+  },
+  {
+    q: 'Why do CustomKrillion /c/ links show rich Discord embed cards instead of cutting off?',
+    a: 'URL-encoded custom quizzes cram every question and answer into a 2,000-character hash string that breaks in Discord embeds and clips inside mobile chat. CustomKrillion stores each deck in Cloudflare D1 behind a 6-character /c/ or /d/ route with an automatic 1200×630 Open Graph preview card.',
+  },
+  {
+    q: 'Do Discord server members need an account or Discord Nitro to play?',
+    a: 'Never. Everyone plays free in Safari, Chrome, or Discord’s in-app webview with optional 20-character leaderboard nicknames, Smart Autocorrect for typos, and live Creator missed-word promotion.',
+  },
+];
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    name: 'Krillion on Discord: Official Activity vs. No-Bot Custom Play',
+    url: 'https://customkrillion.com/discord/',
+    description,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'HowTo',
+    name: 'How to Play Custom Krillion & Puffer Party in Any Discord Server Without Installing a Bot',
+    step: [
+      {
+        '@type': 'HowToStep',
+        name: 'Choose Async /c/ Short Links or Live /p/ Puffer Party',
+        text: 'Use the Discord launcher above to spin up a live Puffer Party room or build a custom 3–5 round deck for your server.',
+      },
+      {
+        '@type': 'HowToStep',
+        name: 'Copy the Spoiler-Safe Discord Challenge Post',
+        text: 'Format your 6-character /c/ or /p/ short link with optional ||spoiler depth targets|| so embeds render cleanly in text channels.',
+      },
+      {
+        '@type': 'HowToStep',
+        name: 'Play live in voice chat & promote server inside jokes',
+        text: 'Track server members on the Top 20 depth board or watch unmatched guesses in Creator Manage to approve server slang live.',
+      },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Custom Krillion Maker', item: 'https://customkrillion.com/' },
+      { '@type': 'ListItem', position: 2, name: 'Krillion on Discord', item: 'https://customkrillion.com/discord/' },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map((f) => ({
+      '@type': 'Question',
+      name: f.q,
+      acceptedAnswer: { '@type': 'Answer', text: f.a },
+    })),
+  },
+];
+---
+
+<BaseLayout title={title} description={description} canonicalPath="/discord/" jsonLd={jsonLd}>
+  <header class="ck-subpage-header">
+    <a href="/" class="ck-subpage-brand">CUSTOM KRILLION</a>
+    <nav class="ck-breadcrumbs" aria-label="Breadcrumb">
+      <a href="/">Maker Home</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Krillion on Discord</span>
+    </nav>
+    <p class="ck-subpage-eyebrow">NO BOT INSTALL · DISCORD ACTIVITY VS. CUSTOM SERVER PLAY</p>
+    <h1>Krillion on Discord: Official Activity vs. No-Bot Custom Play</h1>
+    <p class="hero-lead">
+      Looking for a <strong>Krillion Discord bot</strong> or how to add Krillion to your Discord server? Official
+      Krillion runs as a native Discord Activity—not a bot you invite—and only supports standard daily prompts.
+      Use the launcher below to host <strong>custom server decks</strong> and live <strong>Puffer Party</strong>{' '}
+      voice-chat rooms via clean 6-character links with zero admin permissions.
+    </p>
+  </header>
+
+  <DiscordHubWidget client:load />
+
+  <div class="seo-prose">
+    <section class="seo-section">
+      <h2>Is There a Krillion Discord Bot? (How Official Activity vs. Custom Servers Work)</h2>
+      <p>
+        Server owners frequently search Top.gg or Disboard trying to invite a “Krillion Discord bot,” only to run into
+        empty “coming soon” server listings or completely unrelated tag utilities. In reality,{' '}
+        <strong>official Krillion is a Discord Activity (App ID 1552528852784259112)</strong> launched directly from a
+        Discord voice channel’s Activities rocket shelf—there is no official standalone slash-command bot to authorize.
+      </p>
+      <p>
+        Even better: when your server wants custom inside jokes about guild members, fandom deep-cut rounds, or fast
+        live elimination matches without waiting 24 hours for the next daily reset, you do not need any Discord bot at
+        all. <strong>CustomKrillion.com</strong> replaces risky OAuth bots with instant 6-character <code>/c/</code>{' '}
+        challenge links (for asynchronous server leaderboards) and real-time <code>/p/</code> Puffer Party rooms (for
+        voice-channel hot-potato rounds).
+      </p>
+
+      <OceanVisuals variant="multiplayer-modes" />
+
+      <div tabindex="0" role="region" aria-labelledby="tbl-discord-cap" class="table-wrapper">
+        <table
+          style="--label-2: 'Bot Install Needed?'; --label-3: 'Custom Server Prompts?'; --label-4: 'Best Discord Use Case';"
+        >
+          <caption id="tbl-discord-cap">Ways to Play Krillion in Discord Compared</caption>
+          <thead>
+            <tr>
+              <th>Discord Play Method</th>
+              <th>Bot Install Needed?</th>
+              <th>Custom Server Prompts?</th>
+              <th>Best Discord Use Case</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th>Official Krillion Activity</th>
+              <td>No (Built-in Activity)</td>
+              <td>No (Fixed daily 7 prompts)</td>
+              <td>Quick shared daily dive inside a voice channel</td>
+            </tr>
+            <tr>
+              <th>CustomKrillion <code>/c/</code> &amp; <code>/d/</code> Links</th>
+              <td>No (Clean link + 1200×630 embed)</td>
+              <td>Yes (1–30 custom rounds + Answer Notes)</td>
+              <td>Async server channel leaderboards, memes &amp; 1-Tap Revenge</td>
+            </tr>
+            <tr>
+              <th>Live Puffer Party <code>/p/</code> Room</th>
+              <td>No (WebSockets in browser)</td>
+              <td>Yes (10 mega packs or your custom dive)</td>
+              <td>Simultaneous 2–24 player Discord voice-chat game nights</td>
+            </tr>
+            <tr>
+              <th>Third-Party / Unverified Bots</th>
+              <td>Yes (Admin / server scopes)</td>
+              <td>Limited or unrelated utilities</td>
+              <td>Avoid granting permissions to clone or lookalike bots</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <AdNative />
+
+    <section class="seo-section">
+      <h2>How to Add Custom Krillion to Your Discord Server in 3 Steps</h2>
+      <ol>
+        <li>
+          <strong>Build a custom server deck or start live:</strong> Use the{' '}
+          <a href="/?preset=friends-1v1#studio-workbench">Friends &amp; Discord 1v1 Maker</a> to write prompts about
+          your server channels, mods, or fandoms—or tap <strong>Start Voice Room</strong> above for immediate live
+          Puffer Party rounds.
+        </li>
+        <li>
+          <strong>Generate your 6-character <code>/c/</code> or <code>/p/</code> link:</strong> Every published dive
+          gets a crisp 6-character link backed by Cloudflare D1 so Discord renders a full preview card instead of a
+          broken 2,000-character URL hash.
+        </li>
+        <li>
+          <strong>Drop the formatted invite &amp; promote disputed words live:</strong> Use the Markdown invite builder
+          above to post with <code>||spoiler depth||</code> hiding your score, then approve funny friend misses from your
+          Creator Console without ever changing the channel link.
+        </li>
+      </ol>
+      <p>
+        Need fresh community decks before hosting game night? Explore our{' '}
+        <a href="/templates/">All Krillion Templates hub</a>, build niche lore inside{' '}
+        <a href="/templates/fandom/">Anime &amp; Gaming Fandom Maker</a>, challenge squads via{' '}
+        <a href="/friends/">Friends 1v1 Short Codes</a>, or browse{' '}
+        <a href="/puffer-party/categories/">10 Puffer Party categories</a>.
+      </p>
+    </section>
+
+    <section class="ck-faq seo-section" aria-labelledby="discord-faq-heading">
+      <h2 id="discord-faq-heading">Krillion Discord Bot, Activity &amp; Server FAQ</h2>
+      {
+        faqs.map((item) => (
+          <details>
+            <summary>{item.q}</summary>
+            <p>{item.a}</p>
+          </details>
+        ))
+      }
+    </section>
+  </div>
+</BaseLayout>

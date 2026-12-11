@@ -108,9 +108,10 @@ const jsonLd = [
     '@type': 'BreadcrumbList',
     itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Custom Krillion Maker', item: 'https://customkrillion.com/' },
+      { '@type': 'ListItem', position: 2, name: 'Templates', item: 'https://customkrillion.com/templates/' },
       {
         '@type': 'ListItem',
-        position: 2,
+        position: 3,
         name: 'Classroom & Teachers',
         item: 'https://customkrillion.com/templates/classroom/',
       },
@@ -133,6 +134,8 @@ const jsonLd = [
     <a href="/" class="ck-subpage-brand">CUSTOM KRILLION</a>
     <nav class="ck-breadcrumbs" aria-label="Breadcrumb">
       <a href="/">Maker Home</a>
+      <span aria-hidden="true">/</span>
+      <a href="/templates/">Templates</a>
       <span aria-hidden="true">/</span>
       <span aria-current="page">Classroom &amp; Teachers</span>
     </nav>
@@ -168,7 +171,9 @@ const jsonLd = [
       <p>
         Standard flashcard games treat every correct term identically. Krillion’s six depth tiers naturally map to Bloom’s
         retrieval challenge—rewarding students who reach past obvious textbook headlines to uncover specialized
-        curriculum vocabulary.
+        curriculum vocabulary. Want ready-made 5-round warmups? Launch <a href="/science-krillion/">Science Krillion</a>,{' '}
+        <a href="/geography-krillion/">Krillion Geography</a>, <a href="/medical-krillion/">Medical Krillion</a>, or{' '}
+        <a href="/law-krillion/">Law Krillion</a> straight on your smartboard.
       </p>
 
       <OceanVisuals variant="depth-scale" />

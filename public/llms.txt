@@ -14,12 +14,17 @@
 - `https://customkrillion.com/` — Custom Krillion Maker, Playable 5-Round Demo Dive, and 9:16 Reel Studio workbench
 - `https://customkrillion.com/reel-studio/` — 9:16 TikTok & Campus Club Promo Reel Studio
 - `https://customkrillion.com/prompts/` — 15 Graded 6-Tier Word Packs & Random Prompt Generator
-- `https://customkrillion.com/friends/` — Friends & Discord 1v1 Hub + Short-Code Joiner
+- `https://customkrillion.com/discord/` — Krillion on Discord Guide (Official Activity vs. No-Bot `/c/` Embeds & Live Voice Rooms)
+- `https://customkrillion.com/friends/` — Friends 1v1 Hub + Short-Code Joiner (iMessage, WhatsApp & Group Chats)
+- `https://customkrillion.com/templates/` — All 12 Custom Krillion Templates, Modded JSON Copy & 30-Second DIY Guide (Zero `.html` Downloads)
 - `https://customkrillion.com/templates/birthday-gift/` — Birthday & Partner Gift Custom Krillion Template
-- `https://customkrillion.com/templates/club-pr/` — Campus Club Rush, Model UN & Student Org PR Template
+- `https://customkrillion.com/templates/club-pr/` — Campus Club Rush & Student Org PR Template
 - `https://customkrillion.com/templates/classroom/` — Teacher Bell-Ringer & Classroom Icebreaker Template
 - `https://customkrillion.com/templates/fandom/` — Anime, Gaming, Marvel & Pop Lore Fandom Template
 - `https://customkrillion.com/medical-krillion/` — Playable 5-Round Medical, Anatomy & Pharmacology Krillion Edition
+- `https://customkrillion.com/law-krillion/` — Playable 5-Round Law Krillion Edition (Tortsillion, Crimillion, Cases, Latin Maxims & A-Level Law)
+- `https://customkrillion.com/science-krillion/` — Playable 5-Round Science Krillion Edition (Physics Units/Laws, Elements, Biology & Space)
+- `https://customkrillion.com/mun-krillion/` — Playable 5-Round MUN Krillion (MUNkrillion) Model UN Diplomacy Edition
 - `https://customkrillion.com/sports-krillion/` — Playable 5-Round Multi-Sport, Legends & Stadium Krillion Edition
 - `https://customkrillion.com/geography-krillion/` — Playable 5-Round World Countries, Capitals, Rivers & Islands Krillion Edition
 - `https://customkrillion.com/minecraft-krillion/` — Playable 5-Round Unofficial Fan-Made Sandbox Trivia Edition (Mobs, Redstone, Biomes & Enchants)

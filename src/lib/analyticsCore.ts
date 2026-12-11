@@ -7,6 +7,7 @@ export type RouteGroup =
   | 'prompts'
   | 'reel_studio'
   | 'friends'
+  | 'discord'
   | 'template'
   | 'vertical'
   | 'legal'
@@ -72,12 +73,16 @@ export function classifyRouteGroup(rawPath: string): RouteGroup {
   if (p === '/prompts/' || p.startsWith('/prompts/')) return 'prompts';
   if (p === '/reel-studio/' || p.startsWith('/reel-studio/')) return 'reel_studio';
   if (p === '/friends/' || p.startsWith('/friends/')) return 'friends';
+  if (p === '/discord/' || p.startsWith('/discord/')) return 'discord';
   if (p.startsWith('/templates/')) return 'template';
   if (
     p === '/medical-krillion/' ||
     p === '/sports-krillion/' ||
     p === '/geography-krillion/' ||
-    p === '/minecraft-krillion/'
+    p === '/minecraft-krillion/' ||
+    p === '/mun-krillion/' ||
+    p === '/law-krillion/' ||
+    p === '/science-krillion/'
   ) {
     return 'vertical';
   }
