@@ -3364,6 +3364,23 @@ dialog.ck-site-dialog::backdrop {
   align-items: center;
   gap: 8px;
   min-width: 0;
+  background: none;
+  border: none;
+  padding: 4px 6px 4px 2px;
+  margin: -4px 0 -4px -2px;
+  text-align: left;
+  color: var(--color-foam);
+  cursor: pointer;
+  border-radius: 2px;
+}
+
+.ck-round-active-head:hover {
+  background: rgba(77, 227, 255, 0.1);
+}
+
+.ck-round-active-head:focus-visible {
+  outline: 2px solid var(--color-lumen-cyan);
+  outline-offset: 2px;
 }
 
 .ck-round-chevron {
@@ -3609,6 +3626,7 @@ dialog.ck-site-dialog::backdrop {
 
 @media (prefers-reduced-motion: no-preference) {
   .ck-prompt-card.collapsed,
+  .ck-round-active-head,
   .ck-round-summary-title,
   .ck-round-chevron,
   .ck-round-edit-btn {
@@ -5695,6 +5713,14 @@ html[data-low-power="1"] .ds-crt-zap {
     gap: 8px;
   }
 
+  .ck-prompt-card.is-expanded > .ck-prompt-card-top .ck-round-active-head {
+    display: flex;
+    width: 100%;
+    min-height: 36px;
+    padding: 4px 2px;
+    margin: 0;
+  }
+
   .ck-prompt-card.is-expanded > .ck-prompt-card-body {
     padding: 12px 12px 14px;
   }
@@ -5767,6 +5793,13 @@ html[data-low-power="1"] .ds-crt-zap {
   }
 
   .ck-prompt-card.collapsed .ck-round-edit-btn {
+    min-height: 28px;
+    padding: 2px 9px;
+    font-size: 14px;
+    margin-right: auto;
+  }
+
+  .ck-prompt-card.is-expanded .ck-round-collapse-btn {
     min-height: 28px;
     padding: 2px 9px;
     font-size: 14px;
@@ -10355,6 +10388,10 @@ html[data-low-power="1"] .pf-root .ds-edge.danger {
   .ds-missed-chip,
   .ds-missed-trap-btn {
     min-width: 44px;
+    min-height: 44px;
+  }
+
+  .ck-round-active-head {
     min-height: 44px;
   }
 }

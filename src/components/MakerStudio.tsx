@@ -44,7 +44,7 @@ interface UndoToastState {
   message: string;
   snapshot: DiveConfig;
   prevTemplateId: string;
-  prevExpandedIdx: number;
+  prevExpandedIdx: number | null;
   prevBulkDrafts: Record<string, string>;
   prevDirty: boolean;
   prevDirtyPromptIds: Record<string, boolean>;
@@ -77,7 +77,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     }
     return createBlankDiveConfig(1);
   });
-  const [expandedPromptIdx, setExpandedPromptIdx] = useState(0);
+  const [expandedPromptIdx, setExpandedPromptIdx] = useState<number | null>(0);
   const [showAllAnswersByPrompt, setShowAllAnswersByPrompt] = useState<Record<string, boolean>>({});
   const [editingNoteTarget, setEditingNoteTarget] = useState<{ promptId: string; ansIdx: number } | null>(null);
   const [editorTabByPrompt, setEditorTabByPrompt] = useState<Record<string, 'quick' | 'pro'>>({});
@@ -487,7 +487,11 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     setLastUndoBackup(null);
     setConfig(structuredClone(entry.snapshot));
     setActiveTemplateId(entry.prevTemplateId);
-    setExpandedPromptIdx(Math.min(entry.prevExpandedIdx, Math.max(0, entry.snapshot.prompts.length - 1)));
+    setExpandedPromptIdx(
+      entry.prevExpandedIdx === null
+        ? null
+        : Math.min(entry.prevExpandedIdx, Math.max(0, entry.snapshot.prompts.length - 1))
+    );
     setBulkDrafts(entry.prevBulkDrafts);
     setHasDirtyEdits(entry.prevDirty);
     setDirtyPromptIds(entry.prevDirtyPromptIds);
@@ -564,6 +568,11 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
       next.prompts[idx] = { ...next.prompts[idx], ...patch };
       return next;
     });
+  }
+
+  function togglePromptExpanded(idx: number) {
+    setExpandedPromptIdx((cur) => (cur === idx ? null : idx));
+    setEditingNoteTarget(null);
   }
 
   function focusPromptRound(
@@ -722,11 +731,12 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
       });
     }
     setEditingNoteTarget(null);
-    if (expandedPromptIdx >= nextLen) {
-      setExpandedPromptIdx(Math.max(0, nextLen - 1));
-    } else if (expandedPromptIdx > idx) {
-      setExpandedPromptIdx((cur) => Math.max(0, cur - 1));
-    }
+    setExpandedPromptIdx((cur) => {
+      if (cur === null) return null;
+      if (cur >= nextLen) return Math.max(0, nextLen - 1);
+      if (cur > idx) return Math.max(0, cur - 1);
+      return cur;
+    });
   }
 
   function removePromptCard(idx: number) {
@@ -749,11 +759,11 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
       next.prompts.splice(target, 0, item);
       return next;
     });
-    if (expandedPromptIdx === idx) {
-      setExpandedPromptIdx(target);
-    } else if (expandedPromptIdx === target) {
-      setExpandedPromptIdx(idx);
-    }
+    setExpandedPromptIdx((cur) => {
+      if (cur === idx) return target;
+      if (cur === target) return idx;
+      return cur;
+    });
   }
 
   function addSingleAnswer(promptIdx: number) {
@@ -1606,11 +1616,9 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                 key={rp.id}
                 type="button"
                 class={`ck-round-pill-tab ${expandedPromptIdx === rIdx ? 'is-active' : ''}`}
-                aria-pressed={expandedPromptIdx === rIdx}
-                onClick={() => {
-                  setExpandedPromptIdx(rIdx);
-                  setEditingNoteTarget(null);
-                }}
+                aria-expanded={expandedPromptIdx === rIdx}
+                aria-controls={expandedPromptIdx === rIdx ? `${uid}-round-body-${rp.id}` : undefined}
+                onClick={() => togglePromptExpanded(rIdx)}
               >
                 <span>R{rIdx + 1}</span>
                 {emptyWarn && <span class="ck-round-pill-dot" aria-hidden="true" />}
@@ -1648,10 +1656,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                       type="button"
                       class="ck-round-summary-btn"
                       aria-expanded={false}
-                      onClick={() => {
-                        setExpandedPromptIdx(idx);
-                        setEditingNoteTarget(null);
-                      }}
+                      onClick={() => togglePromptExpanded(idx)}
                     >
                       <Icon name="chevronRight" size={14} class="ck-round-chevron" />
                       <span class="ck-round-badge">ROUND {idx + 1}</span>
@@ -1682,10 +1687,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                         type="button"
                         class="ck-round-edit-btn"
                         aria-label={`Expand Round ${idx + 1}`}
-                        onClick={() => {
-                          setExpandedPromptIdx(idx);
-                          setEditingNoteTarget(null);
-                        }}
+                        onClick={() => togglePromptExpanded(idx)}
                       >
                         EDIT
                       </button>
@@ -1737,7 +1739,15 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                 aria-label={`Round ${idx + 1} (editing)`}
               >
                 <div class="ck-prompt-card-top">
-                  <div class="ck-round-active-head">
+                  <button
+                    type="button"
+                    class="ck-round-active-head"
+                    aria-expanded={true}
+                    aria-controls={`${uid}-round-body-${p.id}`}
+                    aria-label={`Collapse Round ${idx + 1}`}
+                    title={`Collapse Round ${idx + 1}`}
+                    onClick={() => togglePromptExpanded(idx)}
+                  >
                     <Icon name="chevronDown" size={15} class="ck-round-chevron is-open" />
                     <span class="ck-round-badge is-active">ROUND {idx + 1}</span>
                     <span class="ck-round-editing-tag">
@@ -1745,7 +1755,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                       EDITING
                     </span>
                     <span class="ck-round-count-meta">{p.answers.length} ANSWERS</span>
-                  </div>
+                  </button>
                   <div class="ck-prompt-card-tools">
                     <label for={`${uid}-pack-${p.id}`} class="visually-hidden">
                       Pre-fill Round {idx + 1} from 15 graded word packs
@@ -1765,6 +1775,17 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                         </option>
                       ))}
                     </select>
+
+                    <button
+                      type="button"
+                      class="ck-round-edit-btn ck-round-collapse-btn"
+                      aria-expanded={true}
+                      aria-controls={`${uid}-round-body-${p.id}`}
+                      aria-label={`Collapse Round ${idx + 1}`}
+                      onClick={() => togglePromptExpanded(idx)}
+                    >
+                      HIDE
+                    </button>
 
                     <button
                       type="button"
@@ -1797,7 +1818,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                   </div>
                 </div>
 
-                <div class="ck-prompt-card-body">
+                <div id={`${uid}-round-body-${p.id}`} class="ck-prompt-card-body">
                   <div class="ck-field">
                     <label for={`${uid}-q-${p.id}`} class="ck-field-label">
                       PROMPT QUESTION
