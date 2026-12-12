@@ -1,4 +1,5 @@
 ---
+import { SUPPORT_CTA_FOOTER, SUPPORT_URL } from '../config/support.ts';
 ---
 
 <footer class="site-footer">
@@ -9,6 +10,17 @@
         <p>
           Free retro deep-sea Custom Krillion Maker with 4-stage Smart Autocorrect, Answer Notes, 6-char short links,
           and our 9:16 Promo Reel Studio. Built for mobile gifts, campus clubs, teachers, and Discord friends.
+        </p>
+        <p class="ck-footer-support-wrap">
+          <a
+            href={SUPPORT_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="ck-support-btn ck-support-footer-btn"
+            data-support-placement="footer"
+          >
+            {SUPPORT_CTA_FOOTER}
+          </a>
         </p>
       </div>
 

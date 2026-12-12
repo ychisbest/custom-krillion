@@ -10489,5 +10489,79 @@ html[data-low-power="1"] .pf-root .ds-edge.danger {
   max-width: 100%;
 }
 
+/* Buy Me a Coffee support placements */
+.ck-support-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: rgba(10, 21, 35, 0.92);
+  border: 1px solid rgba(255, 209, 102, 0.38);
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+.ck-support-strip.is-compact {
+  margin-top: 10px;
+  padding: 10px 12px;
+}
+
+.ck-support-copy {
+  flex: 1 1 220px;
+  font-size: 16px;
+  line-height: 1.32;
+  color: #dbe8fd;
+  text-align: left;
+}
+
+.ck-support-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  max-width: 100%;
+  padding: 8px 14px;
+  background: #ffd166;
+  color: #071321 !important;
+  border: 2px solid #ffe699;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none !important;
+  cursor: pointer;
+  transition: transform 80ms steps(2), filter 120ms ease;
+}
+
+.ck-support-btn:hover,
+.ck-support-btn:focus-visible {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.ck-footer-support-wrap {
+  margin-top: 12px;
+}
+
+.ck-support-footer-btn {
+  font-size: 14px;
+  min-height: 38px;
+}
+
+@media (max-width: 480px) {
+  .ck-support-strip {
+    justify-content: flex-start;
+  }
+
+  .ck-support-btn {
+    width: 100%;
+  }
+}
+
 
 

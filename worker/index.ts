@@ -194,6 +194,7 @@ const MIRROR_EVENTS = new Set([
   'puffer_matchmake',
   'puffer_override',
   'puffer_invite_copy',
+  'support_click',
 ]);
 
 let schemaReady = false;
@@ -1545,14 +1546,33 @@ async function runScheduledMaintenance(env: Env): Promise<void> {
   }
 }
 
+const CANONICAL_301_REDIRECTS: Record<string, string> = {
+  '/templates/tiktok-reel': '/reel-studio/',
+  '/lawkrillion': '/law-krillion/',
+  '/munkrillion': '/mun-krillion/',
+  '/medkrillion': '/medical-krillion/',
+  '/medicalkrillion': '/medical-krillion/',
+  '/sciencekrillion': '/science-krillion/',
+  '/sportskrillion': '/sports-krillion/',
+  '/minecraftkrillion': '/minecraft-krillion/',
+  '/geographykrillion': '/geography-krillion/',
+  '/geokrillion': '/geography-krillion/',
+  '/krilliondiscord': '/discord/',
+};
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const pathname = url.pathname;
 
     // 0. Canonical 301 Redirects
-    if (pathname === '/templates/tiktok-reel' || pathname === '/templates/tiktok-reel/') {
-      return Response.redirect(`${url.origin}/reel-studio/`, 301);
+    if (request.method === 'GET' || request.method === 'HEAD') {
+      const normalizedRedirectKey =
+        pathname.length > 1 ? pathname.replace(/\/+$/, '').toLowerCase() : pathname;
+      const canonicalTarget = CANONICAL_301_REDIRECTS[normalizedRedirectKey];
+      if (canonicalTarget) {
+        return Response.redirect(`${url.origin}${canonicalTarget}${url.search}`, 301);
+      }
     }
 
     // 0a. AdSense UGC Isolation: redirect /puffer-party*/?dive=* directly to noindex ad-free /p/?dive=*

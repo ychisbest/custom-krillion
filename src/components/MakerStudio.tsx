@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { SUPPORT_CTA_SHORT, SUPPORT_URL } from '../config/support.ts';
 import { createBlankDiveConfig, SCENARIO_TEMPLATES, WORD_PACKS } from '../data/packs.ts';
 import { getVerticalDeck } from '../data/verticalDecks.ts';
 import { trackEvent } from '../lib/analytics.ts';
@@ -2461,6 +2462,24 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
               </div>
             </div>
           </details>
+
+          <div class="ck-support-strip">
+            <span class="ck-support-copy">Free &amp; ad-free for classes, clubs &amp; trivia nights.</span>
+            <a
+              href={SUPPORT_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="ck-support-btn"
+              onClick={() =>
+                trackEvent('support_click', {
+                  placement: 'maker_publish',
+                  dive_id: editingDiveId || '',
+                })
+              }
+            >
+              {SUPPORT_CTA_SHORT}
+            </a>
+          </div>
 
           <div class="ck-dialog-actions-end">
             <form method="dialog">

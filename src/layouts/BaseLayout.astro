@@ -314,6 +314,12 @@ const schemas = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
         document.addEventListener(
           'click',
           function (ev) {
+            var supportEl = ev.target && ev.target.closest ? ev.target.closest('[data-support-placement]') : null;
+            if (supportEl) {
+              var placement = supportEl.getAttribute('data-support-placement') || 'unknown';
+              enqueue('support_click', { placement: placement });
+              return;
+            }
             var t = ev.target && ev.target.closest ? ev.target.closest('[data-track-click]') : null;
             if (!t) return;
             var label = t.getAttribute('data-track-click') || '';

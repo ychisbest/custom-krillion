@@ -1,5 +1,6 @@
 ---
 import OceanVisuals from '../../components/OceanVisuals.astro';
+import { SUPPORT_CTA_SHORT, SUPPORT_URL } from '../../config/support.ts';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 
 const title = 'About CustomKrillion.com – Independent Custom Krillion Toolkit';
@@ -146,6 +147,21 @@ const jsonLd = [
         paywalls, select editorial and studio pages may display clearly separated advertising once review policies are
         satisfied—never inside our vertical video recorder or error screens.
       </p>
+      <div class="ck-support-strip">
+        <span class="ck-support-copy">
+          Prefer to help directly? Voluntary $3 Buy Me a Coffee support helps cover Cloudflare edge hosting and keeps
+          classroom decks free.
+        </span>
+        <a
+          href={SUPPORT_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="ck-support-btn"
+          data-support-placement="about"
+        >
+          {SUPPORT_CTA_SHORT}
+        </a>
+      </div>
       <p>
         Questions, pack corrections, copyright requests, and partnership notes can be sent anytime via our{' '}
         <a href="/contact/">Contact page</a> or emailed directly to{' '}

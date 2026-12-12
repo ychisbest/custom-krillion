@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
+import { SUPPORT_CTA_SHORT, SUPPORT_URL } from '../config/support.ts';
 import { trackEvent } from '../lib/analytics.ts';
 import { abyssalAudio } from '../lib/audio.ts';
 import { formatViralNoEchoCallout, renderResultCardPng } from '../lib/canvasCard.ts';
@@ -2746,6 +2747,25 @@ export default function DivePlayer({
                   </div>
                 </div>
               )}
+
+              <div class="ck-support-strip is-compact">
+                <span class="ck-support-copy">Enjoyed this dive? Help keep CustomKrillion free &amp; fast.</span>
+                <a
+                  href={SUPPORT_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="ck-support-btn"
+                  onClick={() =>
+                    trackEvent('support_click', {
+                      placement: 'dive_done',
+                      mode: playerMode,
+                      dive_id: diveCode || '',
+                    })
+                  }
+                >
+                  {SUPPORT_CTA_SHORT}
+                </a>
+              </div>
             </div>
           </div>
         );
