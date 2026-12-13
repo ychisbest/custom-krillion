@@ -3286,12 +3286,26 @@ export default function PufferPartyStage({
             <div class="pf-lobby-inner">
               <div class="ds-intro-meta">
                 <span class="pf-seats-line">
-                  SEATS <b>{snapshot.players.length}/{snapshot.rules.maxPlayers}</b> · QUEUED ROUNDS:{' '}
-                  <b>{snapshot.lobbyPrompts?.length || 1}</b>
+                  SEATS <b>{snapshot.players.length}/{snapshot.rules.maxPlayers}</b> ·{' '}
+                  {mode === 'live' && snapshot.players.length <= 1 ? (
+                    <b>SHARE LINK SO FRIENDS CAN JOIN</b>
+                  ) : (
+                    <>
+                      QUEUED ROUNDS: <b>{snapshot.lobbyPrompts?.length || 1}</b>
+                    </>
+                  )}
                 </span>
                 <div class="pf-meta-btns">
-                  <button type="button" class="pf-invite" onClick={handleCopyInvite}>
-                    {inviteCopied ? 'INVITE COPIED ✓' : `COPY /P/${snapshot.code.toUpperCase()}`}
+                  <button
+                    type="button"
+                    class={mode === 'live' && snapshot.players.length <= 1 ? 'pf-mini-action is-cyan' : 'pf-invite'}
+                    onClick={handleCopyInvite}
+                  >
+                    {inviteCopied
+                      ? 'INVITE COPIED ✓'
+                      : mode === 'live' && snapshot.players.length <= 1
+                        ? `1. COPY INVITE /P/${snapshot.code.toUpperCase()}`
+                        : `COPY /P/${snapshot.code.toUpperCase()}`}
                   </button>
                   {isHost && (
                     <button

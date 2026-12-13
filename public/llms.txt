@@ -24,6 +24,8 @@
 - `https://customkrillion.com/medical-krillion/` — Playable 5-Round Medical, Anatomy & Pharmacology Krillion Edition
 - `https://customkrillion.com/law-krillion/` — Playable 5-Round Law Krillion Edition (Tortsillion, Crimillion, Cases, Latin Maxims & A-Level Law)
 - `https://customkrillion.com/science-krillion/` — Playable 5-Round Science Krillion Edition (Physics Units/Laws, Elements, Biology & Space)
+- `https://customkrillion.com/biology-krillion/` — Playable 5-Round Biology Krillion Edition (Organelles, Anatomy, Genetics, Ecology & Bio Pioneers)
+- `https://customkrillion.com/history-krillion/` — Playable 5-Round History Krillion Edition (Empires, Treaties, Revolutions, Figures & Battles)
 - `https://customkrillion.com/mun-krillion/` — Playable 5-Round MUN Krillion (MUNkrillion) Model UN Diplomacy Edition
 - `https://customkrillion.com/sports-krillion/` — Playable 5-Round Multi-Sport, Legends & Stadium Krillion Edition
 - `https://customkrillion.com/geography-krillion/` — Playable 5-Round World Countries, Capitals, Rivers & Islands Krillion Edition

@@ -82,7 +82,9 @@ export function classifyRouteGroup(rawPath: string): RouteGroup {
     p === '/minecraft-krillion/' ||
     p === '/mun-krillion/' ||
     p === '/law-krillion/' ||
-    p === '/science-krillion/'
+    p === '/science-krillion/' ||
+    p === '/biology-krillion/' ||
+    p === '/history-krillion/'
   ) {
     return 'vertical';
   }

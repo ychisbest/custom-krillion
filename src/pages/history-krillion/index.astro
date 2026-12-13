@@ -1,0 +1,72 @@
+---
+import VerticalEditionPage from '../../components/VerticalEditionPage.astro';
+
+const title = 'History Krillion – Play World, Empires & Treaties Trivia Free';
+const description =
+  'Play History Krillion free across 5 world & US history rounds: empires, landmark treaties, revolutions, leaders & turning-point battles. Play or remix free.';
+
+const overviewParagraphs = [
+  'History Krillion puts AP World History, AP US History, European history, and classic quiz-bowl recall into five fast 25-second ocean plunges. Whether you want a 3-minute bell-ringer for class, trivia night prep with friends, or a history krillion edition focused strictly on civilizations, charters, movements, figures, and decisive battles, every round launches free right in your browser.',
+  'Standard multiple-choice dates barely test real memory—and on Krillion’s depth scale, obvious front-of-textbook answers like Roman Empire, Ancient Egypt, Magna Carta, Declaration of Independence, American Revolution, George Washington, and Battle of Gettysburg earn only +10 Plankton points. Pushing past 3,800m Titanic depth into +90 Deep Cut and +120 One in a Krillion territory calls for deeper historical recall like the Kushan Empire, Cyrus Cylinder, Golden Bull of 1356, Tanzimat, Ibn Battuta, Empress Theodora, and the Battle of Adwa.',
+  'Built for fast keyboard and phone typing under a live clock, Smart Autocorrect recognizes common shorthands and variations including USSR for Soviet Union, WWI/WW1 and WWII/WW2, Normandy for D-Day, Napoleon for Napoleon Bonaparte, missing connector words like "Treaty Versailles" for "Treaty of Versailles", and minor typos across multi-word historical names.',
+];
+
+const tips = [
+  {
+    title: 'Use Common Shorthands Under the 25-Second Timer',
+    body: 'Short on time? Answers accept authentic equivalents including USSR, WWI, WWII, Normandy, Rome, Constitution, and Napoleon alongside missing articles or "of" connectors on long treaty names.',
+  },
+  {
+    title: 'Jump Past the Intro-Chapter Civilization Picks',
+    body: 'Ancient Greece, British Empire, French Revolution, and Pearl Harbor trigger almost immediately in every class. Dig into regional empires and turning points like Songhai, Aksumite Empire, Peace of Westphalia, or Battle of Talas for +90 to +120 depth.',
+  },
+  {
+    title: 'Run Quick AP World or APUSH Review Warm-Ups',
+    body: 'Launch History Krillion directly on your classroom screen, or click Customize in Maker to focus all rounds on one unit—such as Cold War Treaties, Enlightenment Thinkers, or Early Modern Maritime Empires.',
+  },
+  {
+    title: 'Promote Student Answers With Maker Edit Tokens',
+    body: 'When students enter valid niche answers that were not on the starter sheet, open your Maker Edit Link after the round to promote any missed phrase cleanly into Rare or One in a Krillion.',
+  },
+];
+
+const faqs = [
+  {
+    q: 'Are abbreviations like WWI, WWII, and USSR or partial names accepted in History Krillion?',
+    a: 'Yes. Smart Autocorrect accepts WWI/WW1, WWII/WW2, USSR, Rome, Egypt, Greece, Napoleon, Constitution, and stripped connectors like "treaty versailles" or "the magna carta" automatically.',
+  },
+  {
+    q: 'Which eras and regions does History Krillion cover?',
+    a: 'Across its five rounds, the deck spans global ancient and medieval empires (including Kushan, Aksumite, Srivijaya, Han, Ottoman, and Mali), constitutional charters and treaties, global revolutions, pivotal figures, and decisive battles across every continent.',
+  },
+  {
+    q: 'Can AP World, APUSH, or IB teachers customize the rounds for specific periods?',
+    a: 'Yes! Click Customize All 5 Rounds in Maker to edit any prompt, load your syllabus terms via Bulk Paste Lines, switch timers to 40s or Untimed, and share one clean 6-character /d/ link with no student accounts.',
+  },
+  {
+    q: 'Does Smart Autocorrect keep numbers strict on numbered wars and centuries?',
+    a: 'Yes. While letter typos in multi-word titles like "Treaty of Versailes" are forgiven, numbers stay strictly guarded so World War 1 and World War 2 never cross-match by mistake.',
+  },
+  {
+    q: 'How can groups play History Krillion head-to-head in real time?',
+    a: 'Launch Puffer Party live from any deck or Maker project and copy the /p/ room invite link to race classmates or club friends in real time with bots or human seats.',
+  },
+];
+---
+
+<VerticalEditionPage
+  deckId="history-krillion"
+  title={title}
+  description={description}
+  disclaimerBanner={{
+    heading: 'World & US History Classroom Edition',
+    body: 'Built for AP World, APUSH, European History & quiz-bowl practice with global primary-source and civilization breadth.',
+  }}
+  overviewHeading="Global Empires, Treaties & Turning Points Under a 25-Second Dive"
+  overviewParagraphs={overviewParagraphs}
+  roundTableCaption="History Krillion · All 5 Civilizations, Treaties & Battles Rounds"
+  tipsHeading="How to Reach Deep-Cut History Picks & Customize for Class"
+  tips={tips}
+  faqHeading="History Krillion FAQ"
+  faqs={faqs}
+/>

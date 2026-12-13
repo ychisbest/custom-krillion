@@ -94,6 +94,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   const [ownedCsvStatus, setOwnedCsvStatus] = useState('');
 
   const [publishing, setPublishing] = useState(false);
+  const publishInFlightRef = useRef(false);
   const [publishedUrl, setPublishedUrl] = useState('');
   const [privateEditUrl, setPrivateEditUrl] = useState('');
   const [publishStorage, setPublishStorage] = useState<'d1' | 'fallback_hash'>('d1');
@@ -604,16 +605,31 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
 
   function commitPendingQuickAnswers(sourceConfig: DiveConfig): DiveConfig {
     let changed = false;
+    const dirtiedIds: Record<string, boolean> = {};
     const nextPrompts = sourceConfig.prompts.map((p) => {
+      let nextAnswers = p.answers;
+      let promptChanged = false;
+      const rawBulk = (bulkDrafts[p.id] || '').trim();
+      if (nextAnswers.length === 0 && rawBulk) {
+        const parsedBulk = parseBulkAnswers(rawBulk);
+        if (parsedBulk.length > 0) {
+          nextAnswers = parsedBulk;
+          promptChanged = true;
+        }
+      }
       const pendingText = (newAnsText[p.id] || '').trim();
-      if (!pendingText) return p;
+      if (pendingText) {
+        const tier = newAnsTier[p.id] || 'rare';
+        const note = (newAnsNote[p.id] || '').trim().slice(0, 60);
+        nextAnswers = [
+          { text: pendingText, tier, ...(note ? { note } : {}) },
+          ...nextAnswers.filter((a) => a.text.toLowerCase() !== pendingText.toLowerCase()),
+        ];
+        promptChanged = true;
+      }
+      if (!promptChanged) return p;
       changed = true;
-      const tier = newAnsTier[p.id] || 'rare';
-      const note = (newAnsNote[p.id] || '').trim().slice(0, 60);
-      const nextAnswers: AnswerEntry[] = [
-        { text: pendingText, tier, ...(note ? { note } : {}) },
-        ...p.answers.filter((a) => a.text.toLowerCase() !== pendingText.toLowerCase()),
-      ];
+      dirtiedIds[p.id] = true;
       return { ...p, answers: nextAnswers };
     });
 
@@ -623,13 +639,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     markFirstEdit('answer_add');
     setHasDirtyEdits(true);
     setConfig(nextConfig);
-    setDirtyPromptIds((prev) => {
-      const next = { ...prev };
-      for (const p of sourceConfig.prompts) {
-        if ((newAnsText[p.id] || '').trim()) next[p.id] = true;
-      }
-      return next;
-    });
+    setDirtyPromptIds((prev) => ({ ...prev, ...dirtiedIds }));
     setNewAnsText((prev) => {
       const next = { ...prev };
       for (const p of sourceConfig.prompts) {
@@ -977,6 +987,8 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   }
 
   async function publishDiveConfig(targetConfig: DiveConfig, opts?: { trimmedEmpty?: number }) {
+    if (publishInFlightRef.current) return;
+    publishInFlightRef.current = true;
     const totalAnswers = targetConfig.prompts.reduce((sum, p) => sum + p.answers.length, 0);
     const hasNotes = targetConfig.prompts.some((p) => p.answers.some((a) => Boolean(a.note)));
     const isUpdate = Boolean(editingDiveId && editingToken);
@@ -1125,12 +1137,14 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
       });
       await openMakerShareModal(nextPublishedUrl);
     } finally {
+      publishInFlightRef.current = false;
       setPublishing(false);
     }
   }
 
   async function handlePublish(e: Event) {
     e.preventDefault();
+    if (publishInFlightRef.current || publishing) return;
     setPublishError('');
     setIncompleteRoundIndices([]);
 
@@ -1188,7 +1202,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   }
 
   async function handleTrimEmptyAndPublish() {
-    if (publishing) return;
+    if (publishInFlightRef.current || publishing) return;
     setPublishError('');
     setIncompleteRoundIndices([]);
     const workingConfig = commitPendingQuickAnswers(config);
@@ -2267,7 +2281,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
               <p class="ck-error-banner-text">{publishError}</p>
               {firstInvalidIdx !== -1 && (
                 <div class="ck-error-actions">
-                  {validCount > 0 && (
+                  {validCount > 0 ? (
                     <button
                       type="button"
                       class="btn-cyan ck-btn-compact"
@@ -2275,6 +2289,20 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                       onClick={handleTrimEmptyAndPublish}
                     >
                       {dropLabel}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      class="btn-cyan ck-btn-compact"
+                      disabled={publishing}
+                      onClick={() => {
+                        const starter = SCENARIO_TEMPLATES.find((t) => t.id !== 'blank') || SCENARIO_TEMPLATES[0];
+                        if (starter) performApplyScenarioTemplate(starter.id);
+                        setPublishError('');
+                        setIncompleteRoundIndices([]);
+                      }}
+                    >
+                      LOAD STARTER DECK →
                     </button>
                   )}
                   <button

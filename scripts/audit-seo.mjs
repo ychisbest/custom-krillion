@@ -19,6 +19,8 @@ const EXPECTED_PUBLIC_URLS = [
   `${SITE}/medical-krillion/`,
   `${SITE}/law-krillion/`,
   `${SITE}/science-krillion/`,
+  `${SITE}/biology-krillion/`,
+  `${SITE}/history-krillion/`,
   `${SITE}/mun-krillion/`,
   `${SITE}/sports-krillion/`,
   `${SITE}/geography-krillion/`,

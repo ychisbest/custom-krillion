@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { inflateSync } from 'node:zlib';
+import type { AnswerEntry } from '../src/lib/types.ts';
 import { createBlankDiveConfig, WORD_PACKS, SCENARIO_TEMPLATES, REEL_PRESETS } from '../src/data/packs.ts';
 import { PUFFER_PACKS, diveConfigToPufferPacks } from '../src/data/pufferPacks.ts';
 import { VERTICAL_DECK_LIST, getVerticalDeck } from '../src/data/verticalDecks.ts';
@@ -187,13 +188,15 @@ assert.equal(classifyRouteGroup('/minecraft-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/mun-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/law-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/science-krillion/'), 'vertical');
+assert.equal(classifyRouteGroup('/biology-krillion/'), 'vertical');
+assert.equal(classifyRouteGroup('/history-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/about/'), 'legal');
 assert.equal(classifyRouteGroup('/contact/'), 'legal');
 assert.equal(classifyRouteGroup('/privacy-policy/'), 'legal');
 assert.equal(classifyRouteGroup('/terms/'), 'legal');
 
 // 10. Curated vertical decks structure & domain matcher checks
-assert.equal(VERTICAL_DECK_LIST.length, 7);
+assert.equal(VERTICAL_DECK_LIST.length, 9);
 for (const deck of VERTICAL_DECK_LIST) {
   assert.equal(deck.dive.prompts.length, 5, `${deck.id} must have 5 prompts`);
   for (const prompt of deck.dive.prompts) {
@@ -239,6 +242,17 @@ assert.equal(matchGuessAgainstAnswers('yb', sciDeck.dive.prompts[0].answers, 'sm
 assert.equal(matchGuessAgainstAnswers('hz', sciDeck.dive.prompts[1].answers, 'smart').entry?.text, 'Hertz');
 assert.equal(matchGuessAgainstAnswers('barn', sciDeck.dive.prompts[1].answers, 'smart').entry?.tier, 'krillion');
 assert.equal(matchGuessAgainstAnswers("noether's theorem", sciDeck.dive.prompts[4].answers, 'smart').entry?.tier, 'krillion');
+
+const bioDeck = getVerticalDeck('biology-krillion')!;
+assert.equal(matchGuessAgainstAnswers('dna', bioDeck.dive.prompts[0].answers, 'smart').entry?.text, 'Deoxyribonucleic acid');
+assert.equal(matchGuessAgainstAnswers('rubisco', bioDeck.dive.prompts[0].answers, 'smart').entry?.tier, 'krillion');
+assert.equal(matchGuessAgainstAnswers('sa node', bioDeck.dive.prompts[1].answers, 'smart').entry?.text, 'Sinoatrial Node');
+
+const histDeck = getVerticalDeck('history-krillion')!;
+assert.equal(matchGuessAgainstAnswers('ussr', histDeck.dive.prompts[0].answers, 'smart').entry?.text, 'Soviet Union');
+assert.equal(matchGuessAgainstAnswers('treaty versailles', histDeck.dive.prompts[1].answers, 'smart').entry?.text, 'Treaty of Versailles');
+assert.equal(matchGuessAgainstAnswers('ww2', histDeck.dive.prompts[2].answers, 'smart').entry?.text, 'World War II');
+assert.equal(matchGuessAgainstAnswers('battle of adwa', histDeck.dive.prompts[4].answers, 'smart').entry?.tier, 'krillion');
 assert.equal(classifyTrafficSource('', 'TikTok_Bio', 'customkrillion.com'), 'tiktok_bio');
 assert.equal(classifyTrafficSource('https://www.reddit.com/r/Krillion/', '', 'customkrillion.com'), 'reddit');
 assert.equal(classifyTrafficSource('https://customkrillion.com/prompts/', '', 'www.customkrillion.com'), 'internal');
@@ -1575,6 +1589,65 @@ assert.equal(
   assert.equal('hotBurst' in mixedBuckets, true);
   assert.equal('hotHourly' in mixedBuckets, true);
   assert.equal(Object.keys(mixedBuckets).length, 2);
+}
+
+// ---------------------------------------------------------------------------
+// Academic abbreviations, stop-article strip & multi-word typo tolerance
+// ---------------------------------------------------------------------------
+{
+  const bioHistoryAnswers: AnswerEntry[] = [
+    { text: 'Deoxyribonucleic acid', tier: 'krillion' },
+    { text: 'Endoplasmic Reticulum', tier: 'rare' },
+    { text: 'United States', tier: 'plankton' },
+    { text: 'World War II', tier: 'too_clever' },
+    { text: 'Treaty of Versailles', tier: 'schooler' },
+    { text: 'Magna Carta', tier: 'schooler' },
+    { text: 'iPhone 16', tier: 'plankton' },
+  ];
+
+  // Puffer Party non-strict universal equivalents (2-3 letter abbreviations + duplicate check)
+  const used = new Set<string>();
+  const dnaHit = matchPufferGuess('DNA', bioHistoryAnswers, used, false);
+  assert.equal(dnaHit.status, 'hit');
+  assert.equal(dnaHit.entry?.text, 'Deoxyribonucleic acid');
+  used.add(dnaHit.canonical);
+  assert.equal(matchPufferGuess('dna', bioHistoryAnswers, used, false).status, 'duplicate');
+
+  const usaHit = matchPufferGuess('USA', bioHistoryAnswers, used, false);
+  assert.equal(usaHit.status, 'hit');
+  assert.equal(usaHit.entry?.text, 'United States');
+
+  const ww2Hit = matchPufferGuess('ww2', bioHistoryAnswers, used, false);
+  assert.equal(ww2Hit.status, 'hit');
+  assert.equal(ww2Hit.entry?.text, 'World War II');
+
+  // Strict mode rejects un-aliased universal equivalent
+  assert.equal(matchPufferGuess('dna', bioHistoryAnswers, new Set(), true).status, 'miss');
+
+  // Solo dive smart matching: stop-articles + conservative multi-word per-word typos
+  const magna = matchGuessAgainstAnswers('the magna carta', bioHistoryAnswers, 'smart');
+  assert.equal(magna.matched, true);
+  assert.equal(magna.entry?.text, 'Magna Carta');
+
+  const versaillesNoOf = matchGuessAgainstAnswers('treaty versailles', bioHistoryAnswers, 'smart');
+  assert.equal(versaillesNoOf.matched, true);
+  assert.equal(versaillesNoOf.entry?.text, 'Treaty of Versailles');
+
+  const versaillesTypo = matchGuessAgainstAnswers('trety of versailes', bioHistoryAnswers, 'smart');
+  assert.equal(versaillesTypo.matched, true);
+  assert.equal(versaillesTypo.entry?.text, 'Treaty of Versailles');
+
+  const dnaTypo = matchGuessAgainstAnswers('deoxyribonuclic acid', bioHistoryAnswers, 'smart');
+  assert.equal(dnaTypo.matched, true);
+  assert.equal(dnaTypo.entry?.text, 'Deoxyribonucleic acid');
+
+  const erMultiTypo = matchGuessAgainstAnswers('endoplsmic reticlum', bioHistoryAnswers, 'smart');
+  assert.equal(erMultiTypo.matched, true);
+  assert.equal(erMultiTypo.entry?.text, 'Endoplasmic Reticulum');
+
+  // Numeric & short-word guardrails stay strict
+  assert.equal(matchGuessAgainstAnswers('iPhone 14', bioHistoryAnswers, 'smart').matched, false);
+  assert.equal(matchGuessAgainstAnswers('World War One', bioHistoryAnswers, 'smart').matched, false);
 }
 
 console.log('✅ All CustomKrillion core engine tests passed!');

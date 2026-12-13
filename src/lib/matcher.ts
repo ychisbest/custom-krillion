@@ -209,7 +209,86 @@ const UNIVERSAL_EQUIVALENTS: Record<string, string[]> = {
   la: ['los angele'],
   dc: ['washington dc', 'washington d c'],
   psl: ['pumpkin spice latte'],
+  dna: ['deoxyribonucleic acid'],
+  'deoxyribonucleic acid': ['dna'],
+  rna: ['ribonucleic acid'],
+  'ribonucleic acid': ['rna'],
+  atp: ['adenosine triphosphate'],
+  'adenosine triphosphate': ['atp'],
+  mitochondrion: ['mitochondria'],
+  mitochondria: ['mitochondrion'],
+  golgi: ['golgi apparatus', 'golgi body'],
+  er: ['endoplasmic reticulum'],
+  'endoplasmic reticulum': ['er'],
+  ww1: ['world war i', 'world war 1', 'world war one', 'first world war', 'wwi'],
+  wwi: ['world war i', 'world war 1', 'world war one', 'first world war', 'ww1'],
+  'world war 1': ['world war i', 'world war one', 'first world war', 'wwi', 'ww1'],
+  'world war i': ['world war 1', 'world war one', 'first world war', 'wwi', 'ww1'],
+  'world war one': ['world war i', 'world war 1', 'first world war', 'wwi', 'ww1'],
+  'first world war': ['world war i', 'world war 1', 'world war one', 'wwi', 'ww1'],
+  ww2: ['world war ii', 'world war 2', 'world war two', 'second world war', 'wwii'],
+  wwii: ['world war ii', 'world war 2', 'world war two', 'second world war', 'ww2'],
+  'world war 2': ['world war ii', 'world war two', 'second world war', 'wwii', 'ww2'],
+  'world war ii': ['world war 2', 'world war two', 'second world war', 'wwii', 'ww2'],
+  'world war two': ['world war ii', 'world war 2', 'second world war', 'wwii', 'ww2'],
+  'second world war': ['world war ii', 'world war 2', 'world war two', 'wwii', 'ww2'],
+  ussr: ['soviet union'],
+  'soviet union': ['ussr'],
+  un: ['united nation'],
+  'united nation': ['un'],
+  eu: ['european union'],
+  'european union': ['eu'],
+  nato: ['north atlantic treaty organization'],
+  'north atlantic treaty organization': ['nato'],
 };
+
+const STOP_ARTICLE_SET = new Set(['the', 'a', 'an', 'of']);
+
+function stripStopArticles(norm: string): string {
+  return norm
+    .split(' ')
+    .filter((w) => w && !STOP_ARTICLE_SET.has(w))
+    .join(' ');
+}
+
+function findUniversalEquivalentMatch(guessSing: string, entries: AnswerEntry[]): AnswerEntry | null {
+  const eqTargets = UNIVERSAL_EQUIVALENTS[guessSing];
+  if (!eqTargets) return null;
+  for (const entry of entries) {
+    const candidates = [entry.text, ...(entry.aliases || [])];
+    for (const cand of candidates) {
+      const targetSing = normalizeGuess(cand, true);
+      if (eqTargets.includes(targetSing)) {
+        return entry;
+      }
+    }
+  }
+  return null;
+}
+
+function matchMultiWordWordsFuzzy(guessSing: string, targetSing: string): number {
+  if (/\d/.test(guessSing) || /\d/.test(targetSing)) return 99;
+  const guessWords = guessSing.split(' ');
+  const targetWords = targetSing.split(' ');
+  if (guessWords.length < 2 || guessWords.length !== targetWords.length) return 99;
+
+  let diffWords = 0;
+  let totalEdits = 0;
+  for (let i = 0; i < guessWords.length; i += 1) {
+    const gw = guessWords[i];
+    const tw = targetWords[i];
+    if (gw === tw) continue;
+    if (gw.length <= 3 || tw.length <= 3) return 99;
+    const minLen = Math.min(gw.length, tw.length);
+    if (minLen <= 5 && gw[0] !== tw[0]) return 99;
+    const d = damerauLevenshtein(gw, tw);
+    if (d > 1) return 99;
+    diffWords += 1;
+    totalEdits += d;
+  }
+  const maxEdits = guessWords.length >= 3 ? 3 : 2;
+  return diffWords > 0 && diffWords <= 2 && totalEdits <= maxEdits ? totalEdits : 99;
+}
 
 export interface PufferMatchResult {
   status: 'hit' | 'duplicate' | 'miss';
@@ -266,6 +345,22 @@ export function matchPufferGuess(
           status: usedCanonicals.has(canon) ? 'duplicate' : 'hit',
           entry,
           matchKind: 'alias',
+          canonical: canon,
+          distance: 0,
+        };
+      }
+    }
+  }
+
+  if (!strict) {
+    const eqEntry = findUniversalEquivalentMatch(guessSing, allAnswers);
+    if (eqEntry) {
+      const canon = normalizeGuess(eqEntry.text, true);
+      if (canon) {
+        return {
+          status: usedCanonicals.has(canon) ? 'duplicate' : 'hit',
+          entry: eqEntry,
+          matchKind: 'fuzzy',
           canonical: canon,
           distance: 0,
         };
@@ -435,21 +530,14 @@ export function matchGuessAgainstAnswers(
   }
 
   // Stage 2.5: Universal abbreviations & core-noun equivalence (smart mode only)
-  const eqTargets = UNIVERSAL_EQUIVALENTS[guessSing];
-  if (eqTargets) {
-    for (const entry of answers) {
-      const candidates = [entry.text, ...(entry.aliases || [])];
-      for (const cand of candidates) {
-        const targetSing = normalizeGuess(cand, true);
-        if (eqTargets.includes(targetSing)) {
-          return { matched: true, entry, matchKind: 'fuzzy', distance: 0 };
-        }
-      }
-    }
+  const eqEntry = findUniversalEquivalentMatch(guessSing, answers);
+  if (eqEntry) {
+    return { matched: true, entry: eqEntry, matchKind: 'fuzzy', distance: 0 };
   }
 
-  // Stage 3: Multi-word token-sort & modifier+core-noun match (e.g. "caramel macchiato" -> "Macchiato")
+  // Stage 3: Multi-word token-sort, stop-article trim & modifier+core-noun match
   const guessSorted = tokenSortKey(guessSing);
+  const guessNoStop = stripStopArticles(guessSing);
   const guessWords = guessSing.split(' ');
   if (guessSing.includes(' ')) {
     for (const entry of answers) {
@@ -458,6 +546,10 @@ export function matchGuessAgainstAnswers(
         const targetSing = normalizeGuess(cand, true);
         if (!targetSing) continue;
         if (targetSing.includes(' ') && tokenSortKey(targetSing) === guessSorted) {
+          return { matched: true, entry, matchKind: 'fuzzy', distance: 1 };
+        }
+        const targetNoStop = stripStopArticles(targetSing);
+        if (guessNoStop.length >= 6 && guessNoStop === targetNoStop) {
           return { matched: true, entry, matchKind: 'fuzzy', distance: 1 };
         }
         if (
@@ -504,6 +596,15 @@ export function matchGuessAgainstAnswers(
         if (sim > bestCloseness) bestCloseness = sim;
       }
 
+      if (!isNonLatin && guessSing.includes(' ') && target.includes(' ')) {
+        const multiDist = matchMultiWordWordsFuzzy(guessSing, target);
+        if (multiDist < bestDist) {
+          bestDist = multiDist;
+          bestEntry = entry;
+          continue;
+        }
+      }
+
       if (isNonLatin) {
         if (Math.min(guessSing.length, target.length) < 5) continue;
         if (Math.abs(guessSing.length - target.length) > 1 || guessSing[0] !== target[0]) continue;
@@ -524,18 +625,19 @@ export function matchGuessAgainstAnswers(
       const dist = damerauLevenshtein(guessSing, target);
       if (dist > maxAllowed) continue;
 
+      // Guard numeric suffixes at any edit distance (e.g. "iphone 14" vs "iphone 16", "world war 1" vs "world war 2")
+      if (/\d/.test(guessSing) || /\d/.test(target)) {
+        const gNums = guessSing.replace(/\D+/g, '');
+        const tNums = target.replace(/\D+/g, '');
+        if (gNums !== tNums) continue;
+      }
+
       // For distance === 2 on 7+ char words, require shared initial letter, phonetic skeleton, or anagram
       if (dist === 2) {
         const sameInitial = guessSing[0] === target[0];
         const samePhone = guessPhonetic.length >= 3 && guessPhonetic === phoneticKey(target);
         const isAnagram = sameLetterMultiset(guessSing, target);
         if (!sameInitial && !samePhone && !isAnagram) continue;
-        // Guard numeric suffixes (e.g. "iphone 14" vs "iphone 16")
-        if (/\d/.test(guessSing) || /\d/.test(target)) {
-          const gNums = guessSing.replace(/\D+/g, '');
-          const tNums = target.replace(/\D+/g, '');
-          if (gNums !== tNums) continue;
-        }
       }
 
       if (dist < bestDist) {

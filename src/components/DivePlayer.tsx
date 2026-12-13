@@ -335,7 +335,11 @@ export default function DivePlayer({
   }, []);
 
   useEffect(() => {
-    setCanNativeShare(typeof navigator !== 'undefined' && typeof navigator.share === 'function');
+    const isCoarse =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: coarse)').matches;
+    setCanNativeShare(isCoarse && typeof navigator !== 'undefined' && typeof navigator.share === 'function');
   }, []);
 
   useEffect(() => {
@@ -1003,7 +1007,11 @@ export default function DivePlayer({
 
   async function handleCopyResults() {
     const text = buildShareText();
-    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    const isCoarseMobile =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: coarse)').matches;
+    if (isCoarseMobile && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         const pngFile = await buildCardPngFile();
         if (
@@ -1030,30 +1038,24 @@ export default function DivePlayer({
         if ((err as { name?: string })?.name === 'AbortError') return;
       }
 
-      const isCoarseMobile =
-        typeof window !== 'undefined' &&
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(pointer: coarse)').matches;
-      if (isCoarseMobile) {
-        try {
-          await navigator.share({
-            title: dive.title,
-            text,
-          });
-          trackEvent('dive_native_share', { mode: playerMode, depth: totalDepth, ok: true, files: false });
-          setCopiedFlag(true);
-          setCopyMsg(formatVoiceOverSafeStatus('Shared dive log!'));
-          if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
-          copyTimerRef.current = window.setTimeout(() => {
-            setCopiedFlag(false);
-            setCopyMsg('');
-          }, 2200);
+      try {
+        await navigator.share({
+          title: dive.title,
+          text,
+        });
+        trackEvent('dive_native_share', { mode: playerMode, depth: totalDepth, ok: true, files: false });
+        setCopiedFlag(true);
+        setCopyMsg(formatVoiceOverSafeStatus('Shared dive log!'));
+        if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = window.setTimeout(() => {
+          setCopiedFlag(false);
+          setCopyMsg('');
+        }, 2200);
+        return;
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError') {
+          trackEvent('dive_native_share', { mode: playerMode, depth: totalDepth, ok: false });
           return;
-        } catch (err) {
-          if ((err as { name?: string })?.name === 'AbortError') {
-            trackEvent('dive_native_share', { mode: playerMode, depth: totalDepth, ok: false });
-            return;
-          }
         }
       }
     }
@@ -2417,7 +2419,13 @@ export default function DivePlayer({
                     data-copied={copiedFlag ? '' : undefined}
                     onClick={handleCopyResults}
                   >
-                    {copiedFlag ? (canNativeShare ? 'SENT TO CHAT ✓' : 'COPIED TAUNT ✓') : 'SEND TO CHAT'}
+                    {copiedFlag
+                      ? canNativeShare
+                        ? 'SENT TO CHAT ✓'
+                        : 'COPIED RESULT ✓'
+                      : canNativeShare
+                        ? 'SEND TO CHAT'
+                        : 'COPY RESULT & LINK'}
                   </button>
                   {isCreator && creatorEditHref && playerMode === 'shared' ? (
                     <a
@@ -2451,6 +2459,7 @@ export default function DivePlayer({
                   <button type="button" class="btn-cyan" onClick={handleDownloadPng}>
                     SAVE 9:16 CARD
                   </button>
+                  {!isCreator && playerMode === 'shared' && renderMakeOwnCta('btn-cyan', 'above_fold', 'MAKE YOUR OWN →')}
                   <button type="button" class="btn-quiet" onClick={startDive}>
                     DIVE AGAIN ⟲
                   </button>
@@ -2785,9 +2794,9 @@ export default function DivePlayer({
         <div class="ck-site-dialog-panel">
           <header class="ck-site-dialog-header">
             <div>
-              <p class="ck-site-dialog-eyebrow">SEND A REVENGE CHALLENGE</p>
+              <p class="ck-site-dialog-eyebrow">CHALLENGE YOUR FRIENDS BACK</p>
               <h2 id={`${uid}-remix-title`}>
-                {remixResult ? 'Send This Link To Your Friend' : 'Create a Revenge Link To Send Back'}
+                {remixResult ? 'Send This Link To Your Friends' : 'Make a 1-Tap Challenge Link'}
               </h2>
             </div>
             <form method="dialog">
@@ -2832,7 +2841,7 @@ export default function DivePlayer({
 
                 <div class="ck-field">
                   <label for={`${uid}-remix-trap`} class="ck-field-label">
-                    SECRET KRILLION TRAP (+120 PTS · OPTIONAL)
+                    ADD 1 BONUS ANSWER (+120 PTS · OPTIONAL)
                   </label>
                   <input
                     id={`${uid}-remix-trap`}
@@ -2843,7 +2852,7 @@ export default function DivePlayer({
                       setRemixUsedChip(false);
                       setRemixTrapWord((e.currentTarget as HTMLInputElement).value);
                     }}
-                    placeholder="optional insider word — or launch as-is"
+                    placeholder="optional custom answer — or skip to share as-is"
                     class="ck-pixel-input"
                   />
                 </div>
@@ -2900,8 +2909,8 @@ export default function DivePlayer({
                   {remixSubmitting
                     ? 'CREATING LINK...'
                     : remixTrapWord.trim()
-                      ? 'CREATE CHALLENGE LINK (WITH TRAP) →'
-                      : 'CREATE CHALLENGE LINK TO SEND →'}
+                      ? 'CREATE & SHARE LINK (+BONUS) →'
+                      : 'CREATE & SHARE CHALLENGE LINK →'}
                 </button>
 
                 <details

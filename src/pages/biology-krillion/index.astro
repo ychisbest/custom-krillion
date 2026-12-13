@@ -1,0 +1,72 @@
+---
+import VerticalEditionPage from '../../components/VerticalEditionPage.astro';
+
+const title = 'Biology Krillion – Play Cell, Genetics & Ecology Trivia Free';
+const description =
+  'Play Biology Krillion free across 5 AP Bio & pre-med rounds: organelles, human organs, genetics, ecology & pioneers with Smart Autocorrect. Play or remix now.';
+
+const overviewParagraphs = [
+  'Biology Krillion transforms cell biology, human anatomy, Mendelian and molecular genetics, and ecosystem dynamics into a 25-second deep-ocean recall dive with zero multiple-choice hints. Whether you searched for biology krillion for an AP Biology warm-up, an IB Bio review block, GCSE science prep, or pre-med study nights, all five rounds play immediately in any browser with zero sign-up.',
+  'Because depth scores follow rarity across the 6 ocean tiers rather than clock speed alone, universal first-second picks like Mitochondria, Nucleus, Heart, Gene, Mitosis, Rainforest, and Photosynthesis only earn +10 Plankton meters. Even reliable classroom staples—Golgi Apparatus, Endoplasmic Reticulum, Pancreas, Punnett Square, Coral Reef, and Gregor Mendel—top out in Too Clever (+15). Breaking past the 3,800m Abyssal Zone into +90 Deep Cut and +120 One in a Krillion territory requires deeper pulls like Plasmodesmata, Loop of Henle, Islets of Langerhans, Epistasis, Trophic Cascade, Quorum Sensing, and Carl Woese.',
+  'Under the 25-second timer, Smart Autocorrect automatically accepts essential biology shorthands including DNA for Deoxyribonucleic acid, RNA for Ribonucleic acid, ATP for Adenosine triphosphate, ER for Endoplasmic Reticulum, SA Node, CRISPR, and PCR, alongside singular/plural forms like Mitochondrion/Mitochondria and forgiving typo matching on long multi-word terms.',
+];
+
+const tips = [
+  {
+    title: 'Lead With Bio Abbreviations When Seconds Run Low',
+    body: 'Never waste 12 seconds typing out Deoxyribonucleic acid or Adenosine triphosphate under pressure. Typing DNA, RNA, ATP, ER, PCR, CRISPR, or SA Node resolves cleanly and scores full tier depth.',
+  },
+  {
+    title: 'Skip the High-School Textbook Headliners',
+    body: 'Mitochondria, Photosynthesis, Charles Darwin, and Heart are guaranteed Plankton (+10). Pivot immediately toward specific structures—Bowman’s Capsule, Casparian Strip, Spliceosome, or Mycorrhizae—to sink toward Challenger Deep.',
+  },
+  {
+    title: 'Use Biology Krillion as a 3-Minute Class Warm-Up',
+    body: 'Project this 5-round biology deck before lab day or click Customize in Maker to switch the timer to 40s or Untimed and drop a 6-character /d/ link into Google Classroom or Canvas with no student logins.',
+  },
+  {
+    title: 'Clone Into Unit-Specific AP Bio or Anatomy Decks',
+    body: 'Need a quiz exclusively on Cellular Respiration, Mendelian Genetics, or Cranial Nerves? Open this deck in MakerStudio, trim extra rounds, and paste unit vocabulary straight through Bulk Paste Lines.',
+  },
+];
+
+const faqs = [
+  {
+    q: 'Are abbreviations like DNA, RNA, ATP, ER, and PCR accepted in Biology Krillion?',
+    a: 'Yes! Smart Autocorrect maps DNA, RNA, ATP, ER, PCR, CRISPR, and SA Node directly to their full biological terms alongside singular/plural variants like Mitochondrion/Mitochondria and Alveolus/Alveoli.',
+  },
+  {
+    q: 'What biology topics are included across the 5 rounds?',
+    a: 'Round 1 covers cell organelles and macromolecules, Round 2 drills human organs and physiological structures, Round 3 spans genetics and biotechnology, Round 4 focuses on biomes and trophic ecology, and Round 5 tests metabolic processes and famous biologists.',
+  },
+  {
+    q: 'Is Biology Krillion free for teachers and AP/A-Level classrooms?',
+    a: 'Yes—100% free with zero student accounts required. Teachers can run all 5 rounds live on a smartboard, launch a private multiplayer Puffer Party room, or remix unit decks in MakerStudio.',
+  },
+  {
+    q: 'How forgiving is Smart Autocorrect on tough spelling like Endoplasmic Reticulum?',
+    a: 'Our 4-stage matcher handles multi-word typos (up to 1 edit per word), article omissions, and biological singular/plural shifts automatically while creators can still toggle Strict mode per round in MakerStudio.',
+  },
+  {
+    q: 'Can I share a custom Biology Krillion link so students or study groups compete?',
+    a: 'Yes! Remix any round in MakerStudio to publish a 6-character /d/ link with an asynchronous leaderboard where everyone sees which rare biology answers others missed.',
+  },
+];
+---
+
+<VerticalEditionPage
+  deckId="biology-krillion"
+  title={title}
+  description={description}
+  disclaimerBanner={{
+    heading: 'Educational Biology Study Edition',
+    body: 'Curated for AP Bio, IB, GCSE, A-Level & pre-med recall drills. Built independently for classroom and group-study review.',
+  }}
+  overviewHeading="Active Biology Recall From Organelles to Epistasis & Ecology"
+  overviewParagraphs={overviewParagraphs}
+  roundTableCaption="Biology Krillion · All 5 Cell, Genetics & Ecology Rounds Breakdown"
+  tipsHeading="How to Dive Deeper in Biology Krillion & Run Classroom Drills"
+  tips={tips}
+  faqHeading="Biology Krillion FAQ"
+  faqs={faqs}
+/>
