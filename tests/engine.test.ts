@@ -191,6 +191,7 @@ assert.equal(classifyRouteGroup('/science-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/biology-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/history-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/about/'), 'legal');
+assert.equal(classifyRouteGroup('/changelog/'), 'legal');
 assert.equal(classifyRouteGroup('/contact/'), 'legal');
 assert.equal(classifyRouteGroup('/privacy-policy/'), 'legal');
 assert.equal(classifyRouteGroup('/terms/'), 'legal');

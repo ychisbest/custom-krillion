@@ -90,6 +90,7 @@ export function classifyRouteGroup(rawPath: string): RouteGroup {
   }
   if (
     p === '/about/' ||
+    p === '/changelog/' ||
     p === '/contact/' ||
     p === '/privacy-policy/' ||
     p === '/terms/'

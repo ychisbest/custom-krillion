@@ -33,6 +33,7 @@
 - `https://customkrillion.com/puffer-party/` — Custom Puffer Party Hot-Potato Word Arena (AI Bots, Pass & Play, Private 2–8 Player Live Rooms)
 - `https://customkrillion.com/puffer-party/categories/` — 10 High-Capacity Puffer Party Categories (1,460+ Graded Words) & Custom Playlists
 - `https://customkrillion.com/puffer-party/classroom/` — Classroom & Chromebook Puffer Party Mode (Chill Fuse & Educational Packs)
+- `https://customkrillion.com/changelog/` — Product release notes, newly added themed decks, and matcher engine updates
 
 ## Scoring & Depth Scale
 - Tiers: Plankton (`+10`), Too Clever (`+15`), Schooler (`+30`), Rare (`+60`), Deep Cut (`+90`), One in a Krillion (`+120`)

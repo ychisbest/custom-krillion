@@ -1,0 +1,313 @@
+---
+import OceanVisuals from '../../components/OceanVisuals.astro';
+import { SUPPORT_CTA_SHORT, SUPPORT_URL } from '../../config/support.ts';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+
+const title = 'CustomKrillion Changelog – Recent Updates, New Decks & Engine Fixes';
+const description =
+  'Track every release on CustomKrillion.com: new playable classroom editions like Biology and History Krillion, Smart Autocorrect upgrades, Puffer Party multiplayer improvements, and Maker Studio fixes.';
+
+const releases = [
+  {
+    date: '2026-12-13',
+    tag: 'DECKS & VIRAL LOOP',
+    title: 'Biology & History Krillion, Academic Shorthand Matching, and Desktop Share Copy',
+    summary:
+      'Expanded classroom subject coverage and removed desktop friction from shared-dive challenges and empty Maker drafts.',
+    items: [
+      'Launched two full 5-round academic editions: Biology Krillion (/biology-krillion/) covering cell organelles, human anatomy, genetics, ecology, and pioneers, and History Krillion (/history-krillion/) spanning world empires, landmark treaties, revolutions, leaders, and decisive battles.',
+      'Upgraded 4-stage Smart Autocorrect with biological and historical abbreviations (DNA, RNA, ATP, ER, Golgi, Mitochondrion/Mitochondria, WWI, WWII, USSR, NATO, UN, EU), connector-stripped matching ("treaty versailles"), multi-word typo tolerance, and strict numeric suffix guards.',
+      'Fixed desktop post-finish sharing in /d/ dives so desktop browsers copy results and challenge links directly instead of invoking unsupported OS share sheets, surfaced an above-the-fold MAKE YOUR OWN CTA, and clarified 1-Tap Remix wording.',
+      'Added a synchronous double-submit lock in Maker Studio, auto-committed pending bulk drafts on publish, and added a 1-click Load Starter Deck recovery button when blank drafts fail validation. Highlighted live /p/ invite copying inside single-player Puffer Party lobbies.',
+    ],
+    links: [
+      { label: 'Play Biology Krillion', href: '/biology-krillion/' },
+      { label: 'Play History Krillion', href: '/history-krillion/' },
+    ],
+  },
+  {
+    date: '2026-12-12',
+    tag: 'MAKER UX & SEO',
+    title: 'Collapsible Round Cards on Mobile & Canonical Route Redirects',
+    summary:
+      'Made multi-round editing faster on smaller phone screens and unified non-hyphenated edition URLs.',
+    items: [
+      'Allowed collapsing and re-expanding the currently active round inside Maker Studio so teachers and friends editing 5–10 round decks on mobile can jump between rounds without endless scrolling.',
+      'Added permanent 301 canonical redirects from non-hyphenated edition slugs to canonical paths and placed optional creator support links cleanly outside active gameplay canvases.',
+    ],
+    links: [{ label: 'Open Maker Studio', href: '/#studio-workbench' }],
+  },
+  {
+    date: '2026-12-11',
+    tag: '5 NEW HUBS',
+    title: 'Law, Science, MUN Krillion, Discord Voice Guide & Templates Hub',
+    summary:
+      'Shipped five high-demand editions and scenario hubs for classrooms, Model UN clubs, Discord servers, and DIY creators.',
+    items: [
+      'Published playable 5-round editions for Law Krillion (/law-krillion/) covering torts, crim, landmark cases, Latin maxims, and constitutional rights, Science Krillion (/science-krillion/) with chemical symbol and SI unit aliases, and MUN Krillion (/mun-krillion/) for Model UN diplomacy.',
+      'Added the Krillion on Discord guide (/discord/) comparing voice-channel lobbies with no-bot link embeds, plus the central Templates & JSON DIY hub (/templates/).',
+    ],
+    links: [
+      { label: 'Law Krillion', href: '/law-krillion/' },
+      { label: 'Science Krillion', href: '/science-krillion/' },
+      { label: 'MUN Krillion', href: '/mun-krillion/' },
+      { label: 'Templates Hub', href: '/templates/' },
+    ],
+  },
+  {
+    date: '2026-12-10',
+    tag: 'RELIABILITY & MOBILE',
+    title: 'Puffer Party Auto-Reconnect, Mobile Keyboard Fixes & CSV Score Export',
+    summary:
+      'Hardened real-time Durable Object multiplayer rooms, mobile viewport framing, and teacher/creator scoreboard tools.',
+    items: [
+      'Added automatic WebSocket reconnection, sharded public matchmaking queues, and rate-limit hardening for real-time Puffer Party rooms.',
+      'Resolved mobile soft-keyboard occlusion across answer docks, Maker Studio editors, and native modals so inputs stay visible above iOS and Android keyboards.',
+      'Raised creator leaderboard capacity and added 1-click CSV score export inside /d/ Manage drawers so teachers can review class participation offline.',
+      'Introduced cached daily analytics rollups with zero-overhead D1 decoupling for multiplayer party routes.',
+    ],
+    links: [{ label: 'Puffer Party Categories', href: '/puffer-party/categories/' }],
+  },
+  {
+    date: '2026-12-09',
+    tag: 'MULTIPLAYER',
+    title: 'Puffer Party Live Word Arena & Classroom Party Mode',
+    summary:
+      'Launched real-time 2–8 player hot-potato word battles with AI fill-in bots, custom playlists, and pixel reef visuals.',
+    items: [
+      'Released Puffer Party (/puffer-party/) with private friend /p/ rooms, pass-and-play couch mode, AI bot opponents, and Simultaneous Blitz scoring.',
+      'Added 10 high-capacity multiplayer categories totaling 1,460+ graded answers (/puffer-party/categories/) plus Chill Fuse settings for Chromebooks (/puffer-party/classroom/).',
+    ],
+    links: [
+      { label: 'Play Puffer Party', href: '/puffer-party/' },
+      { label: 'Classroom Puffer Mode', href: '/puffer-party/classroom/' },
+    ],
+  },
+  {
+    date: '2026-12-06',
+    tag: 'SHARING & TRUST',
+    title: '9:16 Share Cards, Shortlink OG Previews & Editorial Transparency Pages',
+    summary:
+      'Polished group-chat scorecards, social preview cards for /d/ links, and site trust documentation.',
+    items: [
+      'Upgraded Done View scorecards, dynamic PNG Open Graph previews for shared /d/ challenges with noindex, follow crawler handling, and duplicate-submit safeguards.',
+      'Published independent project disclosures and documentation at About (/about/), Contact (/contact/), Privacy Policy (/privacy-policy/), and Terms (/terms/).',
+    ],
+    links: [{ label: 'About CustomKrillion', href: '/about/' }],
+  },
+  {
+    date: '2026-12-02',
+    tag: 'LAUNCH',
+    title: 'CustomKrillion.com Initial Release: 30-Second Maker, 15 Word Packs & Reel Studio',
+    summary:
+      'Launched the core zero-login rarity quiz engine, four starter themed editions, and ad-free vertical video recorder.',
+    items: [
+      'Shipped the 6-tier ocean scarcity theater (Plankton +10 down to One in a Krillion +120), 4-stage Smart Autocorrect, Answer Notes, and short-link D1 leaderboards.',
+      'Opened 15 remixable word packs (/prompts/), 9:16 Promo Reel Studio (/reel-studio/), and playable themed editions for Medical, Sports, Geography, and Minecraft trivia.',
+    ],
+    links: [
+      { label: 'Browse 15 Word Packs', href: '/prompts/' },
+      { label: 'Open 9:16 Reel Studio', href: '/reel-studio/' },
+    ],
+  },
+];
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    name: title,
+    url: 'https://customkrillion.com/changelog/',
+    description,
+    isPartOf: {
+      '@type': 'WebSite',
+      name: 'CustomKrillion.com',
+      url: 'https://customkrillion.com/',
+    },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Maker Home', item: 'https://customkrillion.com/' },
+      { '@type': 'ListItem', position: 2, name: 'Changelog', item: 'https://customkrillion.com/changelog/' },
+    ],
+  },
+];
+---
+
+<BaseLayout title={title} description={description} canonicalPath="/changelog/" jsonLd={jsonLd}>
+  <header class="ck-subpage-header">
+    <a href="/" class="ck-subpage-brand">CUSTOM KRILLION</a>
+    <nav class="ck-breadcrumbs" aria-label="Breadcrumb">
+      <a href="/">Maker Home</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Changelog</span>
+    </nav>
+    <p class="ck-subpage-eyebrow">PRODUCT UPDATES · NEW DECKS, MATCHER &amp; ENGINE RELEASES</p>
+    <h1>CustomKrillion Changelog</h1>
+    <p class="hero-lead">
+      Release notes covering newly added classroom and fandom decks, Smart Autocorrect improvements, Puffer Party
+      multiplayer upgrades, and bug fixes shipped across CustomKrillion.com.
+    </p>
+  </header>
+
+  <div class="seo-prose">
+    <section class="seo-section">
+      <h2>Release Timeline</h2>
+      <p>
+        We update <a href="/">CustomKrillion.com</a> frequently based on player feedback, classroom usage patterns, and
+        common missed guesses observed across anonymous gameplay telemetry. Every release below is live in production
+        with zero logins or app updates required.
+      </p>
+
+      <div class="ck-cl-list">
+        {releases.map((rel) => (
+          <article class="ck-cl-entry">
+            <div class="ck-cl-meta">
+              <time datetime={rel.date} class="ck-cl-date">{rel.date}</time>
+              <span class="ck-cl-tag">{rel.tag}</span>
+            </div>
+            <h3>{rel.title}</h3>
+            <p class="ck-cl-summary">{rel.summary}</p>
+            <ul class="ck-cl-items">
+              {rel.items.map((item) => (
+                <li>{item}</li>
+              ))}
+            </ul>
+            {rel.links.length > 0 && (
+              <div class="ck-cl-links">
+                {rel.links.map((link) => (
+                  <a href={link.href} data-track-click="changelog_link">{link.label} →</a>
+                ))}
+              </div>
+            )}
+          </article>
+        ))}
+      </div>
+
+      <OceanVisuals variant="depth-scale" />
+    </section>
+
+    <section class="seo-section">
+      <h2>How We Prioritize New Editions &amp; Fixes</h2>
+      <p>
+        Every new playable edition—from <a href="/medical-krillion/">Medical Krillion</a> and{' '}
+        <a href="/law-krillion/">Law Krillion</a> to <a href="/biology-krillion/">Biology Krillion</a> and{' '}
+        <a href="/history-krillion/">History Krillion</a>—starts from real classroom curricula, quiz-bowl staples, and
+        requests sent by teachers, students, and Discord hosts. Before shipping any deck, our team grades 35 to 45
+        answers per round across all six ocean tiers so obvious picks land safely in Plankton while specialist pulls
+        reach Challenger Deep.
+      </p>
+      <p>
+        Matching improvements work the same way: when legitimate abbreviations or slight multi-word misspellings show up
+        in anonymized no-echo logs, we add conservative rules inside our 4-stage Smart Autocorrect engine while keeping
+        short acronyms and numbered terms strict so adjacent answers never false-match.
+      </p>
+
+      <div class="ck-support-strip">
+        <span class="ck-support-copy">
+          Want a new subject edition or spotted an accepted synonym we should add? Message us anytime or build your own
+          deck right inside Maker Studio.
+        </span>
+        <a
+          href={SUPPORT_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="ck-support-btn"
+          data-support-placement="changelog"
+        >
+          {SUPPORT_CTA_SHORT}
+        </a>
+      </div>
+
+      <p>
+        Suggest a deck or report a bug via our <a href="/contact/">Contact page</a>, read our project background on{' '}
+        <a href="/about/">About CustomKrillion</a>, or jump straight to <a href="/friends/">Friends 1v1</a> and{' '}
+        <a href="/puffer-party/">Puffer Party</a>.
+      </p>
+    </section>
+  </div>
+</BaseLayout>
+
+<style>
+  .ck-cl-list {
+    display: grid;
+    gap: 16px;
+    margin: 20px 0 28px;
+  }
+
+  .ck-cl-entry {
+    background: var(--color-panel);
+    border: 1px solid var(--hairline);
+    border-radius: 10px;
+    padding: 18px 20px;
+  }
+
+  .ck-cl-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+
+  .ck-cl-date {
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+    letter-spacing: 0.04em;
+    color: var(--tier-krillion);
+  }
+
+  .ck-cl-tag {
+    font-family: var(--font-display);
+    font-size: 0.95rem;
+    letter-spacing: 0.06em;
+    padding: 2px 8px;
+    border-radius: 4px;
+    border: 1px solid var(--hairline-hi);
+    background: var(--color-panel-hi);
+    color: var(--color-lumen-cyan);
+  }
+
+  .ck-cl-entry h3 {
+    margin: 0 0 6px;
+    color: var(--color-foam);
+    font-size: 1.12rem;
+    line-height: 1.35;
+  }
+
+  .ck-cl-summary {
+    margin: 0 0 10px;
+    color: var(--color-drift);
+    font-size: 0.96rem;
+  }
+
+  .ck-cl-items {
+    margin: 0;
+    padding-left: 18px;
+    display: grid;
+    gap: 6px;
+    font-size: 0.94rem;
+    line-height: 1.5;
+  }
+
+  .ck-cl-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--hairline);
+    font-size: 0.9rem;
+  }
+
+  .ck-cl-links a {
+    color: var(--color-lumen-cyan);
+    text-decoration: none;
+  }
+
+  .ck-cl-links a:hover {
+    text-decoration: underline;
+  }
+</style>

@@ -29,6 +29,7 @@ const EXPECTED_PUBLIC_URLS = [
   `${SITE}/puffer-party/categories/`,
   `${SITE}/puffer-party/classroom/`,
   `${SITE}/about/`,
+  `${SITE}/changelog/`,
   `${SITE}/contact/`,
   `${SITE}/privacy-policy/`,
   `${SITE}/terms/`,
