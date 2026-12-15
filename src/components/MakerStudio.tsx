@@ -48,6 +48,7 @@ interface UndoToastState {
   prevBulkDrafts: Record<string, string>;
   prevDirty: boolean;
   prevDirtyPromptIds: Record<string, boolean>;
+  prevSamplePromptIds: Record<string, boolean>;
   prevEditingDiveId: string | null;
   prevEditingToken: string | null;
 }
@@ -107,6 +108,13 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   const [previewOpen, setPreviewOpen] = useState(false);
   const [hasDirtyEdits, setHasDirtyEdits] = useState(false);
   const [dirtyPromptIds, setDirtyPromptIds] = useState<Record<string, boolean>>({});
+  const [samplePromptIds, setSamplePromptIds] = useState<Record<string, boolean>>(() => {
+    if (presetId) {
+      const matched = SCENARIO_TEMPLATES.find((t) => t.id === presetId);
+      if (matched) return Object.fromEntries(matched.config.prompts.map((p) => [p.id, true]));
+    }
+    return {};
+  });
   const [confirmAction, setConfirmAction] = useState<MakerConfirmAction | null>(null);
   const [selectResetSeq, setSelectResetSeq] = useState(0);
   const [canNativeShare, setCanNativeShare] = useState(false);
@@ -130,6 +138,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   const [stickyBarVisible, setStickyBarVisible] = useState(false);
   const firstEditAtRef = useRef<number | null>(null);
   const openLiveAfterPublishRef = useRef<boolean>(false);
+  const templateDrawerRef = useRef<HTMLDetailsElement | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -173,10 +182,21 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     }
   }
 
+  function clearSampleFlag(promptId?: string) {
+    if (!promptId) return;
+    setSamplePromptIds((prev) => {
+      if (!prev[promptId]) return prev;
+      const next = { ...prev };
+      delete next[promptId];
+      return next;
+    });
+  }
+
   function markDirty(promptId?: string) {
     setHasDirtyEdits(true);
     if (promptId) {
       setDirtyPromptIds((prev) => (prev[promptId] ? prev : { ...prev, [promptId]: true }));
+      clearSampleFlag(promptId);
     }
   }
 
@@ -237,6 +257,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
       setEditingNoteTarget(null);
       setHasDirtyEdits(Boolean(qTitle || qPrompt || parsedTimer !== null));
       setDirtyPromptIds(qPrompt ? { [blankCfg.prompts[0].id]: true } : {});
+      setSamplePromptIds({});
       setAutoSaveLabel(qTitle ? `Blank deck: ${qTitle}` : 'Blank 1-round deck');
       return;
     }
@@ -252,6 +273,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
         setEditingNoteTarget(null);
         setHasDirtyEdits(false);
         setDirtyPromptIds({});
+        setSamplePromptIds(Object.fromEntries(matchedTpl.config.prompts.map((item) => [item.id, true])));
         setAutoSaveLabel(`Loaded ${matchedTpl.title}`);
         trackEvent('maker_template_select', { template_id: matchedTpl.id, via: 'url_preset' });
         return;
@@ -268,6 +290,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
         setEditingNoteTarget(null);
         setHasDirtyEdits(true);
         setDirtyPromptIds(Object.fromEntries(deck.dive.prompts.map((item) => [item.id, true])));
+        setSamplePromptIds({});
         setAutoSaveLabel(`Loaded ${deck.shortLabel}`);
         trackEvent('maker_deck_clone', { deck: deck.id });
         return;
@@ -298,6 +321,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
         setExpandedPromptIdx(0);
         setHasDirtyEdits(true);
         setDirtyPromptIds({ [clonedId]: true });
+        setSamplePromptIds({});
         return;
       }
     }
@@ -373,6 +397,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
           setEditingToken(token);
           setHasDirtyEdits(true);
           setDirtyPromptIds(Object.fromEntries(parsed.prompts.map((item) => [item.id, true])));
+          setSamplePromptIds({});
           setAutoSaveLabel(`Editing /d/${id}/`);
         }
       }
@@ -403,7 +428,12 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     }
   }
 
-  function resetWorkspaceDraft(nextTemplateId: string, nextConfig: DiveConfig, statusLabel: string) {
+  function resetWorkspaceDraft(
+    nextTemplateId: string,
+    nextConfig: DiveConfig,
+    statusLabel: string,
+    nextSampleIds: Record<string, boolean> = {}
+  ) {
     setActiveTemplateId(nextTemplateId);
     setEditingDiveId(null);
     setEditingToken(null);
@@ -418,6 +448,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     setPreviewOpen(false);
     setHasDirtyEdits(false);
     setDirtyPromptIds({});
+    setSamplePromptIds(nextSampleIds);
     try {
       localStorage.removeItem(DRAFT_STORAGE_KEY);
     } catch {}
@@ -479,6 +510,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
       prevBulkDrafts: { ...bulkDrafts },
       prevDirty: hasDirtyEdits,
       prevDirtyPromptIds: { ...dirtyPromptIds },
+      prevSamplePromptIds: { ...samplePromptIds },
       prevEditingDiveId: editingDiveId,
       prevEditingToken: editingToken,
     };
@@ -518,6 +550,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     setBulkDrafts(entry.prevBulkDrafts);
     setHasDirtyEdits(entry.prevDirty);
     setDirtyPromptIds(entry.prevDirtyPromptIds);
+    setSamplePromptIds(entry.prevSamplePromptIds);
     setEditingDiveId(entry.prevEditingDiveId);
     setEditingToken(entry.prevEditingToken);
     setIncompleteRoundIndices([]);
@@ -538,7 +571,11 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     if (!found) return;
     markFirstEdit('template');
     trackEvent('maker_template_select', { template_id: templateId });
-    resetWorkspaceDraft(found.id, structuredClone(found.config), `Loaded ${found.title}`);
+    if (templateDrawerRef.current) {
+      templateDrawerRef.current.open = false;
+    }
+    const nextSamples = Object.fromEntries(found.config.prompts.map((item) => [item.id, true]));
+    resetWorkspaceDraft(found.id, structuredClone(found.config), `Loaded ${found.title}`, nextSamples);
     const firstPromptId = found.config.prompts[0]?.id;
     if (firstPromptId) {
       window.requestAnimationFrame(() => {
@@ -662,6 +699,13 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     setHasDirtyEdits(true);
     setConfig(nextConfig);
     setDirtyPromptIds((prev) => ({ ...prev, ...dirtiedIds }));
+    setSamplePromptIds((prev) => {
+      const next = { ...prev };
+      for (const k of Object.keys(dirtiedIds)) {
+        delete next[k];
+      }
+      return next;
+    });
     setNewAnsText((prev) => {
       const next = { ...prev };
       for (const p of sourceConfig.prompts) {
@@ -706,6 +750,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     setPublishError('');
     setHasDirtyEdits(true);
     setDirtyPromptIds((prev) => ({ ...prev, [pid]: false }));
+    clearSampleFlag(pid);
   }
 
   function loadPackIntoPrompt(promptIdx: number, packId: string) {
@@ -723,24 +768,62 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     if (config.prompts.length >= 30) return;
     markFirstEdit('round_add');
     markDirty();
-    const fallbackPack = WORD_PACKS[config.prompts.length % WORD_PACKS.length];
+    setIncompleteRoundIndices([]);
+    setPublishError('');
+    const newId = `blank-${Date.now()}-${config.prompts.length + 1}`;
+    const nextIdx = config.prompts.length;
+    const nextRound: PromptConfig = {
+      id: newId,
+      prompt: '',
+      matchMode: config.defaultMatchMode || 'smart',
+      answers: [],
+    };
+    setConfig((prev) => ({
+      ...prev,
+      prompts: [...prev.prompts, nextRound],
+    }));
+    setExpandedPromptIdx(nextIdx);
+    setEditingNoteTarget(null);
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        const cardEl = document.getElementById(`${uid}-round-${newId}`);
+        cardEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        const qInput = document.getElementById(`${uid}-q-${newId}`) as HTMLInputElement | null;
+        qInput?.focus({ preventScroll: true });
+      });
+    });
+  }
+
+  function addPackPromptCard(packId: string) {
+    if (!packId || config.prompts.length >= 30) return;
+    const pack = WORD_PACKS.find((w) => w.id === packId);
+    if (!pack) return;
     const newId = `p-${Date.now()}-${config.prompts.length + 1}`;
     const nextIdx = config.prompts.length;
+    markFirstEdit('round_add_pack');
+    markDirty();
+    setIncompleteRoundIndices([]);
+    setPublishError('');
+    trackEvent('maker_pack_load', { pack_id: pack.id, round_idx: nextIdx + 1, via: 'add_from_pack' });
+    const answers = structuredClone(pack.answers);
     setConfig((prev) => ({
       ...prev,
       prompts: [
         ...prev.prompts,
         {
           id: newId,
-          prompt: fallbackPack.prompt,
-          matchMode: 'smart',
-          packId: fallbackPack.id,
-          answers: structuredClone(fallbackPack.answers.slice(0, 18)),
+          prompt: pack.prompt,
+          matchMode: config.defaultMatchMode || 'smart',
+          packId: pack.id,
+          answers,
         },
       ],
     }));
+    setBulkDrafts((prev) => ({ ...prev, [newId]: serializeAnswersToBulk(answers) }));
+    setDirtyPromptIds((prev) => ({ ...prev, [newId]: false }));
     setExpandedPromptIdx(nextIdx);
     setEditingNoteTarget(null);
+    setSelectResetSeq((s) => s + 1);
   }
 
   function performRemovePromptCard(idx: number) {
@@ -980,6 +1063,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
           setPublishError('');
           setHasDirtyEdits(true);
           setDirtyPromptIds(Object.fromEntries(parsed.prompts.map((item) => [item.id, true])));
+          setSamplePromptIds({});
           setAutoSaveLabel(`Imported ${file.name}`);
           trackEvent('maker_json_import', { ok: true, rounds: parsed.prompts.length });
         } else {
@@ -1059,6 +1143,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
           });
           setHasDirtyEdits(false);
           setDirtyPromptIds({});
+          setSamplePromptIds({});
           if (openLiveAfterPublishRef.current) {
             openLiveAfterPublishRef.current = false;
             window.location.href = `/p/?dive=${encodeURIComponent(editingDiveId)}&autolive=1`;
@@ -1120,6 +1205,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
         });
         setHasDirtyEdits(false);
         setDirtyPromptIds({});
+        setSamplePromptIds({});
         try {
           sessionStorage.removeItem('ck_last_lineage');
         } catch {}
@@ -1294,12 +1380,57 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     await copyField('pub', publishedUrl);
   }
 
+  const untouchedSampleIndices = !editingDiveId
+    ? config.prompts
+        .map((pr, i) => (samplePromptIds[pr.id] && pr.answers.length > 0 ? i : -1))
+        .filter((i) => i >= 0)
+    : [];
+  const hasCustomRoundsAlongsideSamples =
+    untouchedSampleIndices.length > 0 && untouchedSampleIndices.length < config.prompts.length;
+  const activeTemplateMeta = SCENARIO_TEMPLATES.find((t) => t.id === activeTemplateId) || null;
+
+  function removeUntouchedSampleRounds() {
+    if (!hasCustomRoundsAlongsideSamples) return;
+    const removeSet = new Set(untouchedSampleIndices);
+    const removedCount = untouchedSampleIndices.length;
+    triggerUndoToast(`Removed ${removedCount} untouched sample round${removedCount === 1 ? '' : 's'}`);
+    markFirstEdit('sample_cleanup');
+    markDirty();
+    setIncompleteRoundIndices([]);
+    setPublishError('');
+    const nextPrompts = config.prompts.filter((_, i) => !removeSet.has(i));
+    if (nextPrompts.length === 0) return;
+    setConfig((prev) => ({
+      ...prev,
+      prompts: prev.prompts.filter((_, i) => !removeSet.has(i)),
+    }));
+    setSamplePromptIds({});
+    setEditingNoteTarget(null);
+    setExpandedPromptIdx((cur) => {
+      if (cur === null) return 0;
+      if (removeSet.has(cur) || cur >= nextPrompts.length) return 0;
+      return cur;
+    });
+    setAutoSaveLabel(`Removed ${removedCount} sample round${removedCount === 1 ? '' : 's'}`);
+  }
+
   return (
     <div class="ck-maker">
-      {/* 1. Start Blank + 4 Scenario Templates */}
+      {/* 1. Compact Blank-First Header + Collapsible Template Drawer */}
       <div class="ck-scenario-bar">
         <div class="ck-scenario-bar-head">
-          <span class="ck-section-kicker">30-SECOND TEMPLATES · NO SIGN-UP</span>
+          <div class="ck-scenario-status-left">
+            <span class="ck-section-kicker">
+              {activeTemplateMeta
+                ? `TEMPLATE: ${activeTemplateMeta.title.toUpperCase()}`
+                : 'BLANK DECK · TYPE YOUR ROUND 1 BELOW'}
+            </span>
+            {activeTemplateId !== 'blank' && (
+              <button type="button" class="ck-text-btn" onClick={handleStartBlank}>
+                ↺ Start Blank
+              </button>
+            )}
+          </div>
           <div class="ck-autosave-wrap">
             {lastUndoBackup && (
               <button
@@ -1315,52 +1446,44 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
             </span>
           </div>
         </div>
-        <div class={`ck-blank-start-bar ${activeTemplateId === 'blank' ? 'is-active' : ''}`}>
-          <div class="ck-blank-start-copy">
-            <span class="ck-blank-start-kicker">
-              <Icon name="plus" size={14} /> SKIP PRESET WORDS · BUILD FROM SCRATCH
-            </span>
-            <span class="ck-blank-start-sub">
-              Opens 1 clean empty round (0 preset answers to delete) — add more rounds anytime
-            </span>
+        <details ref={templateDrawerRef} class="ck-template-drawer">
+          <summary class="ck-template-drawer-summary">
+            Or start from a template (Birthday Gift, Classroom, Club PR, Friends 1v1) ▾
+          </summary>
+          <div class="ck-template-drawer-body">
+            <p class="ck-template-drawer-note">
+              Templates pre-fill sample rounds &amp; recommended timers. You can edit, clear, or undo anytime.
+            </p>
+            <div class="ck-scenario-grid">
+              {SCENARIO_TEMPLATES.slice(0, 4).map((tpl) => (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  class={`ck-scenario-card ${activeTemplateId === tpl.id ? 'is-active' : ''}`}
+                  style={{ '--sc-accent': tpl.accent }}
+                  onClick={() => applyScenarioTemplate(tpl.id)}
+                >
+                  <span class="ck-scenario-badge" style={{ color: tpl.accent }}>
+                    <Icon name={SCENARIO_ICON[tpl.id] || 'sparkles'} size={14} />
+                    {tpl.badge}
+                  </span>
+                  <strong class="ck-scenario-title">{tpl.title}</strong>
+                  <span class="ck-scenario-sub">{tpl.subtitle}</span>
+                </button>
+              ))}
+            </div>
+            {onSwitchToReel && (
+              <div class="ck-reel-callout">
+                <span>
+                  <Icon name="film" size={16} /> Filming a 9:16 TikTok or Campus Club Promo Reel?
+                </span>
+                <button type="button" class="ck-text-btn" onClick={onSwitchToReel}>
+                  OPEN 9:16 REEL STUDIO →
+                </button>
+              </div>
+            )}
           </div>
-          <button
-            type="button"
-            class="btn-cyan ck-btn-compact ck-blank-start-btn"
-            aria-pressed={activeTemplateId === 'blank'}
-            onClick={handleStartBlank}
-          >
-            {activeTemplateId === 'blank' ? 'BLANK DECK ACTIVE ✓' : '+ START BLANK'}
-          </button>
-        </div>
-        <div class="ck-scenario-grid">
-          {SCENARIO_TEMPLATES.slice(0, 4).map((tpl) => (
-            <button
-              key={tpl.id}
-              type="button"
-              class={`ck-scenario-card ${activeTemplateId === tpl.id ? 'is-active' : ''}`}
-              style={{ '--sc-accent': tpl.accent }}
-              onClick={() => applyScenarioTemplate(tpl.id)}
-            >
-              <span class="ck-scenario-badge" style={{ color: tpl.accent }}>
-                <Icon name={SCENARIO_ICON[tpl.id] || 'sparkles'} size={14} />
-                {tpl.badge}
-              </span>
-              <strong class="ck-scenario-title">{tpl.title}</strong>
-              <span class="ck-scenario-sub">{tpl.subtitle}</span>
-            </button>
-          ))}
-        </div>
-        {onSwitchToReel && (
-          <div class="ck-reel-callout">
-            <span>
-              <Icon name="film" size={16} /> Filming a 9:16 TikTok or Campus Club Promo Reel?
-            </span>
-            <button type="button" class="ck-text-btn" onClick={onSwitchToReel}>
-              OPEN 9:16 REEL STUDIO →
-            </button>
-          </div>
-        )}
+        </details>
       </div>
 
       {/* Previously Published Dives Quick Re-Open */}
@@ -1698,6 +1821,11 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                       <span class="ck-round-badge">ROUND {idx + 1}</span>
                       <span class="ck-round-summary-title">{p.prompt || 'Untitled prompt'}</span>
                       <span class="ck-round-summary-meta">
+                        {!editingDiveId && samplePromptIds[p.id] && p.answers.length > 0 && (
+                          <span class="ck-pill ck-round-sample-pill" title="Untouched template sample round">
+                            SAMPLE
+                          </span>
+                        )}
                         {isIncomplete && (
                           <span class="ck-pill ck-round-incomplete-pill">INCOMPLETE</span>
                         )}
@@ -1791,6 +1919,11 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                       EDITING
                     </span>
                     <span class="ck-round-count-meta">{p.answers.length} ANSWERS</span>
+                    {!editingDiveId && samplePromptIds[p.id] && p.answers.length > 0 && (
+                      <span class="ck-pill ck-round-sample-pill" title="Untouched template sample round">
+                        SAMPLE
+                      </span>
+                    )}
                   </button>
                   <div class="ck-prompt-card-tools">
                     <label for={`${uid}-pack-${p.id}`} class="visually-hidden">
@@ -2193,12 +2326,43 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
           })}
         </div>
 
-        {/* Add Round + Action Bar */}
+        {/* Untouched Sample Round Cleanup Warning + Add Round + Action Bar */}
+        {hasCustomRoundsAlongsideSamples && (
+          <div class="ck-sample-cleanup-banner" role="status">
+            <span>
+              Round {untouchedSampleIndices.map((i) => i + 1).join(', ')} still{' '}
+              {untouchedSampleIndices.length === 1 ? 'has an' : 'have'} untouched template sample prompt.
+            </span>
+            <button
+              type="button"
+              class="btn-quiet ck-btn-compact"
+              onClick={removeUntouchedSampleRounds}
+            >
+              REMOVE UNTOUCHED SAMPLES
+            </button>
+          </div>
+        )}
         <div ref={bottomBarRef} class="ck-maker-bottom-bar">
           <div class="ck-maker-left-btns">
             <button type="button" class="btn-quiet" onClick={addPromptCard}>
-              + ADD ROUND ({config.prompts.length}/30)
+              + ADD BLANK ROUND ({config.prompts.length}/30)
             </button>
+            {config.prompts.length < 30 && (
+              <select
+                key={`add-pack-${selectResetSeq}`}
+                aria-label="Add a pre-filled round from 15 graded word packs"
+                value=""
+                class="ck-pack-select ck-add-pack-select"
+                onChange={(e) => addPackPromptCard((e.currentTarget as HTMLSelectElement).value)}
+              >
+                <option value="">+ Add from word pack…</option>
+                {WORD_PACKS.map((wp) => (
+                  <option key={wp.id} value={wp.id}>
+                    {wp.category}: {wp.title} ({wp.answers.length})
+                  </option>
+                ))}
+              </select>
+            )}
             <button
               type="button"
               class="btn-quiet"

@@ -3053,6 +3053,80 @@ dialog.ck-site-dialog::backdrop {
   background: rgba(255, 209, 102, 0.08);
 }
 
+.ck-scenario-status-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.ck-template-drawer {
+  border: 1px solid var(--color-line);
+  background: rgba(10, 21, 35, 0.72);
+}
+
+.ck-template-drawer-summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 9px 14px;
+  font-size: 16px;
+  letter-spacing: 0.05em;
+  color: var(--color-drift);
+  transition: color 110ms steps(2), background 110ms steps(2);
+}
+
+.ck-template-drawer-summary::-webkit-details-marker {
+  display: none;
+}
+
+.ck-template-drawer-summary:hover,
+.ck-template-drawer[open] .ck-template-drawer-summary {
+  color: var(--color-lumen-cyan);
+  background: rgba(77, 227, 255, 0.06);
+}
+
+.ck-template-drawer-body {
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--color-line);
+}
+
+.ck-template-drawer-note {
+  margin: 0 0 10px;
+  font-size: 15px;
+  color: var(--color-drift);
+  line-height: 1.3;
+}
+
+.ck-round-sample-pill {
+  border-color: rgba(255, 209, 102, 0.65);
+  color: var(--tier-krillion);
+  background: rgba(255, 209, 102, 0.12);
+}
+
+.ck-sample-cleanup-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: rgba(255, 209, 102, 0.09);
+  border: 1px solid rgba(255, 209, 102, 0.55);
+  color: var(--tier-krillion);
+  font-size: 16px;
+}
+
+.ck-add-pack-select {
+  max-width: 240px;
+}
+
+@media (max-width: 600px) {
+  .ck-add-pack-select {
+    max-width: 100%;
+    width: 100%;
+  }
+}
+
 .ck-blank-start-bar {
   display: flex;
   align-items: center;
@@ -6304,6 +6378,8 @@ html[data-low-power="1"] .ds-crt-zap {
   .ck-code-stage,
   .ck-webview-bar,
   .ck-blank-start-bar,
+  .ck-template-drawer,
+  .ck-sample-cleanup-banner,
   .ds-target-pill,
   .ds-friends-board-preview li.is-ghost-you,
   .ds-catch-summary {
