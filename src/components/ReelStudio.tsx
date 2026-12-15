@@ -445,6 +445,8 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
           script.cliffhangerCutoff && isLastScene && lastHitAttemptIdx >= 0 && aIdx === lastHitAttemptIdx
         );
 
+        setStagePhase('playing');
+        setLandedHit(null);
         setNoEchoWord('');
         setTypedDisplay('');
         if (!(await sleepCancellable(200, myRunId))) return;
@@ -483,7 +485,7 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
               if (runIdRef.current === myRunId) {
                 compositorRef.current?.stop();
               }
-            }, 1600);
+            }, 2200);
           }
           return;
         }
@@ -499,7 +501,7 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
           fireBurst('reject');
           triggerDockJolt();
           setNoEchoWord(att.typedText.trim() || 'answer');
-          if (!(await sleepCancellable(940, myRunId))) return;
+          if (!(await sleepCancellable(1350, myRunId))) return;
           setNoEchoWord('');
           setTypedDisplay('');
         } else {
@@ -665,7 +667,7 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
         if (runIdRef.current === myRunId) {
           compositorRef.current?.stop();
         }
-      }, 1600);
+      }, 2200);
     }
   }
 
@@ -852,9 +854,17 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
         ctx.fillStyle = '#ffd166';
         ctx.fillText(`${snap.displayScore} PTS`, W - 154, 64);
 
-        // Top-safe-zone brand/code watermark beneath HUD
-        ctx.fillStyle = 'rgba(190, 224, 255, 0.72)';
+        // Top-safe-zone brand/code watermark pill beneath HUD
         ctx.font = '600 20px VT323, ui-monospace, monospace';
+        const wmTextW = ctx.measureText(watermarkText).width;
+        const wmPillW = Math.min(W - 40, wmTextW + 28);
+        const wmPillX = (W - wmPillW) / 2;
+        ctx.fillStyle = 'rgba(5, 12, 24, 0.78)';
+        ctx.fillRect(wmPillX, 84, wmPillW, 28);
+        ctx.strokeStyle = 'rgba(77, 227, 255, 0.35)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(wmPillX, 84, wmPillW, 28);
+        ctx.fillStyle = '#d8ecff';
         ctx.textAlign = 'center';
         ctx.fillText(watermarkText, W / 2, 104);
         ctx.textAlign = 'left';
@@ -877,19 +887,27 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
             ctx.fillText(line, 56, 202 + idx * 36);
           });
 
+          const inputY = H - 270;
           ctx.fillStyle = '#060f1d';
-          ctx.fillRect(36, H - 160, W - 72, 74);
-          ctx.strokeStyle = '#ff5d8f';
+          ctx.fillRect(36, inputY, W - 72, 74);
+          ctx.strokeStyle = snap.noEchoWord ? '#ff5252' : '#ff5d8f';
           ctx.lineWidth = 3;
-          ctx.strokeRect(36, H - 160, W - 72, 74);
+          ctx.strokeRect(36, inputY, W - 72, 74);
           ctx.fillStyle = '#e8f1ff';
           ctx.font = '700 34px VT323, ui-monospace, monospace';
-          ctx.fillText(snap.typedDisplay || '...', 56, H - 112);
+          ctx.fillText(snap.typedDisplay || '...', 56, inputY + 48);
 
           if (snap.noEchoWord) {
-            ctx.fillStyle = '#ff5252';
-            ctx.font = '700 28px VT323, ui-monospace, monospace';
-            ctx.fillText(`“${snap.noEchoWord}”: no echo`, 56, H - 182);
+            ctx.fillStyle = 'rgba(52, 8, 18, 0.95)';
+            ctx.fillRect(36, 618, W - 72, 58);
+            ctx.strokeStyle = '#ff5252';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(36, 618, W - 72, 58);
+            ctx.fillStyle = '#ff6b6b';
+            ctx.font = '700 30px VT323, ui-monospace, monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(`✕ “${snap.noEchoWord}”: NO ECHO`, W / 2, 656);
+            ctx.textAlign = 'left';
           }
         } else if (snap.stagePhase === 'plunging') {
           const pm = plungeMotionRef.current;
@@ -901,7 +919,7 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
             const pillH = 68;
             ctx.save();
             ctx.translate(W / 2, H * 0.44);
-            ctx.rotate(pm.chipRot || 0);
+            ctx.rotate(((pm.chipRot || 0) * Math.PI) / 180);
             ctx.fillStyle = 'rgba(10, 21, 35, 0.92)';
             ctx.fillRect(-pillW / 2, -pillH / 2, pillW, pillH);
             ctx.strokeStyle = chipColor;
