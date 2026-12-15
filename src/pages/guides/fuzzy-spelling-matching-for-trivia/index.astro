@@ -1,0 +1,243 @@
+---
+import OceanVisuals from '../../../components/OceanVisuals.astro';
+import AdNative from '../../../components/ads/AdNative.astro';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+
+const title = 'Why Exact-Match Trivia Breaks on Mobile (and How 4-Stage Fuzzy Matching Fixes It)';
+const description =
+  'A technical and UX deep dive into forgiving mobile text matching for trivia games: accent & UK/US folding, academic shorthand, stop-article normalization, Damerau-Levenshtein transpositions, and numeric guardrails.';
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline: title,
+    description,
+    url: 'https://customkrillion.com/guides/fuzzy-spelling-matching-for-trivia/',
+    datePublished: '2026-12-15',
+    dateModified: '2026-12-15',
+    author: { '@type': 'Organization', name: 'CustomKrillion Editorial Team' },
+    publisher: {
+      '@type': 'Organization',
+      name: 'CustomKrillion.com',
+      url: 'https://customkrillion.com/',
+    },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Maker Home', item: 'https://customkrillion.com/' },
+      { '@type': 'ListItem', position: 2, name: 'Guides', item: 'https://customkrillion.com/guides/' },
+      {
+        '@type': 'ListItem',
+        position: 3,
+        name: '4-Stage Fuzzy Matching',
+        item: 'https://customkrillion.com/guides/fuzzy-spelling-matching-for-trivia/',
+      },
+    ],
+  },
+];
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  canonicalPath="/guides/fuzzy-spelling-matching-for-trivia/"
+  jsonLd={jsonLd}
+  allowAdSense={true}
+>
+  <header class="ck-subpage-header">
+    <a href="/" class="ck-subpage-brand">CUSTOM KRILLION</a>
+    <nav class="ck-breadcrumbs" aria-label="Breadcrumb">
+      <a href="/">Maker Home</a>
+      <span aria-hidden="true">/</span>
+      <a href="/guides/">Guides</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Fuzzy Matching Architecture</span>
+    </nav>
+    <p class="ck-subpage-eyebrow">GUIDE 03 · MATCHING ENGINE · UPDATED DECEMBER 15, 2026</p>
+    <h1>Why Exact-Match Trivia Breaks on Mobile (and How 4-Stage Fuzzy Matching Fixes It)</h1>
+    <p class="hero-lead">
+      Players know the answer—they just mis-tap one thumb key on a 25-second timer. Here is how deterministic client-side
+      normalization, shorthand aliases, phonetic skeletons, and strict safety guardrails solve mobile false misses.
+    </p>
+  </header>
+
+  <div class="seo-prose">
+    <section class="seo-section">
+      <p class="fathom"><span>Mobile UX</span><span class="fathom-depth">&lt;5MS CLIENT MATCHER</span></p>
+      <h2>1. The 25-Second Thumb-Typing Tax</h2>
+      <p>
+        If you build a text-entry quiz on a desktop keyboard and compare player input using{' '}
+        <code>input.trim().toLowerCase() === answer.toLowerCase()</code>, your game will feel completely broken the moment
+        friends open it on an iPhone or school Chromebook. Real players type under ticking clock pressure with one thumb:
+        they skip accented characters in <em>Galão</em> or <em>Bánh Mì</em>, omit connecting words like <em>"the"</em> or{' '}
+        <em>"of"</em> in <em>Treaty of Versailles</em>, type UK spellings like <em>flavour</em> or <em>oesophagus</em>,
+        or transpose adjacent letters (<code>bartisas</code> for <em>Barista</em>, <code>deoxyribonuclic acid</code> for{' '}
+        <em>Deoxyribonucleic acid</em>).
+      </p>
+      <p>
+        Punishing a valid memory recall because of a harmless diacritic or single adjacent transposition breaks player
+        trust immediately. Yet naive <em>"accept anything within edit distance 2"</em> is equally dangerous—because edit
+        distance 2 turns <code>Cat</code> into <code>Dog</code> (or <code>Bat</code>) and silently blurs{' '}
+        <code>World War 1</code> into <code>World War 2</code>.
+      </p>
+
+      <OceanVisuals variant="autocorrect-flow" />
+    </section>
+
+    <section class="seo-section">
+      <h2>2. Inside the 4-Stage Smart Autocorrect Pipeline</h2>
+      <p>
+        CustomKrillion executes its entire matching pipeline synchronously inside the browser in under five milliseconds
+        with zero server round-trips or external AI latency. Every guess walks strictly through four ordered layers:
+      </p>
+
+      <div tabindex="0" role="region" aria-labelledby="tbl-matcher-stages" class="table-wrapper">
+        <table style="--label-2: 'Real Player Input'; --label-3: 'Canonical Target'; --label-4: 'Why It Succeeds';">
+          <caption id="tbl-matcher-stages">CustomKrillion 4-Stage Fuzzy Matching Walkthrough</caption>
+          <thead>
+            <tr>
+              <th>Stage &amp; Mechanism</th>
+              <th>Player Types</th>
+              <th>Canonical Match</th>
+              <th>Matching Rule Applied</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th>Stage 1 · Text &amp; Plural Normalization</th>
+              <td><code>the macchiatos!</code> / <code>galao</code> / <code>flavour</code></td>
+              <td>Macchiato / Galão / Flavor</td>
+              <td>Unicode NFD diacritic + Latin fold (<code>ł&rarr;l</code>, <code>ø&rarr;o</code>), punctuation trim, leading article removal, UK&rarr;US table &amp; safe singularization</td>
+            </tr>
+            <tr>
+              <th>Stage 2 · Creator Aliases &amp; Universal Shorthand</th>
+              <td><code>psl</code> / <code>DNA</code> / <code>wwii</code> / <code>er</code></td>
+              <td>Pumpkin Spice Latte / Deoxyribonucleic acid / World War II / Endoplasmic Reticulum</td>
+              <td>Pipe-defined custom aliases plus built-in academic &amp; pop abbreviations across science, history, geography &amp; law</td>
+            </tr>
+            <tr>
+              <th>Stage 3 · Stop-Article &amp; Modifier Flexibility</th>
+              <td><code>treaty versailles</code> / <code>caramel macchiato</code></td>
+              <td>Treaty of Versailles / Macchiato</td>
+              <td>Token-sort invariance, stop-article stripping (<code>the/a/an/of</code>), and optional descriptor prefix forgiveness on core nouns</td>
+            </tr>
+            <tr>
+              <th>Stage 4 · Length-Gated Typo &amp; Phonetic Distance</th>
+              <td><code>bartisas</code> / <code>trety of versailes</code> / <code>endoplsmic reticlum</code></td>
+              <td>Barista / Treaty of Versailles / Endoplasmic Reticulum</td>
+              <td>Optimal String Alignment (Damerau-Levenshtein) counting adjacent swaps as 1 edit, plus phonetic skeleton fallback (<code>ph&rarr;f</code>, <code>ck&rarr;k</code>)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <AdNative />
+
+    <section class="seo-section">
+      <h2>3. The Guardrails That Prevent False Positives</h2>
+      <p>
+        Permissive matching only delights players when it never rewards a wrong guess. Three strict invariants keep Smart
+        Autocorrect honest even on dense academic rounds like{' '}
+        <a href="/biology-krillion/">Biology</a> or <a href="/ap-gov-krillion/">AP Government</a>:
+      </p>
+      <ul>
+        <li>
+          <strong>Zero fuzzy tolerance on short words (&le;3 chars) and chemical symbols:</strong> Tokens with one to
+          three characters require exact canonical or alias equality. Typing <code>Fe</code> (Iron) will never fuzz into{' '}
+          <code>He</code> (Helium), and <code>Cat</code> never matches <code>Car</code> or <code>Bat</code>.
+        </li>
+        <li>
+          <strong>Strict numeric &amp; Roman numeral suffix guards:</strong> Whenever an answer or player guess ends in a
+          version number, amendment, or numbered monarch/conflict, trailing numeric signatures must align strictly.
+          Guessing <code>iPhone 14</code> will never award points for <code>iPhone 15</code>, and typing{' '}
+          <code>Federalist 51</code> never fuzzy-matches <code>Federalist 10</code> or <code>World War One</code> vs.{' '}
+          <code>World War II</code>.
+        </li>
+        <li>
+          <strong>Multi-word conservative distance caps:</strong> Long academic phrases (like{' '}
+          <em>Endoplasmic Reticulum</em> or <em>Treaty of Versailles</em>) do not allow wild character counts across the
+          whole string; instead, words align pairwise under tight per-token distance limits and shared-prefix checks.
+        </li>
+      </ul>
+    </section>
+
+    <section class="seo-section">
+      <h2>4. Near-Miss Feedback Without Spoilers (Closeness Signal)</h2>
+      <p>
+        What happens when a player types <code>Mackiattoz</code> under a fast clock—too distorted to score automatically,
+        yet clearly heading in the right direction? Instead of returning an uninformative red error, the engine computes a
+        bounded similarity score on candidate entries inside Smart mode. When input exceeds the closeness threshold without
+        crossing into a full match, the interface nudges the player with a subtle <em>“Close spelling—check your
+        letters!”</em> prompt—helping students self-correct spelling on their own without leaking the answer.
+      </p>
+    </section>
+
+    <section class="seo-section">
+      <h2>5. When Hosts Should Switch a Round to Strict Mode</h2>
+      <p>
+        Smart Autocorrect is the ideal default for 90% of trivia, classroom concepts, and social party decks because
+        retrieval of the underlying idea matters more than silent consonants. Still, every round inside{' '}
+        <a href="/#studio-workbench">Maker Studio</a> exposes a one-click <strong>Strict</strong> mode toggle—and hosts
+        should deliberately turn it on for four specific scenarios:
+      </p>
+      <div class="ck-steps-grid">
+        <article class="ck-step-card">
+          <h3>Foreign Language Orthography</h3>
+          <p>
+            Testing exact French, Spanish, or medical Latin spelling endings where one vowel swap changes tense or
+            grammatical gender.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <h3>Spelling Bee Warm-Ups</h3>
+          <p>
+            Middle school ELA drills where <code>seperate</code> vs. <code>separate</code> is the explicit assessment goal.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <h3>Exact Formulas &amp; Symbols</h3>
+          <p>
+            Chemistry, pharmacology dosages, and coding syntax quizzes where precision overrides speed. Look at our{' '}
+            <a href="/guides/classroom-retrieval-warmup-playbook/">Classroom Playbook</a> to balance timers when Strict is
+            active.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section class="seo-section">
+      <h2>6. Creator Best Practices: Designing Clean Aliases &amp; Pipe Imports</h2>
+      <p>
+        Fuzzy spelling matching works best when paired with intentional creator aliases for multi-name concepts, regional
+        terms, and group nicknames. Rather than creating five duplicate rows that clutter the answer pool—such as
+        listing <em>United States</em>, <em>USA</em>, and <em>America</em> as separate entries—store one canonical display
+        answer and attach accepted synonyms in the fourth pipe field:
+      </p>
+      <p>
+        <code>Pumpkin Spice Latte | too_clever | Autumn coffee shop rite | psl;pumpkin spice</code>
+      </p>
+      <p>
+        Wait—what about scientific irregular plurals or foreign-language accents? Stage 1 folds extended Latin characters
+        such as <code>ł</code>, <code>ø</code>, <code>æ</code>, <code>œ</code>, and <code>ß</code> alongside accented
+        vowels, while the built-in equivalence table pairs common irregular biological terms like{' '}
+        <code>mitochondrion</code> and <code>mitochondria</code>, plus historical shorthands like <code>wwi</code>,{' '}
+        <code>ww2</code>, <code>nato</code>, and <code>ussr</code>. Whenever you finish building a deck in{' '}
+        <a href="/#studio-workbench">Maker Studio</a>, play through your most ambiguous rounds once inside{' '}
+        <strong>Test Play Draft</strong>—if an abbreviation you expect players to type fails to match, append it cleanly
+        via semicolon aliases without inflating the visible word list or altering rarity distribution.
+      </p>
+      <p>
+        Ready to calibrate answer tiers alongside smart matching? Explore the{' '}
+        <a href="/guides/how-to-design-rarity-word-games/">6-Tier Rarity Game Design Guide</a> or jump back to the{' '}
+        <a href="/guides/">Guides &amp; Playbooks Hub</a>. Whether you are testing historical treaties, clinical anatomy,
+        or group-chat nicknames on crowded transit, deterministic four-stage matching ensures mobile players earn points
+        for what they actually recall rather than fighting touchscreen autocorrect. Run one quick check in Preview before
+        sharing so every alias and threshold performs smoothly across phones, tablets, and classroom Chromebooks alike.
+      </p>
+    </section>
+  </div>
+</BaseLayout>

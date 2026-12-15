@@ -51,7 +51,14 @@ const jsonLd = [
 ];
 ---
 
-<BaseLayout title={title} description={description} canonicalPath="/contact/" jsonLd={jsonLd}>
+<BaseLayout
+  title={title}
+  description={description}
+  canonicalPath="/contact/"
+  jsonLd={jsonLd}
+  allowAdSense={false}
+  allowSocialBar={false}
+>
   <header class="ck-subpage-header">
     <a href="/" class="ck-subpage-brand">CUSTOM KRILLION</a>
     <nav class="ck-breadcrumbs" aria-label="Breadcrumb">
@@ -110,10 +117,12 @@ const jsonLd = [
         <article class="ck-step-card">
           <h3>3. Word Pack &amp; Bug Fixes</h3>
           <p>
-            Spotted a typo in <a href="/medical-krillion/">Medical Krillion</a>,{' '}
-            <a href="/sports-krillion/">Sports</a>, <a href="/geography-krillion/">Geography</a>, or{' '}
-            <a href="/minecraft-krillion/">Minecraft</a>? Tell us the browser, device model, prompt text, and missing
-            alias so we can patch it fast.
+            Spotted a typo across <a href="/medical-krillion/">Medical</a>, <a href="/law-krillion/">Law</a>,{' '}
+            <a href="/ap-gov-krillion/">AP Gov</a>, <a href="/science-krillion/">Science</a>,{' '}
+            <a href="/biology-krillion/">Biology</a>, <a href="/history-krillion/">History</a>,{' '}
+            <a href="/mun-krillion/">MUN</a>, <a href="/sports-krillion/">Sports</a>,{' '}
+            <a href="/geography-krillion/">Geography</a>, or <a href="/minecraft-krillion/">Minecraft</a> Krillion?
+            Tell us the browser, device model, prompt text, and missing alias so we can patch it fast.
           </p>
         </article>
         <article class="ck-step-card">

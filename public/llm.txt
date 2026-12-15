@@ -6,5 +6,6 @@ Canonical entry: https://customkrillion.com/
 Discord & Templates hubs: /discord/, /templates/, /friends/, /prompts/
 Themed editions: /medical-krillion/, /law-krillion/, /ap-gov-krillion/, /science-krillion/, /biology-krillion/, /history-krillion/, /mun-krillion/, /sports-krillion/, /geography-krillion/, /minecraft-krillion/
 Puffer Party multiplayer & custom hot-potato arena: /puffer-party/, /puffer-party/categories/, /puffer-party/classroom/
+Editorial playbooks & guides: /guides/, /guides/how-to-design-rarity-word-games/, /guides/classroom-retrieval-warmup-playbook/, /guides/fuzzy-spelling-matching-for-trivia/
 Full AI index: https://customkrillion.com/llms.txt
 Sitemap: https://customkrillion.com/sitemap-index.xml

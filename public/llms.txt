@@ -34,6 +34,10 @@
 - `https://customkrillion.com/puffer-party/` — Custom Puffer Party Hot-Potato Word Arena (AI Bots, Pass & Play, Private 2–8 Player Live Rooms)
 - `https://customkrillion.com/puffer-party/categories/` — 10 High-Capacity Puffer Party Categories (1,460+ Graded Words) & Custom Playlists
 - `https://customkrillion.com/puffer-party/classroom/` — Classroom & Chromebook Puffer Party Mode (Chill Fuse & Educational Packs)
+- `https://customkrillion.com/guides/` — Editorial Guides & Host Playbooks Hub (Game Design, Classroom Warm-Ups & Matching)
+- `https://customkrillion.com/guides/how-to-design-rarity-word-games/` — Complete 6-Tier Rarity Game Design & Scoring Guide
+- `https://customkrillion.com/guides/classroom-retrieval-warmup-playbook/` — 3-Minute Classroom Retrieval Warm-Up Playbook for Teachers
+- `https://customkrillion.com/guides/fuzzy-spelling-matching-for-trivia/` — 4-Stage Fuzzy Spelling Matching Architecture Guide
 - `https://customkrillion.com/changelog/` — Product release notes, newly added themed decks, and matcher engine updates
 
 ## Scoring & Depth Scale

@@ -1,7 +1,6 @@
 ---
 import MakerStudio from '../../../components/MakerStudio.tsx';
 import OceanVisuals from '../../../components/OceanVisuals.astro';
-import AdNative from '../../../components/ads/AdNative.astro';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 
 const title = 'Krillion in the Classroom – Free Teacher Bell-Ringer & Review Game';
@@ -136,7 +135,14 @@ const jsonLd = [
 ];
 ---
 
-<BaseLayout title={title} description={description} canonicalPath="/templates/classroom/" jsonLd={jsonLd}>
+<BaseLayout
+  title={title}
+  description={description}
+  canonicalPath="/templates/classroom/"
+  jsonLd={jsonLd}
+  allowAdSense={false}
+  allowSocialBar={false}
+>
   <header class="ck-subpage-header">
     <a href="/" class="ck-subpage-brand">CUSTOM KRILLION</a>
     <nav class="ck-breadcrumbs" aria-label="Breadcrumb">
@@ -217,8 +223,6 @@ const jsonLd = [
         </table>
       </div>
     </section>
-
-    <AdNative />
 
     <section class="seo-section">
       <h2>2 Classroom Delivery Modes (Individual Chromebooks vs. Whole-Class Projector)</h2>

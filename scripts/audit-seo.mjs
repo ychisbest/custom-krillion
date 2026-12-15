@@ -18,6 +18,7 @@ const EXPECTED_PUBLIC_URLS = [
   `${SITE}/templates/fandom/`,
   `${SITE}/medical-krillion/`,
   `${SITE}/law-krillion/`,
+  `${SITE}/ap-gov-krillion/`,
   `${SITE}/science-krillion/`,
   `${SITE}/biology-krillion/`,
   `${SITE}/history-krillion/`,
@@ -25,6 +26,10 @@ const EXPECTED_PUBLIC_URLS = [
   `${SITE}/sports-krillion/`,
   `${SITE}/geography-krillion/`,
   `${SITE}/minecraft-krillion/`,
+  `${SITE}/guides/`,
+  `${SITE}/guides/how-to-design-rarity-word-games/`,
+  `${SITE}/guides/classroom-retrieval-warmup-playbook/`,
+  `${SITE}/guides/fuzzy-spelling-matching-for-trivia/`,
   `${SITE}/puffer-party/`,
   `${SITE}/puffer-party/categories/`,
   `${SITE}/puffer-party/classroom/`,
@@ -143,9 +148,10 @@ if (fs.existsSync(adsTxtPath)) {
 for (const adsRel of [
   'index.html',
   path.join('about', 'index.html'),
-  path.join('contact', 'index.html'),
-  path.join('privacy-policy', 'index.html'),
-  path.join('terms', 'index.html'),
+  path.join('guides', 'index.html'),
+  path.join('guides', 'how-to-design-rarity-word-games', 'index.html'),
+  path.join('guides', 'classroom-retrieval-warmup-playbook', 'index.html'),
+  path.join('guides', 'fuzzy-spelling-matching-for-trivia', 'index.html'),
 ]) {
   const full = path.join(DIST, adsRel);
   if (!fs.existsSync(full)) {
@@ -158,18 +164,44 @@ for (const adsRel of [
   }
 }
 
+for (const verifiedOnlyRel of [
+  path.join('contact', 'index.html'),
+  path.join('privacy-policy', 'index.html'),
+  path.join('terms', 'index.html'),
+  path.join('templates', 'classroom', 'index.html'),
+  path.join('puffer-party', 'classroom', 'index.html'),
+]) {
+  const full = path.join(DIST, verifiedOnlyRel);
+  if (!fs.existsSync(full)) {
+    fail(`Missing expected verified ad-free page: dist/${verifiedOnlyRel}`);
+    continue;
+  }
+  const html = fs.readFileSync(full, 'utf8');
+  if (!html.includes(ADSENSE_CLIENT)) {
+    fail(`dist/${verifiedOnlyRel} missing google-adsense-account verification meta tag`);
+  }
+}
+
 for (const excludedRel of [
   path.join('d', 'index.html'),
   path.join('p', 'index.html'),
   path.join('c', 'index.html'),
   '404.html',
   path.join('reel-studio', 'index.html'),
+  path.join('templates', 'classroom', 'index.html'),
+  path.join('puffer-party', 'classroom', 'index.html'),
+  path.join('contact', 'index.html'),
+  path.join('privacy-policy', 'index.html'),
+  path.join('terms', 'index.html'),
 ]) {
   const full = path.join(DIST, excludedRel);
   if (!fs.existsSync(full)) continue;
   const html = fs.readFileSync(full, 'utf8');
   if (/adsbygoogle\.js/i.test(html)) {
     fail(`dist/${excludedRel} must NOT load adsbygoogle.js`);
+  }
+  if (/rec-shelf/i.test(html)) {
+    fail(`dist/${excludedRel} must NOT include .rec-shelf ad container`);
   }
 }
 

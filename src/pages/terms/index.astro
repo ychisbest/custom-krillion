@@ -27,7 +27,14 @@ const jsonLd = [
 ];
 ---
 
-<BaseLayout title={title} description={description} canonicalPath="/terms/" jsonLd={jsonLd}>
+<BaseLayout
+  title={title}
+  description={description}
+  canonicalPath="/terms/"
+  jsonLd={jsonLd}
+  allowAdSense={false}
+  allowSocialBar={false}
+>
   <header class="ck-subpage-header">
     <a href="/" class="ck-subpage-brand">CUSTOM KRILLION</a>
     <nav class="ck-breadcrumbs" aria-label="Breadcrumb">

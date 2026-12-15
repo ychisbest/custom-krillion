@@ -4939,7 +4939,13 @@ dialog.ck-site-dialog::backdrop {
 }
 
 .rec-shelf-inner {
-  min-height: 60px;
+  min-height: 250px;
+}
+
+@media (min-width: 768px) {
+  .rec-shelf-inner {
+    min-height: 280px;
+  }
 }
 
 .site-footer {

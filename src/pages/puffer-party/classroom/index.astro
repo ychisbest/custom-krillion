@@ -1,5 +1,4 @@
 ---
-import AdNative from '../../../components/ads/AdNative.astro';
 import OceanVisuals from '../../../components/OceanVisuals.astro';
 import PufferPartyStage from '../../../components/PufferPartyStage.tsx';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
@@ -63,7 +62,15 @@ const jsonLd = [
 ];
 ---
 
-<BaseLayout title={title} description={description} canonicalPath="/puffer-party/classroom/" jsonLd={jsonLd} fullBleedHero={true}>
+<BaseLayout
+  title={title}
+  description={description}
+  canonicalPath="/puffer-party/classroom/"
+  jsonLd={jsonLd}
+  fullBleedHero={true}
+  allowAdSense={false}
+  allowSocialBar={false}
+>
   <div slot="hero" class="ck-hero-stage-slot">
     <PufferPartyStage
       initialMode="bots"
@@ -130,8 +137,6 @@ const jsonLd = [
         </table>
       </div>
     </section>
-
-    <AdNative />
 
     <section class="seo-section">
       <h2>Step-by-Step Teacher &amp; Quizbowl Setup Playbook</h2>

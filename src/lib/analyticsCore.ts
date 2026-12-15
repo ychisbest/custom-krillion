@@ -10,6 +10,7 @@ export type RouteGroup =
   | 'discord'
   | 'template'
   | 'vertical'
+  | 'guide'
   | 'legal'
   | 'not_found'
   | 'other';
@@ -88,6 +89,9 @@ export function classifyRouteGroup(rawPath: string): RouteGroup {
     p === '/history-krillion/'
   ) {
     return 'vertical';
+  }
+  if (p === '/guides/' || p.startsWith('/guides/')) {
+    return 'guide';
   }
   if (
     p === '/about/' ||

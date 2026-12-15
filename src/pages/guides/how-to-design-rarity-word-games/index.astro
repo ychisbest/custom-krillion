@@ -1,0 +1,261 @@
+---
+import OceanVisuals from '../../../components/OceanVisuals.astro';
+import AdNative from '../../../components/ads/AdNative.astro';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+
+const title = 'How to Design Balanced 6-Tier Rarity Word Games (The Complete Scoring Guide)';
+const description =
+  'Learn how to balance rarity word game answer pools, engineer funny Too Clever (+15) traps, size pools at 18–45 entries, write punchy 60-character Answer Notes, and iterate using Top Missed Words.';
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline: title,
+    description,
+    url: 'https://customkrillion.com/guides/how-to-design-rarity-word-games/',
+    datePublished: '2026-12-15',
+    dateModified: '2026-12-15',
+    author: { '@type': 'Organization', name: 'CustomKrillion Editorial Team' },
+    publisher: {
+      '@type': 'Organization',
+      name: 'CustomKrillion.com',
+      url: 'https://customkrillion.com/',
+    },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Maker Home', item: 'https://customkrillion.com/' },
+      { '@type': 'ListItem', position: 2, name: 'Guides', item: 'https://customkrillion.com/guides/' },
+      {
+        '@type': 'ListItem',
+        position: 3,
+        name: '6-Tier Rarity Design Guide',
+        item: 'https://customkrillion.com/guides/how-to-design-rarity-word-games/',
+      },
+    ],
+  },
+];
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  canonicalPath="/guides/how-to-design-rarity-word-games/"
+  jsonLd={jsonLd}
+  allowAdSense={true}
+>
+  <header class="ck-subpage-header">
+    <a href="/" class="ck-subpage-brand">CUSTOM KRILLION</a>
+    <nav class="ck-breadcrumbs" aria-label="Breadcrumb">
+      <a href="/">Maker Home</a>
+      <span aria-hidden="true">/</span>
+      <a href="/guides/">Guides</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Rarity Game Design</span>
+    </nav>
+    <p class="ck-subpage-eyebrow">GUIDE 01 · GAME DESIGN · UPDATED DECEMBER 15, 2026</p>
+    <h1>How to Design Balanced 6-Tier Rarity Word Games (The Complete Scoring Guide)</h1>
+    <p class="hero-lead">
+      Great scarcity trivia lives or dies on calibration. Here is how to structure your answer pools, bait players with
+      Too Clever clichés, write high-reward Answer Notes, and use live miss logs to refine every round.
+    </p>
+  </header>
+
+  <div class="seo-prose">
+    <section class="seo-section">
+      <p class="fathom"><span>Scoring Theory</span><span class="fathom-depth">0M → 10,900M</span></p>
+      <h2>1. Why Free-Recall Rarity Feels Different From Traditional Trivia</h2>
+      <p>
+        In standard trivia, there is one factual target and everyone who knows it gets the same points. In a rarity word
+        game, there are dozens of valid answers, and your opponent is human consensus. Cognitive psychologists study this
+        phenomenon as <strong>retrieval dominance</strong>: when prompted with a category like <em>"Name a coffee shop
+        order"</em> or <em>"Name a required Supreme Court case,"</em> roughly 70% of respondents converge on the same five
+        to eight mental defaults within the first four seconds.
+      </p>
+      <p>
+        Because those default picks follow a steep Zipf-style curve, flat scoring ruins the tension. Giving equal credit
+        for <em>Latte</em> and <em>Bicerin</em> removes the strategic pause that makes deep-sea trivia addictive. A six-tier
+        ocean ladder solves this by translating psychological obscurity into physical depth:
+      </p>
+      <ul>
+        <li>
+          <strong>Plankton (+10 pts):</strong> Immediate surface reflexes everyone thinks of first. These keep beginners
+          scoring cleanly without feeling locked out.
+        </li>
+        <li>
+          <strong>Too Clever (+15 pts):</strong> The psychological honey-pot—answers people pick while smiling because
+          they believe nobody else will think of them (spoiler: half the room did).
+        </li>
+        <li>
+          <strong>Schooler (+30 pts):</strong> Solid domain knowledge past the obvious surface layer.
+        </li>
+        <li>
+          <strong>Rare (+60 pts):</strong> Sharp recall that plunges into the Midnight Zone past 1,000 meters.
+        </li>
+        <li>
+          <strong>Deep Cut (+90 pts):</strong> Specialist, regional, or historical knowledge worthy of the Abyssal Zone.
+        </li>
+        <li>
+          <strong>One in a Krillion (+120 pts):</strong> True trench-floor pulls—specific, authentic, fair to deduce, and
+          capable of anchoring a comeback toward 10,900 meters.
+        </li>
+      </ul>
+
+      <OceanVisuals variant="depth-scale" />
+    </section>
+
+    <section class="seo-section">
+      <h2>2. Sizing Each Round: Why 18 to 45 Answers Is the Sweet Spot</h2>
+      <p>
+        First-time creators often fall into one of two extremes when building a custom deck. Either they put five obscure
+        answers per round—so nine out of ten friends get discouraged by constant <em>no echo</em> shakes—or they paste
+        a 200-word alphabetical dictionary dump without pruning boring filler.
+      </p>
+      <p>
+        In practice, an ideal single round holds between <strong>18 and 45 well-chosen answers</strong>, distributed in a
+        gentle pyramid rather than an upside-down spike:
+      </p>
+      <ul>
+        <li><strong>Plankton (+10):</strong> 4 to 8 universally obvious answers so almost every player hits at least one safe foothold.</li>
+        <li><strong>Too Clever (+15):</strong> 3 to 6 sneaky-popular traps (the most memorable tier for group laughter).</li>
+        <li><strong>Schooler (+30):</strong> 5 to 10 middle-depth staples that reward genuinely thinking for 8–10 seconds.</li>
+        <li><strong>Rare (+60) &amp; Deep Cut (+90):</strong> 4 to 10 combined domain pulls that reward specialists.</li>
+        <li><strong>One in a Krillion (+120):</strong> 2 to 5 iconic trench-floor gems—rare enough to brag about, yet recognizable once revealed.</li>
+      </ul>
+      <p>
+        Wait—what if your topic is an inside joke or small club list with only 10 real members or memories? Keep the
+        pool compact (10–15 curated entries), pair it with a relaxed 40-second timer, and lean heavily on Answer Notes so
+        even a modest hit delights the player. You can also test a compact prompt immediately in the{' '}
+        <a href="/#studio-workbench">Studio Workbench</a> before sharing.
+      </p>
+    </section>
+
+    <AdNative />
+
+    <section class="seo-section">
+      <h2>3. Engineering the “Too Clever” Tier (+15): Your Secret Weapon</h2>
+      <p>
+        If players only take away one design secret from this guide, make it the art of curating the{' '}
+        <strong>Too Clever (+15)</strong> tier. When a game jumps straight from obvious <em>Plankton</em> to genuinely
+        obscure <em>Rare</em>, players quickly learn to guess weird trivia by default. The Too Clever tier punishes that
+        shortcut with gentle comedy: it catches the exact answer someone types while feeling smug.
+      </p>
+      <p>
+        Across our curated editions and top-performing user decks, great Too Clever traps share a pattern—they sit one
+        mental step sideways from the #1 default:
+      </p>
+      <ul>
+        <li><strong>Coffee Shop Order:</strong> <em>Latte</em> is Plankton (+10); <em>Pumpkin Spice Latte</em> or <em>Iced Matcha</em> is Too Clever (+15).</li>
+        <li><strong>Periodic Elements:</strong> <em>Gold</em> and <em>Oxygen</em> are Plankton; <em>Uranium</em>, <em>Krypton</em>, and <em>Tungsten</em> are Too Clever.</li>
+        <li><strong>Landmark Supreme Court Cases:</strong> <em>Marbury v. Madison</em> is Plankton; <em>Gideon v. Wainwright</em> or <em>Schenck v. United States</em> is Too Clever.</li>
+        <li><strong>Birthday Gift Deck:</strong> Your shared weekend café is Plankton; the movie you fell asleep during on your third date is Too Clever.</li>
+      </ul>
+      <p>
+        That tiny narrative moment—"oh come on, only +15?!"—is the single biggest driver of rematch screenshots and 1-Tap
+        Revenge remixes among friends.
+      </p>
+    </section>
+
+    <section class="seo-section">
+      <h2>4. Writing 60-Character Answer Notes That Feel Personal or Educational</h2>
+      <p>
+        Each answer supports a compact 60-character <strong>Answer Note</strong> that flashes on screen the instant a
+        player scores that entry. Generic restatements waste that spotlight; great notes either deliver a high-signal memory
+        cue (for teachers) or a hyper-specific story payoff (for birthdays, clubs, and friends).
+      </p>
+
+      <div tabindex="0" role="region" aria-labelledby="tbl-answer-notes" class="table-wrapper">
+        <table style="--label-2: 'Weak Note'; --label-3: 'High-Impact Note (<=60 chars)'; --label-4: 'Why It Works';">
+          <caption id="tbl-answer-notes">Answer Note Before &amp; After Examples by Scenario</caption>
+          <thead>
+            <tr>
+              <th>Answer &amp; Tier</th>
+              <th>Weak Note</th>
+              <th>High-Impact Note (&le;60 chars)</th>
+              <th>Why It Works</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th><em>Bicerin</em> (Krillion)</th>
+              <td>A coffee drink from Italy.</td>
+              <td>1763 Turin layered espresso, chocolate &amp; cream</td>
+              <td>Rewards rare recall with a vivid mental image</td>
+            </tr>
+            <tr>
+              <th><em>McCulloch v. Maryland</em> (Schooler)</th>
+              <td>Important Supreme Court case.</td>
+              <td>Supremacy + Necessary &amp; Proper: No taxing the Bank</td>
+              <td>Reinforces exam doctrine in 8 crisp words</td>
+            </tr>
+            <tr>
+              <th><em>Kyoto Ramen</em> (Krillion)</th>
+              <td>Where we ate dinner once.</td>
+              <td>Our rainy 2am anniversary bowl in alley #4!</td>
+              <td>Unlocks an emotional memory the recipient immediately recognizes</td>
+            </tr>
+            <tr>
+              <th><em>Room 304</em> (Deep Cut)</th>
+              <td>Club meeting place.</td>
+              <td>Free boba Thursdays @ 7pm — bring a friend!</td>
+              <td>Turns a club promo dive into an actionable recruitment flyer</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="seo-section">
+      <h2>5. Tuning Prompts Live Without Breaking Your Link</h2>
+      <p>
+        Even experienced quiz writers miss valid synonyms before launch. Instead of apologizing in group chat and rebuilding
+        from scratch, inspect the aggregated <strong>Top Missed Words</strong> wall inside your Creator Manage drawer after
+        the first 10 to 20 players finish your dive.
+      </p>
+      <p>
+        When multiple people type the exact same unlisted answer, decide whether it was a legitimate synonym that deserves to
+        be added as an alias on an existing entry, or a brand-new mid-tier item worth promoting directly onto the ladder.
+        On CustomKrillion, promoting a missed word saves onto your live 6-character <code>/d/</code> URL immediately—future
+        players (including Period 2 students after Period 1 finishes) benefit without anyone needing a new link.
+      </p>
+      <div class="ck-steps-grid">
+        <article class="ck-step-card">
+          <h3>Pre-Publish Quality Check</h3>
+          <p>
+            Confirm your prompt invites open recall (not Yes/No), include 4+ obvious Plankton footholds, plant 3+ Too
+            Clever traps, verify spelling aliases, and run <strong>Test Play Draft</strong> once before sharing.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <h3>Continue Reading</h3>
+          <p>
+            Applying these rules in a school setting? Read{' '}
+            <a href="/guides/classroom-retrieval-warmup-playbook/">The 3-Minute Classroom Retrieval Playbook</a> or inspect{' '}
+            <a href="/guides/fuzzy-spelling-matching-for-trivia/">how 4-Stage Fuzzy Matching handles typos</a>. Or build your
+            deck now in the <a href="/#studio-workbench">Maker Studio</a>.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section class="seo-section">
+      <h2>6. Structuring Multi-Round Arcs (1-Round Teasers vs. 5-Round Packs)</h2>
+      <p>
+        Choosing the right number of rounds depends entirely on where the link will be opened. Short TikTok reels and
+        casual group-chat dares thrive on <strong>3 crisp rounds</strong>—fast enough to finish during an elevator ride
+        and punchy enough to screenshot the final depth score without fatigue. By contrast, AP exam prep, 1L law
+        doctrines, and semester finals work better with <strong>5 thematic rounds</strong>, allowing each round to isolate
+        one coherent syllabus pillar (such as Branches, Clauses, Amendments, Required Cases, and Landmark Documents).
+      </p>
+      <p>
+        Notice that depth scales automatically across your chosen round count so strong players can always push toward
+        the 3,800m Abyssal Zone and 10,900m Challenger Deep regardless of whether a dive runs three rounds or ten. Place
+        your broadest, friendliest prompt in Round 1 to maximize completion rate, plant your funniest Too Clever clichés in
+        Round 2, and finish on a high-drama specialist topic in the closing round so late comebacks decide the leaderboard.
+      </p>
+    </section>
+  </div>
+</BaseLayout>

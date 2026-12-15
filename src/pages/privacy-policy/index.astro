@@ -14,7 +14,7 @@ const jsonLd = [
     name: 'Privacy Policy – CustomKrillion.com',
     url: 'https://customkrillion.com/privacy-policy/',
     description,
-    dateModified: '2026-12-06',
+    dateModified: '2026-12-15',
     publisher: {
       '@type': 'Organization',
       name: 'CustomKrillion.com',
@@ -33,7 +33,14 @@ const jsonLd = [
 ];
 ---
 
-<BaseLayout title={title} description={description} canonicalPath="/privacy-policy/" jsonLd={jsonLd}>
+<BaseLayout
+  title={title}
+  description={description}
+  canonicalPath="/privacy-policy/"
+  jsonLd={jsonLd}
+  allowAdSense={false}
+  allowSocialBar={false}
+>
   <header class="ck-subpage-header">
     <a href="/" class="ck-subpage-brand">CUSTOM KRILLION</a>
     <nav class="ck-breadcrumbs" aria-label="Breadcrumb">
@@ -41,7 +48,7 @@ const jsonLd = [
       <span aria-hidden="true">/</span>
       <span aria-current="page">Privacy Policy</span>
     </nav>
-    <p class="ck-subpage-eyebrow">LEGAL &amp; TRANSPARENCY · LAST UPDATED DECEMBER 6, 2026</p>
+    <p class="ck-subpage-eyebrow">LEGAL &amp; TRANSPARENCY · LAST UPDATED DECEMBER 15, 2026</p>
     <h1>Privacy Policy</h1>
     <p class="hero-lead">
       CustomKrillion.com operates without user accounts or login walls. This policy explains clearly what data your
@@ -70,7 +77,7 @@ const jsonLd = [
     <section class="seo-section">
       <h2>2. Google AdSense &amp; Third-Party Advertising Cookies</h2>
       <p>
-        To keep CustomKrillion.com free to use without paywalls or premium subscriptions, select editorial guides,
+        To keep core gameplay and classroom warmups on CustomKrillion.com free to use, select editorial guides,
         directory pages, and creator landing pages load Google AdSense advertising scripts. Please review the following
         disclosures regarding advertising cookies and measurement:
       </p>
@@ -102,8 +109,11 @@ const jsonLd = [
         </li>
         <li>
           <strong>Routes excluded from AdSense:</strong> Google AdSense scripts are intentionally omitted from
-          unmoderated user-generated shortlinks (<code>/d/</code>), short-code entry pages (<code>/c/</code>), the{' '}
-          <a href="/reel-studio/">9:16 Promo Reel Studio</a> recorder page, and error pages.
+          unmoderated user-generated shortlinks (<code>/d/</code>), live multiplayer room joins (<code>/p/</code>),
+          short-code entry pages (<code>/c/</code>), classroom routes (<a href="/templates/classroom/"><code>/templates/classroom/</code></a> and{' '}
+          <a href="/puffer-party/classroom/"><code>/puffer-party/classroom/</code></a>), the{' '}
+          <a href="/reel-studio/">9:16 Promo Reel Studio</a> (<code>/reel-studio/</code>), legal and support utility
+          pages (<code>/contact/</code>, <code>/privacy-policy/</code>, <code>/terms/</code>), and error pages.
         </li>
       </ul>
       <p>

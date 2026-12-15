@@ -2762,7 +2762,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
           </details>
 
           <div class="ck-support-strip">
-            <span class="ck-support-copy">Free &amp; ad-free for classes, clubs &amp; trivia nights.</span>
+            <span class="ck-support-copy">Free for classes, clubs &amp; trivia nights — zero student logins required.</span>
             <a
               href={SUPPORT_URL}
               target="_blank"

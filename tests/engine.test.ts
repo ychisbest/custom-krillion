@@ -198,6 +198,8 @@ assert.equal(classifyRouteGroup('/changelog/'), 'legal');
 assert.equal(classifyRouteGroup('/contact/'), 'legal');
 assert.equal(classifyRouteGroup('/privacy-policy/'), 'legal');
 assert.equal(classifyRouteGroup('/terms/'), 'legal');
+assert.equal(classifyRouteGroup('/guides/'), 'guide');
+assert.equal(classifyRouteGroup('/guides/how-to-design-rarity-word-games/'), 'guide');
 
 // 10. Curated vertical decks structure & domain matcher checks
 assert.equal(VERTICAL_DECK_LIST.length, 10);

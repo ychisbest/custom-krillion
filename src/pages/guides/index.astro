@@ -1,0 +1,237 @@
+---
+import OceanVisuals from '../../components/OceanVisuals.astro';
+import AdNative from '../../components/ads/AdNative.astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+
+const title = 'Custom Krillion Guides & Playbooks – Game Design, Classroom Retrieval & Matching';
+const description =
+  'In-depth editorial playbooks for teachers, trivia hosts, club organizers, and custom deck creators: learn how to grade 6-tier rarity word lists, run 3-minute zero-login classroom warm-ups, and tune mobile fuzzy matching.';
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    name: title,
+    url: 'https://customkrillion.com/guides/',
+    description,
+    datePublished: '2026-12-15',
+    dateModified: '2026-12-15',
+    publisher: {
+      '@type': 'Organization',
+      name: 'CustomKrillion.com',
+      url: 'https://customkrillion.com/',
+    },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Maker Home', item: 'https://customkrillion.com/' },
+      { '@type': 'ListItem', position: 2, name: 'Guides & Playbooks', item: 'https://customkrillion.com/guides/' },
+    ],
+  },
+];
+---
+
+<BaseLayout title={title} description={description} canonicalPath="/guides/" jsonLd={jsonLd} allowAdSense={true}>
+  <header class="ck-subpage-header">
+    <a href="/" class="ck-subpage-brand">CUSTOM KRILLION</a>
+    <nav class="ck-breadcrumbs" aria-label="Breadcrumb">
+      <a href="/">Maker Home</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Guides &amp; Playbooks</span>
+    </nav>
+    <p class="ck-subpage-eyebrow">EDITORIAL GUIDES · GAME DESIGN, PEDAGOGY &amp; ENGINEERING</p>
+    <h1>Custom Krillion Guides &amp; Host Playbooks</h1>
+    <p class="hero-lead">
+      Practical, tested frameworks for building memorable scarcity trivia rounds, leading zero-login classroom
+      retrieval sprints, and understanding how typo-tolerant matching keeps fast mobile games fair.
+    </p>
+  </header>
+
+  <div class="seo-prose">
+    <section class="seo-section">
+      <p class="fathom"><span>Editorial Library</span><span class="fathom-depth">3 DEEP GUIDES</span></p>
+      <h2>Why Craft Matters in Rarity-Scored Word Games</h2>
+      <p>
+        Standard multiple-choice quizzes ask players to recognize a correct option among three distractors. Open
+        text-recall trivia flips that contract completely: players stare at an empty prompt box under a ticking 25-second
+        or 40-second clock and pull whatever candidate surfaces first in working memory. In a rarity-scored deep-sea game,
+        scoring high is not simply about being right—it is about noticing your own obvious first instinct, letting it swim
+        past, and reaching deeper down the ladder toward terms most other players overlook.
+      </p>
+      <p>
+        Across hundreds of real community decks created for university study halls, high school review blocks, campus club
+        socials, and Discord channels, the same design patterns separate unforgettable challenges from frustrating ones. A
+        round with only five strict answers feels unfair when players guess legitimate synonyms. A round that rewards
+        120 points to household names flattens competition so everyone ties on the leaderboard. And a classroom warmup that
+        requires students to create accounts eats four precious minutes before a single vocabulary word is recalled.
+      </p>
+      <p>
+        Every guide in this library documents concrete, field-tested rules you can apply directly—whether you are
+        writing a 5-round AP U.S. Government review, preparing a couple’s birthday surprise, scripting a campus club reel,
+        or tuning strict versus smart matching on mobile keyboards.
+      </p>
+
+      <div class="ck-templates-grid">
+        <article class="ck-tpl-card">
+          <span class="ck-section-kicker">GUIDE 01 · GAME DESIGN · 7 MIN READ</span>
+          <h3>
+            <a href="/guides/how-to-design-rarity-word-games/">
+              How to Design Balanced 6-Tier Rarity Word Games
+            </a>
+          </h3>
+          <p>
+            Master pool sizing (18–45 answers per round), the psychology of the +15 Too Clever cliché trap, crafting
+            60-character Answer Notes that land inside jokes, and refining your ladder using Top Missed Words.
+          </p>
+        </article>
+
+        <article class="ck-tpl-card">
+          <span class="ck-section-kicker">GUIDE 02 · EDUCATORS · 8 MIN READ</span>
+          <h3>
+            <a href="/guides/classroom-retrieval-warmup-playbook/">
+              The 3-Minute Classroom Retrieval Warm-Up Playbook
+            </a>
+          </h3>
+          <p>
+            Turn free-recall depth tiers into high-engagement bell-ringers for AP, Biology, History, Law, and Geography—complete
+            with pacing timelines, Chromebook privacy hygiene, and Period 1-to-2 tuning.
+          </p>
+        </article>
+
+        <article class="ck-tpl-card">
+          <span class="ck-section-kicker">GUIDE 03 · MATCHING ENGINE · 6 MIN READ</span>
+          <h3>
+            <a href="/guides/fuzzy-spelling-matching-for-trivia/">
+              Why Exact-Match Trivia Breaks on Mobile (and 4-Stage Fuzzy Matching)
+            </a>
+          </h3>
+          <p>
+            Inspect the four normalization, shorthand, token-order, and Damerau-Levenshtein stages—plus why strict guardrails
+            block short 3-letter words and numeric suffixes like WWI vs. WWII from false matches.
+          </p>
+        </article>
+      </div>
+
+      <OceanVisuals variant="depth-scale" />
+    </section>
+
+    <AdNative />
+
+    <section class="seo-section">
+      <h2>Choose the Right Playbook for Your Goal</h2>
+      <div tabindex="0" role="region" aria-labelledby="tbl-guides-matrix" class="table-wrapper">
+        <table
+          style="--label-2: 'Recommended Guide'; --label-3: 'Target Metric'; --label-4: 'Best Companion Page';"
+        >
+          <caption id="tbl-guides-matrix">Host &amp; Educator Decision Matrix</caption>
+          <thead>
+            <tr>
+              <th>Your Goal</th>
+              <th>Recommended Guide</th>
+              <th>Key Lever Covered</th>
+              <th>Companion Tool / Edition</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th>Build a viral friend, birthday, or Discord quiz</th>
+              <td>
+                <a href="/guides/how-to-design-rarity-word-games/">6-Tier Rarity Design Guide</a>
+              </td>
+              <td>Too Clever (+15) traps &amp; 60-char Answer Notes</td>
+              <td>
+                <a href="/templates/birthday-gift/">Birthday Gift Template</a> &amp; <a href="/friends/">Friends Hub</a>
+              </td>
+            </tr>
+            <tr>
+              <th>Run a 3-minute bell-ringer on school Chromebooks</th>
+              <td>
+                <a href="/guides/classroom-retrieval-warmup-playbook/">Classroom Retrieval Playbook</a>
+              </td>
+              <td>0:00–3:00 timing script &amp; zero-PII nicknames</td>
+              <td>
+                <a href="/ap-gov-krillion/">AP Gov Edition</a> &amp; <a href="/templates/classroom/">Classroom Maker</a>
+              </td>
+            </tr>
+            <tr>
+              <th>Stop mobile typos or acronyms from costing points</th>
+              <td>
+                <a href="/guides/fuzzy-spelling-matching-for-trivia/">4-Stage Fuzzy Matching Guide</a>
+              </td>
+              <td>Smart vs. Strict toggles &amp; custom aliases</td>
+              <td>
+                <a href="/law-krillion/">Law Edition</a> &amp; <a href="/biology-krillion/">Biology Edition</a>
+              </td>
+            </tr>
+            <tr>
+              <th>Host a fast live room for 15–24 club members</th>
+              <td>
+                <a href="/guides/classroom-retrieval-warmup-playbook/">Classroom Retrieval Playbook</a>
+              </td>
+              <td>Host Override &amp; live consensus synonyms</td>
+              <td>
+                <a href="/puffer-party/">Puffer Party Arena</a> &amp; <a href="/mun-krillion/">MUN Edition</a>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="seo-section">
+      <h2>Our Editorial Standards &amp; Curriculum Verification Process</h2>
+      <p>
+        Every strategy guide, subject deck, and matching rule documented on CustomKrillion.com is tested against real
+        classroom curricula, player input logs, and automated regression checks before publication. When teachers or
+        creators report an edge case—such as confusing <em>Baker v. Carr</em>’s year in AP U.S. Government, or typing an
+        unrecognized abbreviation like <code>SCOTUS</code>, <code>ATP</code>, or <code>WWII</code>—we update both the
+        written reference material and the underlying grading logic.
+      </p>
+      <div class="ck-steps-grid">
+        <article class="ck-step-card">
+          <h3>Grounded in Real Word Distributions</h3>
+          <p>
+            Tier thresholds reflect how people actually retrieve items under time pressure: surface answers capture quick
+            warm-ups while specialist vocabulary scales smoothly to the 10,900m Challenger Deep target.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <h3>Privacy-First Teaching Practices</h3>
+          <p>
+            All classroom playbooks avoid student sign-ups, emails, and advertising trackers on shared student links so
+            school Chromebooks remain focused and compliant.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <h3>Explore Playable Benchmarks</h3>
+          <p>
+            Want to study finished decks in action before drafting your own? Play our curated{' '}
+            <a href="/medical-krillion/">Medical</a>, <a href="/law-krillion/">Law</a>,{' '}
+            <a href="/ap-gov-krillion/">AP Gov</a>, <a href="/history-krillion/">History</a>, or{' '}
+            <a href="/science-krillion/">Science</a> editions, then open the{' '}
+            <a href="/#studio-workbench">Custom Maker Studio</a> to start from a clean blank round.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section class="seo-section">
+      <h2>Quick-Start Workflow After Reading</h2>
+      <p>
+        Once you pick a framework above, putting it into practice takes less than two minutes. Start in the{' '}
+        <a href="/#studio-workbench">Custom Maker Studio</a>—which opens straight onto a blank round so you never waste
+        time deleting sample pizza toppings—type a clear open-ended prompt, and choose between pasting a simple bulleted
+        list (graded automatically from surface answers down to rare deep cuts) or using the built-in{' '}
+        <strong>Copy AI Prompt</strong> helper to format six rarity tiers cleanly with vertical pipes.
+      </p>
+      <p>
+        Before sending any <code>/d/</code> challenge link to a group chat, classroom projector, or campus club Slack,
+        run one quick dry check using <strong>Test Play Draft</strong> to confirm timers, aliases, and Answer Notes read
+        comfortably on mobile screens. Bookmark your private creator link on publish so you can promote clever player
+        misses after the first wave of responses arrives.
+      </p>
+    </section>
+  </div>
+</BaseLayout>
