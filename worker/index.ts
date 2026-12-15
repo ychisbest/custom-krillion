@@ -1369,7 +1369,14 @@ async function handleAnalyticsSummary(
           'maker_publish_error',
           'maker_share_copy',
         ]),
-        reel: pickFunnel(['reel_preset_select', 'reel_play', 'reel_complete']),
+        reel: pickFunnel([
+          'reel_preset_select',
+          'reel_play',
+          'reel_complete',
+          'reel_export_click',
+          'reel_export_ok',
+          'reel_export_fail',
+        ]),
         puffer: pickFunnel([
           'puffer_matchmake',
           'puffer_room_create',

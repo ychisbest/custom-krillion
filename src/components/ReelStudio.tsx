@@ -296,11 +296,7 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
     clearStageTimers();
     plungeMotionRef.current = createInitialPlungeMotion();
 
-    if (opts?.exportWebm) {
-      startWebmCompositor(myRunId);
-    } else {
-      setExportingWebm(false);
-    }
+    const isDirectExport = Boolean(opts?.exportWebm);
 
     setDisplayDepth(0);
     setDisplayScore(0);
@@ -333,53 +329,83 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
       safezone: script.showSafeZone,
     });
 
-    // Phase A: 3-2-1 prep countdown over ocean surface
-    setMode('countdown');
-    setStagePhase('intro');
-    plungeMotionRef.current.cameraDepth = -42;
-
-    for (const c of [3, 2, 1] as const) {
-      if (runIdRef.current !== myRunId) return;
-      setCountdownNum(c);
-      abyssalAudio.playTick();
-      const ok = await sleepCancellable(650, myRunId);
-      if (!ok) return;
-    }
-
-    if (runIdRef.current !== myRunId) return;
-    setMode('performing');
-    abyssalAudio.playBegin();
-
-    // Phase B: Surface-to-reef underwater dive transition
-    if (!skipMotion) {
-      setStagePhase('descending');
-      await new Promise<void>((resolve) => {
-        let settled = false;
-        const finish = () => {
-          if (settled) return;
-          settled = true;
-          resolve();
-        };
-        activeWaitersRef.current.push(finish);
-        runDescentTheater({
-          plungeMotionRef,
-          scheduleTimeout,
-          setMainRaf: (id) => {
-            mainRafRef.current = id;
-          },
-          durationMs: 1150,
-          onCountdown: (n) => {
-            if (runIdRef.current === myRunId) setDescentCountdown(n);
-          },
-          onZap: () => {
-            if (runIdRef.current === myRunId) setZapSeq((z) => z + 1);
-          },
-          onComplete: finish,
-        });
+    if (isDirectExport) {
+      trackEvent('reel_export_click', {
+        scenes: script.scenes.length,
+        speed: script.typingSpeed,
+        cliffhanger: Boolean(script.cliffhangerCutoff),
+        live_code: script.liveDiveCode || '',
       });
-      if (runIdRef.current !== myRunId) return;
-    } else {
+      setMode('performing');
+      setStagePhase('playing');
       plungeMotionRef.current.cameraDepth = null;
+      liveSnapRef.current = {
+        mode: 'performing',
+        stagePhase: 'playing',
+        countdownNum: 3,
+        descentCountdown: null,
+        sceneIdx: 0,
+        typedDisplay: '',
+        noEchoWord: '',
+        roundTimer: 25,
+        displayDepth: 0,
+        displayScore: 0,
+        landedHit: null,
+        script,
+      };
+      startWebmCompositor(myRunId);
+      abyssalAudio.playBegin();
+    } else {
+      setExportingWebm(false);
+
+      // Phase A: 3-2-1 prep countdown over ocean surface
+      setMode('countdown');
+      setStagePhase('intro');
+      plungeMotionRef.current.cameraDepth = -42;
+
+      for (const c of [3, 2, 1] as const) {
+        if (runIdRef.current !== myRunId) return;
+        setCountdownNum(c);
+        abyssalAudio.playTick();
+        const ok = await sleepCancellable(650, myRunId);
+        if (!ok) return;
+      }
+
+      if (runIdRef.current !== myRunId) return;
+      setMode('performing');
+      abyssalAudio.playBegin();
+
+      // Phase B: Surface-to-reef underwater dive transition
+      if (!skipMotion) {
+        setStagePhase('descending');
+        await new Promise<void>((resolve) => {
+          let settled = false;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            resolve();
+          };
+          activeWaitersRef.current.push(finish);
+          runDescentTheater({
+            plungeMotionRef,
+            scheduleTimeout,
+            setMainRaf: (id) => {
+              mainRafRef.current = id;
+            },
+            durationMs: 1150,
+            onCountdown: (n) => {
+              if (runIdRef.current === myRunId) setDescentCountdown(n);
+            },
+            onZap: () => {
+              if (runIdRef.current === myRunId) setZapSeq((z) => z + 1);
+            },
+            onComplete: finish,
+          });
+        });
+        if (runIdRef.current !== myRunId) return;
+      } else {
+        plungeMotionRef.current.cameraDepth = null;
+      }
     }
 
     const charDelay = script.typingSpeed === 'fast' ? 52 : script.typingSpeed === 'dramatic' ? 115 : 78;
@@ -452,6 +478,13 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
             cliffhanger: true,
             live_code: script.liveDiveCode || '',
           });
+          if (compositorRef.current) {
+            scheduleTimeout(() => {
+              if (runIdRef.current === myRunId) {
+                compositorRef.current?.stop();
+              }
+            }, 1600);
+          }
           return;
         }
 
@@ -638,14 +671,20 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
 
   function startWebmCompositor(myRunId: number) {
     if (typeof MediaRecorder === 'undefined') {
+      trackEvent('reel_export_fail', { reason: 'unsupported_or_init' });
       setExportStatus('Direct .webm export is not supported in this browser — use 3-2-1 Auto-Play + Screen Record.');
       return;
     }
+    const OUT_W = 720;
+    const OUT_H = 1280;
+    const W = 540;
+    const H = 960;
     const outCanvas = document.createElement('canvas');
-    outCanvas.width = 540;
-    outCanvas.height = 960;
+    outCanvas.width = OUT_W;
+    outCanvas.height = OUT_H;
     const ctx = outCanvas.getContext('2d');
     if (!ctx || typeof outCanvas.captureStream !== 'function') {
+      trackEvent('reel_export_fail', { reason: 'unsupported_or_init' });
       setExportStatus('Direct .webm export is unavailable here — use 3-2-1 Auto-Play + Screen Record.');
       return;
     }
@@ -657,8 +696,49 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
     try {
       recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
     } catch {
+      trackEvent('reel_export_fail', { reason: 'unsupported_or_init' });
       setExportStatus('Could not start video recorder — use 3-2-1 Auto-Play + Screen Record.');
       return;
+    }
+
+    function wrapCanvasLines(
+      c: CanvasRenderingContext2D,
+      raw: string,
+      maxWidth: number,
+      maxLines: number
+    ): string[] {
+      const clean = String(raw || '').trim().replace(/\s+/g, ' ');
+      if (!clean) return [];
+      const words = clean.split(' ');
+      const lines: string[] = [];
+      let current = '';
+      for (let i = 0; i < words.length; i += 1) {
+        const w = words[i];
+        const candidate = current ? `${current} ${w}` : w;
+        if (c.measureText(candidate).width <= maxWidth) {
+          current = candidate;
+        } else if (current) {
+          lines.push(current);
+          if (lines.length >= maxLines) {
+            const last = lines[maxLines - 1];
+            lines[maxLines - 1] = last.length > 1 ? `${last.slice(0, -1)}…` : '…';
+            return lines;
+          }
+          current = w;
+        } else {
+          let trimmed = w;
+          while (trimmed.length > 1 && c.measureText(`${trimmed}…`).width > maxWidth) {
+            trimmed = trimmed.slice(0, -1);
+          }
+          lines.push(`${trimmed}…`);
+          if (lines.length >= maxLines) return lines;
+          current = '';
+        }
+      }
+      if (current && lines.length < maxLines) {
+        lines.push(current);
+      }
+      return lines;
     }
 
     const chunks: Blob[] = [];
@@ -667,7 +747,10 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
     };
     recorder.onstop = () => {
       setExportingWebm(false);
-      if (chunks.length === 0) return;
+      if (chunks.length === 0) {
+        trackEvent('reel_export_fail', { reason: 'empty_chunks', mime: mimeType || 'default' });
+        return;
+      }
       const blob = new Blob(chunks, { type: mimeType || 'video/webm' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -676,6 +759,13 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
       a.download = `krillion-reel-${slug}.webm`;
       a.click();
       URL.revokeObjectURL(url);
+      trackEvent('reel_export_ok', {
+        mime: mimeType || 'default',
+        scenes: script.scenes.length,
+        cliffhanger: Boolean(script.cliffhangerCutoff),
+        live_code: script.liveDiveCode || '',
+        bytes: blob.size,
+      });
       setExportStatus('Downloaded 9:16 .webm clip ✓');
     };
 
@@ -683,18 +773,29 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
     let rafId = 0;
     const drawFrame = () => {
       if (stopped || runIdRef.current !== myRunId) return;
-      const W = 540;
-      const H = 960;
-      const srcCanvas = stageRef.current?.querySelector('canvas');
-      if (srcCanvas && srcCanvas.width > 0 && srcCanvas.height > 0) {
-        ctx.drawImage(srcCanvas, 0, 0, W, H);
-      } else {
-        ctx.fillStyle = '#050a14';
-        ctx.fillRect(0, 0, W, H);
+      const srcCanvases = stageRef.current?.querySelectorAll('canvas');
+      let drewCanvas = false;
+      if (srcCanvases && srcCanvases.length > 0) {
+        srcCanvases.forEach((srcCanvas) => {
+          if (srcCanvas.width > 0 && srcCanvas.height > 0) {
+            ctx.drawImage(srcCanvas, 0, 0, OUT_W, OUT_H);
+            drewCanvas = true;
+          }
+        });
       }
+      if (!drewCanvas) {
+        ctx.fillStyle = '#050a14';
+        ctx.fillRect(0, 0, OUT_W, OUT_H);
+      }
+
+      ctx.save();
+      ctx.scale(OUT_W / W, OUT_H / H);
 
       const snap = liveSnapRef.current;
       const curSc = snap.script.scenes[snap.sceneIdx] || snap.script.scenes[0];
+      const watermarkText = snap.script.liveDiveCode
+        ? `customkrillion.com/c · ${snap.script.liveDiveCode}`
+        : 'customkrillion.com';
 
       if (snap.mode === 'countdown') {
         ctx.fillStyle = 'rgba(5, 10, 20, 0.72)';
@@ -706,22 +807,39 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
         ctx.textAlign = 'left';
       } else if (snap.mode === 'cta_end') {
         ctx.fillStyle = 'rgba(10, 21, 35, 0.94)';
-        ctx.fillRect(42, 260, W - 84, 380);
+        ctx.fillRect(38, 240, W - 76, 430);
         ctx.strokeStyle = '#ff5d8f';
         ctx.lineWidth = 4;
-        ctx.strokeRect(42, 260, W - 84, 380);
+        ctx.strokeRect(38, 240, W - 76, 430);
+
         ctx.fillStyle = '#4de3ff';
-        ctx.font = '700 32px VT323, ui-monospace, monospace';
-        ctx.fillText(`${snap.displayDepth.toLocaleString()}M · ${snap.displayScore} PTS`, 70, 324);
+        ctx.font = '700 30px VT323, ui-monospace, monospace';
+        ctx.fillText(`${snap.displayDepth.toLocaleString()}M · ${snap.displayScore} PTS`, 64, 298);
+
+        ctx.fillStyle = snap.script.cliffhangerCutoff ? '#ff5d8f' : '#ffd166';
+        ctx.font = '700 30px VT323, ui-monospace, monospace';
+        ctx.fillText(snap.script.cliffhangerCutoff ? 'THINK YOU KNOW IT?' : 'DIVE COMPLETE', 64, 336);
+
         ctx.fillStyle = '#e8f1ff';
-        ctx.font = '700 42px VT323, ui-monospace, monospace';
-        ctx.fillText(snap.script.ctaHeadline.slice(0, 26), 70, 402);
+        ctx.font = '700 38px VT323, ui-monospace, monospace';
+        const headLines = wrapCanvasLines(ctx, snap.script.ctaHeadline, W - 128, 2);
+        headLines.forEach((line, idx) => {
+          ctx.fillText(line, 64, 388 + idx * 42);
+        });
+
+        ctx.fillStyle = '#cfe0fb';
+        ctx.font = '600 26px VT323, ui-monospace, monospace';
+        const subLines = wrapCanvasLines(ctx, snap.script.ctaSubline, W - 128, 2);
+        subLines.forEach((line, idx) => {
+          ctx.fillText(line, 64, 490 + idx * 30);
+        });
+
         ctx.fillStyle = '#ffd166';
-        ctx.font = '700 32px VT323, ui-monospace, monospace';
+        ctx.font = '700 30px VT323, ui-monospace, monospace';
         ctx.fillText(
           snap.script.liveDiveCode ? `CUSTOMKRILLION.COM/C · ${snap.script.liveDiveCode}` : snap.script.ctaHandle,
-          70,
-          560
+          64,
+          616
         );
       } else {
         // HUD top depth/score
@@ -734,47 +852,122 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
         ctx.fillStyle = '#ffd166';
         ctx.fillText(`${snap.displayScore} PTS`, W - 154, 64);
 
+        // Top-safe-zone brand/code watermark beneath HUD
+        ctx.fillStyle = 'rgba(190, 224, 255, 0.72)';
+        ctx.font = '600 20px VT323, ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(watermarkText, W / 2, 104);
+        ctx.textAlign = 'left';
+
         if (snap.stagePhase === 'playing' && curSc) {
           ctx.fillStyle = 'rgba(10, 21, 35, 0.92)';
-          ctx.fillRect(36, 120, W - 72, 132);
+          ctx.fillRect(36, 132, W - 72, 156);
           ctx.strokeStyle = '#4de3ff';
           ctx.lineWidth = 3;
-          ctx.strokeRect(36, 120, W - 72, 132);
+          ctx.strokeRect(36, 132, W - 72, 156);
+
+          ctx.fillStyle = '#4de3ff';
+          ctx.font = '700 22px VT323, ui-monospace, monospace';
+          ctx.fillText(`PROMPT ${snap.sceneIdx + 1} OF ${snap.script.scenes.length}`, 56, 164);
+
           ctx.fillStyle = '#e8f1ff';
-          ctx.font = '700 34px VT323, ui-monospace, monospace';
-          ctx.fillText(curSc.prompt.slice(0, 34), 56, 186);
+          ctx.font = '700 32px VT323, ui-monospace, monospace';
+          const promptLines = wrapCanvasLines(ctx, curSc.prompt, W - 112, 3);
+          promptLines.forEach((line, idx) => {
+            ctx.fillText(line, 56, 202 + idx * 36);
+          });
 
           ctx.fillStyle = '#060f1d';
-          ctx.fillRect(36, H - 150, W - 72, 74);
+          ctx.fillRect(36, H - 160, W - 72, 74);
           ctx.strokeStyle = '#ff5d8f';
-          ctx.strokeRect(36, H - 150, W - 72, 74);
+          ctx.lineWidth = 3;
+          ctx.strokeRect(36, H - 160, W - 72, 74);
           ctx.fillStyle = '#e8f1ff';
           ctx.font = '700 34px VT323, ui-monospace, monospace';
-          ctx.fillText(snap.typedDisplay || '...', 56, H - 102);
+          ctx.fillText(snap.typedDisplay || '...', 56, H - 112);
 
           if (snap.noEchoWord) {
             ctx.fillStyle = '#ff5252';
             ctx.font = '700 28px VT323, ui-monospace, monospace';
-            ctx.fillText(`"${snap.noEchoWord}": no echo`, 56, H - 172);
+            ctx.fillText(`“${snap.noEchoWord}”: no echo`, 56, H - 182);
+          }
+        } else if (snap.stagePhase === 'plunging') {
+          const pm = plungeMotionRef.current;
+          if (pm.chipVisible && pm.chipText) {
+            const chipLabel = pm.chipText.toUpperCase();
+            const chipColor = pm.visualTier ? TIER_META[pm.visualTier].color : '#4de3ff';
+            ctx.font = '700 34px VT323, ui-monospace, monospace';
+            const pillW = Math.min(W - 80, Math.max(220, ctx.measureText(chipLabel).width + 56));
+            const pillH = 68;
+            ctx.save();
+            ctx.translate(W / 2, H * 0.44);
+            ctx.rotate(pm.chipRot || 0);
+            ctx.fillStyle = 'rgba(10, 21, 35, 0.92)';
+            ctx.fillRect(-pillW / 2, -pillH / 2, pillW, pillH);
+            ctx.strokeStyle = chipColor;
+            ctx.lineWidth = 3;
+            ctx.strokeRect(-pillW / 2, -pillH / 2, pillW, pillH);
+            ctx.fillStyle = '#e8f1ff';
+            ctx.textAlign = 'center';
+            ctx.fillText(chipLabel, 0, 10);
+            ctx.fillStyle = chipColor;
+            ctx.font = '700 26px VT323, ui-monospace, monospace';
+            ctx.fillText(`${Math.round(pm.chipDepth || snap.displayDepth).toLocaleString()}m`, 0, pillH / 2 + 30);
+            ctx.restore();
           }
         } else if (snap.stagePhase === 'landed' && snap.landedHit) {
-          ctx.fillStyle = 'rgba(10, 21, 35, 0.92)';
-          ctx.fillRect(48, 280, W - 96, 260);
-          ctx.strokeStyle = TIER_META[snap.landedHit.tier].color;
-          ctx.lineWidth = 4;
-          ctx.strokeRect(48, 280, W - 96, 260);
-          ctx.fillStyle = TIER_META[snap.landedHit.tier].color;
+          const tierColor = TIER_META[snap.landedHit.tier].color;
           ctx.font = '700 40px VT323, ui-monospace, monospace';
-          ctx.fillText(TIER_META[snap.landedHit.tier].label, 74, 346);
+          const ansLines = wrapCanvasLines(ctx, `“${snap.landedHit.label}”`, W - 136, 2);
+          ctx.font = '600 26px VT323, ui-monospace, monospace';
+          const noteLines = snap.landedHit.note
+            ? wrapCanvasLines(ctx, snap.landedHit.note, W - 148, 2)
+            : [];
+          const hasNote = noteLines.length > 0;
+          const cardH = 210 + (ansLines.length > 1 ? 42 : 0) + (hasNote ? 74 + (noteLines.length > 1 ? 28 : 0) : 0);
+
+          ctx.fillStyle = 'rgba(10, 21, 35, 0.92)';
+          ctx.fillRect(42, 240, W - 84, cardH);
+          ctx.strokeStyle = tierColor;
+          ctx.lineWidth = 4;
+          ctx.strokeRect(42, 240, W - 84, cardH);
+
+          ctx.fillStyle = tierColor;
+          ctx.font = '700 38px VT323, ui-monospace, monospace';
+          ctx.fillText(TIER_META[snap.landedHit.tier].label, 68, 298);
+
           ctx.fillStyle = '#e8f1ff';
-          ctx.font = '700 44px VT323, ui-monospace, monospace';
-          ctx.fillText(`"${snap.landedHit.label.slice(0, 22)}"`, 74, 412);
+          ctx.font = '700 40px VT323, ui-monospace, monospace';
+          ansLines.forEach((line, idx) => {
+            ctx.fillText(line, 68, 356 + idx * 42);
+          });
+
+          const ptsY = 356 + ansLines.length * 42 + 12;
           ctx.fillStyle = '#ffd166';
-          ctx.font = '700 32px VT323, ui-monospace, monospace';
-          ctx.fillText(`+${snap.landedHit.points} PTS · ${snap.landedHit.meters.toLocaleString()}M`, 74, 474);
+          ctx.font = '700 30px VT323, ui-monospace, monospace';
+          ctx.fillText(`+${snap.landedHit.points} PTS · ${snap.landedHit.meters.toLocaleString()}M`, 68, ptsY);
+
+          if (hasNote) {
+            const noteY = ptsY + 22;
+            const noteBoxH = 50 + (noteLines.length > 1 ? 28 : 0);
+            ctx.fillStyle = 'rgba(6, 15, 29, 0.92)';
+            ctx.fillRect(68, noteY, W - 136, noteBoxH);
+            ctx.strokeStyle = 'rgba(77, 227, 255, 0.55)';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(68, noteY, W - 136, noteBoxH);
+            ctx.fillStyle = '#4de3ff';
+            ctx.font = '700 18px VT323, ui-monospace, monospace';
+            ctx.fillText('CREATOR NOTE', 82, noteY + 20);
+            ctx.fillStyle = '#e8f1ff';
+            ctx.font = '600 26px VT323, ui-monospace, monospace';
+            noteLines.forEach((line, idx) => {
+              ctx.fillText(line, 82, noteY + 46 + idx * 28);
+            });
+          }
         }
       }
 
+      ctx.restore();
       rafId = window.requestAnimationFrame(drawFrame);
     };
 
@@ -1224,7 +1417,7 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
       {/* Right Column: Live 9:16 Pixel-Ocean Recording Stage (upgrades to Clean Full-Viewport Recording Mode during play) */}
       <div class={`ck-reel-stage-wrap${isCleanRecording ? ' is-fullscreen-recording' : ''}`}>
         {isCleanRecording && (
-          <div class="ck-reel-fs-controls">
+          <div class={`ck-reel-fs-controls${mode === 'performing' ? ' is-performing' : ''}`}>
             {mode === 'cta_end' && (
               <button type="button" class="btn-descend ck-btn-compact" onClick={() => startAutoPerformance()}>
                 REPLAY 3-2-1
@@ -1467,7 +1660,7 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
           )}
 
           <span class="ck-reel-watermark" style={{ opacity: script.watermarkOpacity }}>
-            customkrillion.com
+            {script.liveDiveCode ? `customkrillion.com/c · ${script.liveDiveCode}` : 'customkrillion.com'}
           </span>
 
           {!isCleanRecording && script.showSafeZone && (

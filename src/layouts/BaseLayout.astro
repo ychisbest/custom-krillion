@@ -148,6 +148,17 @@ const schemas = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
           u = null;
         }
 
+        var OWNER_KEY = 'ck_owner';
+        var isOwner = false;
+        try {
+          if (u) {
+            var ownerParam = u.searchParams.get('ck_owner');
+            if (ownerParam === '1') localStorage.setItem(OWNER_KEY, '1');
+            else if (ownerParam === '0') localStorage.removeItem(OWNER_KEY);
+          }
+          isOwner = localStorage.getItem(OWNER_KEY) === '1';
+        } catch (_) {}
+
         function getSource() {
           var utm = u ? (u.searchParams.get('utm_source') || '').trim().toLowerCase() : '';
           if (utm) return utm.replace(/[^a-z0-9_-]/g, '').slice(0, 32) || 'utm';
@@ -199,6 +210,9 @@ const schemas = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
           ad_blocked: 1,
           ad_viewable: 1,
           reel_play: 1,
+          reel_export_click: 1,
+          reel_export_ok: 1,
+          reel_export_fail: 1,
           puffer_start: 1,
           puffer_finish: 1,
           puffer_room_create: 1,
@@ -262,6 +276,18 @@ const schemas = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
             if (merged.ch === undefined && lin.ch) merged.ch = lin.ch;
             payload = merged;
           }
+          if (isOwner) {
+            if (typeof payload === 'string') {
+              payload = { meta: payload, is_owner: true };
+            } else if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+              var ownerMerged = {};
+              for (var okKey in payload) {
+                if (Object.prototype.hasOwnProperty.call(payload, okKey)) ownerMerged[okKey] = payload[okKey];
+              }
+              ownerMerged.is_owner = true;
+              payload = ownerMerged;
+            }
+          }
           q.push({
             event: name,
             path: location.pathname,
@@ -297,6 +323,7 @@ const schemas = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
           if (med) pvProps.utm_medium = med;
           if (camp) pvProps.utm_campaign = camp;
           if (ch) pvProps.ch = ch;
+          if (u.searchParams.get('vs')) pvProps.has_vs = true;
         }
         enqueue('page_view', pvProps);
 

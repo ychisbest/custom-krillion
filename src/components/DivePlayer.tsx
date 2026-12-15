@@ -1009,6 +1009,7 @@ export default function DivePlayer({
 
   async function handleCopyResults() {
     const text = buildShareText();
+    const hasNickname = Boolean(playerName.trim());
     const isCoarseMobile =
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
@@ -1026,7 +1027,13 @@ export default function DivePlayer({
             text,
             files: [pngFile],
           });
-          trackEvent('dive_native_share', { mode: playerMode, depth: totalDepth, ok: true, files: true });
+          trackEvent('dive_native_share', {
+            mode: playerMode,
+            depth: totalDepth,
+            ok: true,
+            files: true,
+            has_nickname: hasNickname,
+          });
           setCopiedFlag(true);
           setCopyMsg(formatVoiceOverSafeStatus('Shared scorecard & taunt!'));
           if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
@@ -1045,7 +1052,13 @@ export default function DivePlayer({
           title: dive.title,
           text,
         });
-        trackEvent('dive_native_share', { mode: playerMode, depth: totalDepth, ok: true, files: false });
+        trackEvent('dive_native_share', {
+          mode: playerMode,
+          depth: totalDepth,
+          ok: true,
+          files: false,
+          has_nickname: hasNickname,
+        });
         setCopiedFlag(true);
         setCopyMsg(formatVoiceOverSafeStatus('Shared dive log!'));
         if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
@@ -1056,14 +1069,19 @@ export default function DivePlayer({
         return;
       } catch (err) {
         if ((err as { name?: string })?.name === 'AbortError') {
-          trackEvent('dive_native_share', { mode: playerMode, depth: totalDepth, ok: false });
+          trackEvent('dive_native_share', {
+            mode: playerMode,
+            depth: totalDepth,
+            ok: false,
+            has_nickname: hasNickname,
+          });
           return;
         }
       }
     }
 
     const ok = await copyTextSafe(text);
-    trackEvent('dive_share_copy', { mode: playerMode, depth: totalDepth, ok });
+    trackEvent('dive_share_copy', { mode: playerMode, depth: totalDepth, ok, has_nickname: hasNickname });
     if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
     setCopiedFlag(ok);
     setCopyMsg(formatVoiceOverSafeStatus(ok ? 'Copied taunt & link!' : 'Copy failed'));
@@ -1086,7 +1104,11 @@ export default function DivePlayer({
       funnyMiss,
     });
     if (!dataUrl) return;
-    trackEvent('dive_png_download', { mode: playerMode, depth: totalDepth });
+    trackEvent('dive_png_download', {
+      mode: playerMode,
+      depth: totalDepth,
+      has_nickname: Boolean(playerName.trim()),
+    });
     const a = document.createElement('a');
     a.href = dataUrl;
     a.download = `krillion-dive-${totalDepth}m.png`;
@@ -2343,7 +2365,7 @@ export default function DivePlayer({
             ) : (
               <div class="ds-posted-wrap" role="status">
                 <p class="ds-posted-msg">
-                  ✓ Logged at {totalDepth.toLocaleString()}m{crownState.rank ? ` · Rank #${crownState.rank}` : ''}! Send your score above to challenge the chat.
+                  ✓ Logged at {totalDepth.toLocaleString()}m{crownState.rank ? ` · Rank #${crownState.rank}` : ''}! Send your score below to challenge the chat.
                 </p>
               </div>
             )}
@@ -2414,12 +2436,7 @@ export default function DivePlayer({
                 </div>
               )}
 
-              <div class="ds-taunt-preview" aria-label="Chat taunt preview">
-                <span class="ds-taunt-kicker">GROUP CHAT PREVIEW</span>
-                {tauntLines.map((line, i) => (
-                  <p key={i} class="ds-taunt-line">{line}</p>
-                ))}
-              </div>
+              {scoreCaptureCard}
 
               <div class="ds-done-actions">
                 <div class="ds-done-primary-pair">
@@ -2495,12 +2512,17 @@ export default function DivePlayer({
                 </div>
               </div>
 
+              <div class="ds-taunt-preview" aria-label="Chat taunt preview">
+                <span class="ds-taunt-kicker">GROUP CHAT PREVIEW</span>
+                {tauntLines.map((line, i) => (
+                  <p key={i} class="ds-taunt-line">{line}</p>
+                ))}
+              </div>
+
               <section class="ds-done-sec ds-done-lb-sec">
                 <p class="fathom">
                   <span>Friend leaderboard</span>
                 </p>
-
-                {scoreCaptureCard}
 
                 {diveCode && topMissed.length > 0 && (
                   <div class="ds-missed-strip" aria-label="Wildest missed guesses to roast or trap">

@@ -4412,12 +4412,13 @@ dialog.ck-site-dialog::backdrop {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 7px;
+  top: 66px;
+  bottom: auto;
   z-index: 12;
   pointer-events: none;
   text-align: center;
-  font-size: 14px;
-  letter-spacing: 0.16em;
+  font-size: 13px;
+  letter-spacing: 0.14em;
   color: var(--color-drift);
   text-shadow: 0 1px 4px rgba(2, 5, 11, 0.9);
 }
@@ -10370,6 +10371,16 @@ html[data-low-power="1"] .pf-root .ds-edge.danger {
   top: max(12px, env(safe-area-inset-top, 0px));
   right: 12px;
   z-index: 260;
+}
+
+.ck-reel-fs-controls.is-performing {
+  opacity: 0.04;
+  transition: opacity 0.25s ease;
+}
+
+.ck-reel-fs-controls.is-performing:hover,
+.ck-reel-fs-controls.is-performing:focus-within {
+  opacity: 1;
 }
 
 .ck-reel-stage-actions {
