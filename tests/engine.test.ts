@@ -202,7 +202,7 @@ assert.equal(classifyRouteGroup('/guides/'), 'guide');
 assert.equal(classifyRouteGroup('/guides/how-to-design-rarity-word-games/'), 'guide');
 
 // 10. Curated vertical decks structure & domain matcher checks
-assert.equal(VERTICAL_DECK_LIST.length, 10);
+assert.equal(VERTICAL_DECK_LIST.length, 11);
 for (const deck of VERTICAL_DECK_LIST) {
   assert.equal(deck.dive.prompts.length, 5, `${deck.id} must have 5 prompts`);
   for (const prompt of deck.dive.prompts) {
@@ -258,6 +258,11 @@ assert.equal(matchGuessAgainstAnswers('brutus i', apGovDeck.dive.prompts[1].answ
 assert.equal(matchGuessAgainstAnswers('loabj', apGovDeck.dive.prompts[1].answers, 'smart').entry?.text, 'Letter from a Birmingham Jail');
 assert.equal(matchGuessAgainstAnswers('us constitution', apGovDeck.dive.prompts[1].answers, 'smart').entry?.text, 'U.S. Constitution');
 assert.equal(matchGuessAgainstAnswers('14th', apGovDeck.dive.prompts[2].answers, 'smart').entry?.text, 'Fourteenth Amendment');
+
+const xmasDeck = getVerticalDeck('christmas-krillion')!;
+assert.equal(matchGuessAgainstAnswers('wexford carol', xmasDeck.dive.prompts[0].answers, 'smart').entry?.tier, 'krillion');
+assert.equal(matchGuessAgainstAnswers('jolabokaflod', xmasDeck.dive.prompts[3].answers, 'smart').entry?.tier, 'krillion');
+assert.equal(classifyRouteGroup('/christmas-krillion/'), 'vertical');
 assert.equal(matchGuessAgainstAnswers('pac', apGovDeck.dive.prompts[4].answers, 'smart').entry?.text, 'PAC');
 assert.equal(matchGuessAgainstAnswers('super pac', apGovDeck.dive.prompts[4].answers, 'smart').entry?.text, 'Super PAC');
 

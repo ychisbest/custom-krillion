@@ -86,7 +86,8 @@ export function classifyRouteGroup(rawPath: string): RouteGroup {
     p === '/ap-gov-krillion/' ||
     p === '/science-krillion/' ||
     p === '/biology-krillion/' ||
-    p === '/history-krillion/'
+    p === '/history-krillion/' ||
+    p === '/christmas-krillion/'
   ) {
     return 'vertical';
   }

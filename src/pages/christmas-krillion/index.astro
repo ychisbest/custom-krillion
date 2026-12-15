@@ -1,0 +1,74 @@
+---
+import VerticalEditionPage from '../../components/VerticalEditionPage.astro';
+
+const title = 'Christmas Krillion – Free Holiday Songs, Movies & Winter Trivia';
+const description =
+  'Play Christmas Krillion free online: 5 festive rarity rounds covering holiday carols, Christmas movies, winter dishes, global traditions, and snowy deep cuts—zero login.';
+
+const overviewParagraphs = [
+  'Christmas Krillion turns December family gatherings, friend Secret Santa nights, and last-week classroom winter parties into a fast 25-second deep-sea challenge. Instead of predictable multiple-choice quizzes where every table ties, typing obvious staples like Jingle Bells, Home Alone, Candy Cane, or Snow earns only +10 Plankton while forcing players to think deeper under the timer.',
+  'Sinking past 3,800 meters toward Challenger Deep (10,900m) rewards digging into vintage holiday hits like Fairytale of New York, Christmas Wrapping, or The Wexford Carol, cult December films like Tokyo Godfathers and Emmet Otter, regional winter dishes from Coquito and Kransekake to Puto Bumbong, and rare cold-weather terms such as Graupel, Subnivean, and Alpenglow.',
+  'Built with zero logins or app installs, every Chromebook, phone, and living-room TV can join via a 6-character /d/ challenge link or launch a 24-seat Puffer Party room immediately. Want to customize Rounds 4–5 for your own family inside jokes or school concert? Tap Customize in Maker, click Clear All on any round, and drop in your own custom holiday list.',
+];
+
+const tips = [
+  {
+    title: 'Dodge the +15 "Too Clever" Holiday Traps',
+    body: 'Half the room thinks naming Die Hard for movies, Feliz Navidad for songs, or Elf on the Shelf for traditions is a sneaky deep cut—which puts all three cleanly in Too Clever (+15). Dig for older folklore, regional sweets, or atmospheric snow science instead.',
+  },
+  {
+    title: 'Play Multi-Cultural December Traditions Worldwide',
+    body: 'Rounds 3 and 4 span Christmas dishes alongside global December heritage—including Hanukkah Latkes and Sufganiyot, Kwanzaa Kinara and Umoja, Italian La Befana, Icelandic Jólabókaflóð, and Filipino Simbang Gabi classics.',
+  },
+  {
+    title: 'Host Zero-Login School Winter Break Warmups',
+    body: 'Before winter break, project any round or open the 24-seat Classroom Puffer Blitz link above. Kids can play on school Chromebooks with zero sign-ups, and Smart Autocorrect forgives rushed spelling on tricky titles like Poinsettia or Glühwein.',
+  },
+  {
+    title: 'Remix Rounds for Your Family or Secret Santa Crew',
+    body: 'Click Customize in Maker to keep Songs, Movies, and Foods, then use Clear All Answers (with 2-step confirmation) on Round 5 to build a personal round about your family tree ornaments, holiday trips, or ugly-sweater legends.',
+  },
+];
+
+const faqs = [
+  {
+    q: 'Is Christmas Krillion free for classroom winter parties and family game nights?',
+    a: 'Yes! You can play all 5 curated holiday rounds immediately above with zero accounts, share unlimited asynchronous /d/ short-link leaderboards with relatives, or open a 24-player live Puffer Party blitz room free.',
+  },
+  {
+    q: 'Do Hanukkah, Kwanzaa, and international December traditions count in this deck?',
+    a: 'Yes. Rounds 3 and 4 include global winter holiday traditions and dishes—such as Menorah, Dreidel, Latkes, Sufganiyot, Kinara, Umoja, St. Lucia Day, La Befana, Las Posadas, Bolo Rei, and Jólabókaflóð—so diverse classrooms and families score fairly.',
+  },
+  {
+    q: 'Do accented characters like Jólabókaflóð, Bûche de Noël, or Glühwein work without special keyboards?',
+    a: 'Yes. Smart normalization automatically strips accents and matches plain ASCII inputs like Jolabokaflod, Buche de Noel, Gluhwein, Roscon de Reyes, and Glogg smoothly alongside diacritic spellings.',
+  },
+  {
+    q: 'Can I settle the "Is Die Hard a Christmas movie?" debate in Christmas Krillion?',
+    a: 'We included Die Hard right inside the Too Clever (+15) tier—so anyone rushing to make that classic joke earns points without getting an unfair +120 One in a Krillion bonus!',
+  },
+  {
+    q: 'How can teachers swap one round for our own school winter concert or unit trivia?',
+    a: 'Tap Customize in Maker, click Clear All inside the round card you want to replace (protected by a two-step modal), and paste your own terms using Bulk Paste Lines ("Word | tier | 60-char note").',
+  },
+  {
+    q: 'Can our Discord server play Christmas Krillion together in voice chat?',
+    a: 'Yes! Launch a 24-seat live Puffer Party room directly from the button above or visit our Krillion on Discord (/discord/) guide to copy spoiler-safe invite cards—zero Discord bot installation needed.',
+  },
+];
+---
+
+<VerticalEditionPage
+  deckId="christmas-krillion"
+  title={title}
+  description={description}
+  overviewHeading="Dive Past Jingle Bells & Home Alone in 5 Festive Trivia Rounds"
+  overviewParagraphs={overviewParagraphs}
+  roundTableCaption="Christmas Krillion · 5 Festive Rounds & 6-Tier Sample Ladders"
+  tipsHeading="How to Hit 10,900m in Christmas Krillion & Host Holiday Nights"
+  tips={tips}
+  faqHeading="Christmas Krillion & Holiday Trivia FAQ"
+  faqs={faqs}
+  allowSocialBar={false}
+  showNativeAd={false}
+/>

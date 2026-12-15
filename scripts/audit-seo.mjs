@@ -26,6 +26,7 @@ const EXPECTED_PUBLIC_URLS = [
   `${SITE}/sports-krillion/`,
   `${SITE}/geography-krillion/`,
   `${SITE}/minecraft-krillion/`,
+  `${SITE}/christmas-krillion/`,
   `${SITE}/guides/`,
   `${SITE}/guides/how-to-design-rarity-word-games/`,
   `${SITE}/guides/classroom-retrieval-warmup-playbook/`,

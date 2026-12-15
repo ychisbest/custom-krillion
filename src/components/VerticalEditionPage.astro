@@ -28,6 +28,8 @@ export interface Props {
   tips: TipCard[];
   faqHeading: string;
   faqs: FaqItem[];
+  allowSocialBar?: boolean;
+  showNativeAd?: boolean;
 }
 
 const {
@@ -42,6 +44,8 @@ const {
   tips,
   faqHeading,
   faqs,
+  allowSocialBar = true,
+  showNativeAd = true,
 } = Astro.props;
 
 const deck = VERTICAL_DECKS[deckId];
@@ -129,7 +133,14 @@ const jsonLd = [
 ];
 ---
 
-<BaseLayout title={title} description={description} canonicalPath={deck.route} jsonLd={jsonLd} fullBleedHero={true}>
+<BaseLayout
+  title={title}
+  description={description}
+  canonicalPath={deck.route}
+  jsonLd={jsonLd}
+  fullBleedHero={true}
+  allowSocialBar={allowSocialBar}
+>
   <div slot="hero" class="ck-hero-stage-slot">
     <VerticalDeckStage deckId={deckId} client:load />
   </div>
@@ -200,7 +211,7 @@ const jsonLd = [
       </div>
     </section>
 
-    <AdNative />
+    {showNativeAd && <AdNative />}
 
     <section class="seo-section">
       <h2>{tipsHeading}</h2>
