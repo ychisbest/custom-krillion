@@ -16,13 +16,14 @@
 - `https://customkrillion.com/prompts/` — 15 Graded 6-Tier Word Packs & Random Prompt Generator
 - `https://customkrillion.com/discord/` — Krillion on Discord Guide (Official Activity vs. No-Bot `/c/` Embeds & Live Voice Rooms)
 - `https://customkrillion.com/friends/` — Friends 1v1 Hub + Short-Code Joiner (iMessage, WhatsApp & Group Chats)
-- `https://customkrillion.com/templates/` — All 12 Custom Krillion Templates, Modded JSON Copy & 30-Second DIY Guide (Zero `.html` Downloads)
+- `https://customkrillion.com/templates/` — All 16 Custom Krillion Templates, Modded JSON Copy & 30-Second DIY Guide (Zero `.html` Downloads)
 - `https://customkrillion.com/templates/birthday-gift/` — Birthday & Partner Gift Custom Krillion Template
 - `https://customkrillion.com/templates/club-pr/` — Campus Club Rush & Student Org PR Template
 - `https://customkrillion.com/templates/classroom/` — Teacher Bell-Ringer & Classroom Icebreaker Template
 - `https://customkrillion.com/templates/fandom/` — Anime, Gaming, Marvel & Pop Lore Fandom Template
 - `https://customkrillion.com/medical-krillion/` — Playable 5-Round Medical, Anatomy & Pharmacology Krillion Edition
 - `https://customkrillion.com/law-krillion/` — Playable 5-Round Law Krillion Edition (Tortsillion, Crimillion, Cases, Latin Maxims & A-Level Law)
+- `https://customkrillion.com/ap-gov-krillion/` — Playable 5-Round AP Gov Krillion Edition (2026–27 CED 14 Required SCOTUS Cases & 13 Foundational Docs)
 - `https://customkrillion.com/science-krillion/` — Playable 5-Round Science Krillion Edition (Physics Units/Laws, Elements, Biology & Space)
 - `https://customkrillion.com/biology-krillion/` — Playable 5-Round Biology Krillion Edition (Organelles, Anatomy, Genetics, Ecology & Bio Pioneers)
 - `https://customkrillion.com/history-krillion/` — Playable 5-Round History Krillion Edition (Empires, Treaties, Revolutions, Figures & Battles)

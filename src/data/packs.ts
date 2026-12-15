@@ -1316,6 +1316,12 @@ export const EXTRA_PROMPT_IDEAS: Array<{
   },
   {
     category: 'Classroom',
+    prompt: 'Name a required AP Gov Supreme Court case, foundational document, or constitutional clause',
+    planktonExample: 'Brown v. Board / Fed 10',
+    krillionExample: 'Baker v. Carr / Brutus No. 1 / Take Care Clause',
+  },
+  {
+    category: 'Classroom',
     prompt: 'Name a literary device used in Shakespearean drama',
     planktonExample: 'Metaphor / Simile',
     krillionExample: 'Anagnorisis / Stichomythia',

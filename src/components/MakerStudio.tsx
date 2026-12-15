@@ -196,6 +196,20 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     const qPreset = url.searchParams.get('preset') || url.searchParams.get('template');
     const qBlank = url.searchParams.get('blank');
     const qPrompt = url.searchParams.get('prompt') || initialPromptText;
+    const qTitle = (url.searchParams.get('title') || '').trim().slice(0, 64);
+    const qTimerRaw = url.searchParams.get('timer');
+    const parsedTimer: TimerSeconds | null =
+      qTimerRaw === '0'
+        ? 0
+        : qTimerRaw === '15'
+          ? 15
+          : qTimerRaw === '25'
+            ? 25
+            : qTimerRaw === '40'
+              ? 40
+              : qTimerRaw === '60'
+                ? 60
+                : null;
     const editId = url.searchParams.get('edit');
     const token = url.searchParams.get('token') || (editId ? findEditTokenForDive(editId) : null);
 
@@ -211,15 +225,19 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     }
 
     if (qPreset === 'blank' || qBlank === '1') {
-      setConfig(createBlankDiveConfig(1));
+      const blankCfg = createBlankDiveConfig(1);
+      if (qTitle) blankCfg.title = qTitle;
+      if (parsedTimer !== null) blankCfg.timerSeconds = parsedTimer;
+      if (qPrompt) blankCfg.prompts[0].prompt = qPrompt;
+      setConfig(blankCfg);
       setActiveTemplateId('blank');
       setExpandedPromptIdx(0);
       setBulkDrafts({});
       setShowAllAnswersByPrompt({});
       setEditingNoteTarget(null);
-      setHasDirtyEdits(false);
-      setDirtyPromptIds({});
-      setAutoSaveLabel('Blank 1-round deck');
+      setHasDirtyEdits(Boolean(qTitle || qPrompt || parsedTimer !== null));
+      setDirtyPromptIds(qPrompt ? { [blankCfg.prompts[0].id]: true } : {});
+      setAutoSaveLabel(qTitle ? `Blank deck: ${qTitle}` : 'Blank 1-round deck');
       return;
     }
 
@@ -284,11 +302,15 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
       }
     }
 
-    if (qPrompt) {
+    if (qPrompt || qTitle || parsedTimer !== null) {
       setConfig((prev) => {
         const next = structuredClone(prev);
-        next.prompts[0].prompt = qPrompt;
-        setDirtyPromptIds({ [next.prompts[0].id]: true });
+        if (qTitle) next.title = qTitle;
+        if (parsedTimer !== null) next.timerSeconds = parsedTimer;
+        if (qPrompt) {
+          next.prompts[0].prompt = qPrompt;
+          setDirtyPromptIds({ [next.prompts[0].id]: true });
+        }
         return next;
       });
       setHasDirtyEdits(true);

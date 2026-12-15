@@ -6,6 +6,7 @@ import {
   getPufferPacksByIds,
   type PufferCategoryPack,
 } from '../data/pufferPacks.ts';
+import { getVerticalDeck } from '../data/verticalDecks.ts';
 import { trackEvent } from '../lib/analytics.ts';
 import { abyssalAudio } from '../lib/audio.ts';
 import { renderPufferCardPng } from '../lib/canvasCard.ts';
@@ -1553,6 +1554,7 @@ export default function PufferPartyStage({
     setOwnedDives(getOwnedDives());
 
     const diveParam = (params.get('dive') || '').trim().toLowerCase();
+    const deckParam = (params.get('deck') || '').trim().toLowerCase();
     const packsParam = (params.get('packs') || '').trim();
     const styleParam = params.get('style') === 'classic' ? 'classic' : params.get('style') === 'blitz' ? 'blitz' : null;
     const isQuickMatchParam = params.get('quickmatch') === '1';
@@ -1660,6 +1662,30 @@ export default function PufferPartyStage({
           });
         })
         .catch(() => {});
+    } else if (deckParam) {
+      const vDeck = getVerticalDeck(deckParam);
+      if (vDeck) {
+        const nextRules = sanitizePufferRules({
+          ...DEFAULT_PUFFER_RULES,
+          gameStyle: styleParam || 'blitz',
+          fuseSpeed: 'chill',
+          maxPlayers: 24,
+        });
+        setRules(nextRules);
+        setCustomDiveConfig(vDeck.dive);
+        setCustomDeckTitle(vDeck.dive.title);
+        setCustomRounds(diveConfigToDrafts(vDeck.dive));
+        setDeckLabel(`Edition: ${vDeck.shortLabel}`);
+        setMode('live');
+        rebuildLocalMatch({
+          targetMode: 'bots',
+          dive: vDeck.dive,
+          nextRules,
+          standby: true,
+          playerDisplayName: saved || 'You',
+          playerBuddy: savedBuddy,
+        });
+      }
     } else if (packsParam) {
       const requested = packsParam
         .split(',')

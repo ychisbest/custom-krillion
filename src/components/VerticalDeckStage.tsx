@@ -16,6 +16,7 @@ export default function VerticalDeckStage({ deckId }: Props) {
       verticalSubline={deck.heroSubline}
       verticalDisclaimer={deck.disclaimer}
       customizeHref={`/?deck=${deck.id}#studio-workbench`}
+      pufferClassroomHref={`/p/?deck=${deck.id}&style=blitz`}
     />
   );
 }

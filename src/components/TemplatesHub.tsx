@@ -6,14 +6,6 @@ import { copyTextSafe, formatVoiceOverSafeStatus } from '../lib/clipboard.ts';
 
 type HubCategory = 'all' | VerticalDeckCategory;
 
-const CATEGORIES: Array<{ id: HubCategory; label: string }> = [
-  { id: 'all', label: 'All Templates (12)' },
-  { id: 'friends', label: 'Friends & Party' },
-  { id: 'school', label: 'School & Study' },
-  { id: 'clubs', label: 'Clubs & Brands' },
-  { id: 'fandom', label: 'Fandom & Gaming' },
-];
-
 const TEMPLATE_CATEGORY: Record<string, VerticalDeckCategory> = {
   'birthday-gift': 'friends',
   'friends-1v1': 'friends',
@@ -80,6 +72,14 @@ const HUB_ITEMS: HubItem[] = [
     makerHref: `/?deck=${encodeURIComponent(deck.id)}#studio-workbench`,
     jsonPayload: deck.dive,
   })),
+];
+
+const CATEGORIES: Array<{ id: HubCategory; label: string }> = [
+  { id: 'all', label: `All Templates (${HUB_ITEMS.length})` },
+  { id: 'friends', label: 'Friends & Party' },
+  { id: 'school', label: 'School & Study' },
+  { id: 'clubs', label: 'Clubs & Brands' },
+  { id: 'fandom', label: 'Fandom & Gaming' },
 ];
 
 export default function TemplatesHub() {

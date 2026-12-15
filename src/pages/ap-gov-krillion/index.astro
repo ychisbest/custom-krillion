@@ -1,0 +1,219 @@
+---
+import VerticalEditionPage from '../../components/VerticalEditionPage.astro';
+
+const title = 'AP Gov Krillion – Free SCOTUS Cases, Docs & Review Game';
+const description =
+  'Play AP Gov Krillion free across 5 AP U.S. Gov rounds: all 14 required SCOTUS cases, 13 foundational docs, clauses & branches. Zero logins—play or remix.';
+
+const disclaimerBanner = {
+  heading: 'Independent AP Gov Study Game (2026–27 CED Aligned)',
+  body: 'AP Gov Krillion is an independent AP U.S. Government and Politics review game aligned with the 2026–27 College Board CED (14 required SCOTUS cases post-Dobbs and 13 required foundational documents). Not affiliated with or endorsed by the College Board.',
+};
+
+const overviewParagraphs = [
+  'Whether your class is prepping for unit tests, FRQ 3 SCOTUS Comparison, or the May AP exam, AP Gov Krillion turns APGOPO Units 1–5 into five fast 25-second open-ended active recall dives. Unlike passive multiple-choice flashcards that assume the legacy 15 cases and 9 documents, this edition aligns directly with the 2026–27 CED: all 14 required Supreme Court cases (formerly 15 prior to Roe v. Wade’s removal post-Dobbs) and all 13 required foundational documents (expanded from 9 in Fall 2026 with Federalist No. 39, the Emancipation Proclamation, the Gettysburg Address, and Adam Smith’s The Wealth of Nations).',
+  'Active retrieval under a live clock breaks classic look-alike mix-ups before exam day—helping students separate Marbury v. Madison (judicial review) from McCulloch v. Maryland (implied powers and federal supremacy), or Federalist No. 10 (factions in a large republic) from Brutus No. 1 (Anti-Federalist warnings), Federalist No. 39, and Federalist No. 51. Deeper +60 Rare to +120 One in a Krillion tiers also drill high-yield non-required companion precedents tested alongside required cases on FRQ 3—like Heart of Atlanta Motel v. United States, Plessy v. Ferguson, Miranda v. Arizona, Mapp v. Ohio, Wickard v. Filburn, DC v. Heller, NYSRPA v. Bruen, and Dobbs—with concise <=60-character Year + Holding study notes popping up on every match.',
+  'Built specifically for school Chromebooks and classroom projectors, AP Gov Krillion requires zero student accounts, zero downloads, and avoids Kahoot’s 40-player free cap with unlimited asynchronous /d/ leaderboards plus 24-seat live Puffer Party Blitz rooms. Smart Autocorrect forgives rushed exam-week typing including Fed 10, Fed No 51, Brutus 1, LOABJ, US v Lopez, McDonald, 14th Amendment, and both v. and vs. formats. Want 1L law school torts/criminal law or UK A-Level Law? Try Law Krillion—or switch to History Krillion for APUSH and AP World.',
+];
+
+const tips = [
+  {
+    title: 'Type Exam Shorthand Under the 25s Clock',
+    body: 'Smart Autocorrect accepts Fed 10, Fed No 51, Fed 39, Brutus 1, LOABJ, US v Lopez, NYT v US, McDonald, and bare ordinals like 14th or 19th while keeping numbered Federalist Papers and Amendments strictly separated.',
+  },
+  {
+    title: 'Use Non-Required Cases to Crack FRQ 3 Deep Cuts',
+    body: 'Obvious surface picks like Brown v. Board, Veto, and First Amendment stay at +10 Plankton. Pair required cases with FRQ 3 companion precedents—Heart of Atlanta Motel, Katzenbach v. McClung, Heller, Barron v. Baltimore, or Loper Bright—for +60 to +120 depth.',
+  },
+  {
+    title: 'Separate Commonly Confused APGOPO Terms',
+    body: 'Practice exact distinctions tested by AP rubrics: PAC (FECA hard-money limits) vs. Super PAC (Citizens United unlimited independent spending), Redistricting vs. Reapportionment, and Cooperative vs. Dual Federalism.',
+  },
+  {
+    title: 'Zero-Login Classroom Blitz & Top Missed Review',
+    body: 'Launch a 24-seat Classroom Puffer Blitz room on your whiteboard without student logins, or share a /d/ challenge link in Google Classroom and inspect Top Missed Answers to spot what students missed before a unit quiz.',
+  },
+];
+
+const faqs = [
+  {
+    q: 'Are there 14 or 15 required Supreme Court cases for AP Gov—and is Roe v. Wade still required?',
+    a: 'There are currently 14 required Supreme Court cases in the College Board AP Gov CED after Roe v. Wade (1973) was removed following Dobbs v. Jackson Women’s Health Organization (2022). Because many older Quizlet sets still say 15 cases, AP Gov Krillion keeps Roe v. Wade and Dobbs accepted as helpful Topic 3.9 companion pulls alongside all 14 required cases.',
+  },
+  {
+    q: 'Why does the 2026–27 AP Gov exam have 13 required foundational documents instead of 9?',
+    a: 'Effective Fall 2026 for the 2026–27 school year, the College Board updated the CED to add four new required foundational documents to the classic 9: Federalist No. 39, the Emancipation Proclamation, the Gettysburg Address, and Core Principles from Adam Smith’s The Wealth of Nations. All 13 documents are included in Round 2 with concise thesis notes for FRQ 4.',
+  },
+  {
+    q: 'How does AP Gov Krillion help stop Marbury vs. McCulloch or Fed 10 vs. Brutus 1 mix-ups?',
+    a: 'Every timed match immediately flashes a crisp Year + Clause + Holding note (for example: "1803 · Established judicial review under Art. III" vs. "1819 · Implied powers (Elastic) & Supremacy Clause") and logs your catches in a post-game review drawer so distinctions stick before FRQ 3 and FRQ 4.',
+  },
+  {
+    q: 'Do I need non-required cases like Plessy v. Ferguson, Miranda, Mapp, or Heart of Atlanta for AP Gov?',
+    a: 'You only have to memorize facts and holdings for the 14 required cases, but multiple-choice stimuli and FRQ 3 comparisons regularly pair required cases with major companion precedents like Plessy, Miranda, Mapp, Heart of Atlanta Motel, Gibbons, Heller, U.S. v. Nixon, and Dobbs. Reaching past +60 Rare rewards knowing both.',
+  },
+  {
+    q: 'Do I have to type full case names with "v." or "Federalist No. 51" inside 25 seconds?',
+    a: 'No. Our 4-stage matcher normalizes v. and vs. automatically and accepts short student inputs like Marbury, McCulloch, Lopez, Tinker, Citizens United, Fed 10, Fed No 39, Brutus 1, LOABJ, US Constitution, PAC, and 14th Amendment. Teachers can also clone the deck into MakerStudio and switch any round to Strict spelling.',
+  },
+  {
+    q: 'Can AP Gov teachers use this in class without Kahoot’s 40-player cap or student logins?',
+    a: 'Yes! Students never create accounts or install apps—every Chromebook and phone loads cleanly. Share a 6-character /d/ challenge link for unlimited async leaderboard runs across all class periods, switch timers to 40s or Untimed in MakerStudio, or open a 24-seat Classroom Puffer Blitz room directly.',
+  },
+];
+
+const requiredCasesRef = [
+  { name: 'Marbury v. Madison', year: '1803', principle: 'Judicial Power (Art. III)', holding: 'Established federal judicial review to strike down unconstitutional laws (Judiciary Act §13).' },
+  { name: 'McCulloch v. Maryland', year: '1819', principle: 'Federalism (Art. I §8 & VI)', holding: 'Upheld implied congressional powers (Necessary & Proper) and federal Supremacy over state taxes.' },
+  { name: 'United States v. Lopez', year: '1995', principle: 'Federalism (Commerce Clause)', holding: 'Limited Commerce Clause reach; Gun-Free School Zones Act was not substantial interstate commerce.' },
+  { name: 'Schenck v. United States', year: '1919', principle: '1st Amend. Free Speech', holding: 'Upheld wartime speech limits under the "clear and present danger" test (later narrowed by Brandenburg).' },
+  { name: 'Engel v. Vitale', year: '1962', principle: '1st Amend. Establishment', holding: 'Struck down state-composed official prayer in public schools under the Establishment Clause.' },
+  { name: 'Tinker v. Des Moines', year: '1969', principle: '1st Amend. Student Speech', holding: 'Protected silent student black-armband protests absent material and substantial disruption.' },
+  { name: 'New York Times Co. v. United States', year: '1971', principle: '1st Amend. Free Press', holding: 'Rejected Pentagon Papers censorship; prior restraint faces a heavy constitutional presumption.' },
+  { name: 'Wisconsin v. Yoder', year: '1972', principle: '1st Amend. Free Exercise', holding: 'Exempted Amish youth from compulsory school past 8th grade under Free Exercise Clause.' },
+  { name: 'Gideon v. Wainwright', year: '1963', principle: 'Selective Incorporation (6th/14th)', holding: 'Incorporated the 6th Amendment right to appointed defense counsel to state felony trials.' },
+  { name: 'McDonald v. Chicago', year: '2010', principle: 'Selective Incorporation (2nd/14th)', holding: 'Incorporated the 2nd Amendment individual right to keep and bear arms against the states.' },
+  { name: 'Brown v. Board of Education', year: '1954', principle: 'Equal Protection (14th)', holding: 'Held racially segregated public schools inherently unequal under the 14th Equal Protection Clause.' },
+  { name: 'Baker v. Carr', year: '1962', principle: 'Equal Protection & Justiciability', holding: 'Ruled malapportionment / redistricting is justiciable ("one person, one vote").' },
+  { name: 'Shaw v. Reno', year: '1993', principle: 'Equal Protection & Redistricting', holding: 'Subjected bizarre racial gerrymanders primarily drawn by race to 14th Amendment strict scrutiny.' },
+  { name: 'Citizens United v. FEC', year: '2010', principle: '1st Amend. Campaign Finance', holding: 'Struck bans on independent corporate/union political spending as protected 1st Amendment speech.' },
+];
+
+const requiredDocsRef = [
+  { name: 'Declaration of Independence', meta: '1776 · T. Jefferson', unit: 'Required · Unit 1', thesis: 'Justifies breaking from Britain via natural rights, social contract & consent of the governed.' },
+  { name: 'Articles of Confederation', meta: '1781 · 2nd Cont. Congress', unit: 'Required · Unit 1', thesis: 'First U.S. charter; strong state sovereignty & weak central gov led to Constitutional Convention.' },
+  { name: 'U.S. Constitution (incl. Amendments)', meta: '1787 · Framers', unit: 'Required · Units 1–3', thesis: 'Supreme law establishing federalism, separation of powers, checks & protected individual liberties.' },
+  { name: 'Brutus No. 1', meta: '1787 · Anti-Federalist', unit: 'Required · Unit 1', thesis: 'Warns a vast republic plus Elastic & Supremacy clauses will swallow state power and liberty.' },
+  { name: 'Federalist No. 10', meta: '1787 · J. Madison', unit: 'Required · Unit 1', thesis: 'Argues a large, diverse republic best controls the mischief of self-interested factions.' },
+  { name: 'Federalist No. 39', meta: '1788 · J. Madison', unit: 'NEW 2026–27 · Unit 1', thesis: 'Explains how the Constitution blends federal (state-based) and national (popular) authority.' },
+  { name: 'Gettysburg Address', meta: '1863 · A. Lincoln', unit: 'NEW 2026–27 · Unit 1', thesis: 'Redefines the Union around the Declaration’s equality promise & government of the people.' },
+  { name: 'Federalist No. 51', meta: '1788 · J. Madison', unit: 'Required · Units 1–2', thesis: 'Defends separation of powers and checks & balances ("ambition must be made to counteract ambition").' },
+  { name: 'Federalist No. 70', meta: '1788 · A. Hamilton', unit: 'Required · Unit 2', thesis: 'Argues for a single energetic president to ensure decisiveness, accountability & safety.' },
+  { name: 'Federalist No. 78', meta: '1788 · A. Hamilton', unit: 'Required · Unit 2', thesis: 'Defends life tenure for judges as the "least dangerous" branch guarding the Constitution.' },
+  { name: 'Emancipation Proclamation', meta: '1863 · A. Lincoln', unit: 'NEW 2026–27 · Unit 3', thesis: 'Presidential wartime measure freeing enslaved people in Confederate states as military necessity.' },
+  { name: 'Letter from a Birmingham Jail', meta: '1963 · M. L. King Jr.', unit: 'Required · Unit 3', thesis: 'Defends nonviolent direct action against unjust segregation laws ("injustice anywhere...").' },
+  { name: 'Core Principles from The Wealth of Nations', meta: '1776 · Adam Smith', unit: 'NEW 2026–27 · Unit 4', thesis: 'Outlines division of labor, competition & limited state intervention in market economies.' },
+];
+
+const singleCaseMakerHref =
+  '/?blank=1&title=SCOTUS+Case+Krillion&prompt=Name+a+related+SCOTUS+case%2C+constitutional+clause%2C+amendment%2C+or+key+fact+from+our+case&timer=40#studio-workbench';
+---
+
+<VerticalEditionPage
+  deckId="ap-gov-krillion"
+  title={title}
+  description={description}
+  disclaimerBanner={disclaimerBanner}
+  overviewHeading="Built for Unit Tests, FRQ 3 & the May AP Gov Exam: All 14 Required SCOTUS Cases & 13 Foundational Docs"
+  overviewParagraphs={overviewParagraphs}
+  roundTableCaption="AP Gov Krillion · All 5 APGOPO Rounds & Rarity Tier Breakdown"
+  tipsHeading="How to Master FRQ 3, Foundational Docs & Stop Look-Alike Mix-Ups"
+  tips={tips}
+  faqHeading="AP Gov Krillion (2026–27 Cases, Docs & Classroom) FAQ"
+  faqs={faqs}
+>
+  <div slot="study-reference">
+    <section class="seo-section" aria-labelledby="apgov-presentation-heading">
+      <div class="ck-pixel-panel ck-sync-intent-banner">
+        <div>
+          <span class="ck-section-kicker">CLASS PRESENTATION MODE · 40S TIMER · BLANK 1-ROUND SHELL</span>
+          <h2 id="apgov-presentation-heading" class="ck-subhead">
+            Presenting 1 SCOTUS Case in Class? (Like Heart of Atlanta or McDonald v. Chicago)
+          </h2>
+          <p style="margin-top: 0.45rem; margin-bottom: 0;">
+            Launch a clean single-round Maker template with a 40s classroom timer, copy our AI deck prompt or bulk-paste
+            <code>Term | tier | Holding</code>, and project one 6-char <code>/d/</code> or <code>/p/</code> link to your class in under 60 seconds.
+          </p>
+        </div>
+        <div class="pf-hub-quick-row">
+          <a
+            href={singleCaseMakerHref}
+            rel="nofollow"
+            class="btn-descend ck-btn-compact"
+            data-track-click="apgov_single_case_maker"
+          >
+            BUILD A 1-CASE PRESENTATION KRILLION →
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section class="seo-section ck-faq" aria-labelledby="apgov-ref-heading">
+      <h2 id="apgov-ref-heading">Spoiler-Safe AP Gov 2026–27 Reference Sheet (14 Cases &amp; 13 Docs)</h2>
+      <p>
+        Need to double-check a holding or FRQ 4 thesis without spoiling your current dive? Expand either collapsible
+        cheat sheet below after finishing your round. Covers all <strong>14 required SCOTUS cases</strong> (with{' '}
+        <em>Baker v. Carr</em> accurately dated 1962 and <em>Roe v. Wade</em> removed post-<em>Dobbs</em>) plus all{' '}
+        <strong>13 required foundational documents</strong> including the four Fall 2026 additions. You can also explore
+        1L casebook law in <a href="/law-krillion/">Law Krillion</a> or APUSH/AP World review in{' '}
+        <a href="/history-krillion/">History Krillion</a>.
+      </p>
+
+      <details>
+        <summary>Spoiler-Safe Cheat Sheet: All 14 Required AP Gov Supreme Court Cases (Grouped by Principle)</summary>
+        <div style="padding-top: 0.75rem;">
+          <div tabindex="0" role="region" aria-labelledby="tbl-apgov-cases" class="table-wrapper">
+            <table style="--label-2: 'Year'; --label-3: 'Clause / Principle'; --label-4: 'Core Holding (FRQ 3)';">
+              <caption id="tbl-apgov-cases">
+                2026–27 AP U.S. Government 14 Required Supreme Court Cases (Roe v. Wade removed post-Dobbs)
+              </caption>
+              <thead>
+                <tr>
+                  <th>Supreme Court Case</th>
+                  <th>Year</th>
+                  <th>Clause / Principle</th>
+                  <th>Core Holding (FRQ 3)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {
+                  requiredCasesRef.map((item) => (
+                    <tr>
+                      <th scope="row">{item.name}</th>
+                      <td>{item.year}</td>
+                      <td>{item.principle}</td>
+                      <td>{item.holding}</td>
+                    </tr>
+                  ))
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <details>
+        <summary>Spoiler-Safe Cheat Sheet: All 13 Required Foundational Documents (Updated for 2026–27)</summary>
+        <div style="padding-top: 0.75rem;">
+          <div tabindex="0" role="region" aria-labelledby="tbl-apgov-docs" class="table-wrapper">
+            <table style="--label-2: 'Year & Author'; --label-3: 'Status / Unit'; --label-4: 'Core Thesis (FRQ 4)';">
+              <caption id="tbl-apgov-docs">
+                2026–27 AP U.S. Government 13 Required Foundational Documents (Expanded From 9 in Fall 2026)
+              </caption>
+              <thead>
+                <tr>
+                  <th>Foundational Document</th>
+                  <th>Year &amp; Author</th>
+                  <th>Status / Unit</th>
+                  <th>Core Thesis (FRQ 4)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {
+                  requiredDocsRef.map((doc) => (
+                    <tr>
+                      <th scope="row">{doc.name}</th>
+                      <td>{doc.meta}</td>
+                      <td>{doc.unit}</td>
+                      <td>{doc.thesis}</td>
+                    </tr>
+                  ))
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+    </section>
+  </div>
+</VerticalEditionPage>

@@ -3,6 +3,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import OceanVisuals from './OceanVisuals.astro';
 import VerticalDeckStage from './VerticalDeckStage.tsx';
 import AdNative from './ads/AdNative.astro';
+import { SCENARIO_TEMPLATES } from '../data/packs.ts';
 import { VERTICAL_DECKS, VERTICAL_DECK_LIST, type VerticalDeckId } from '../data/verticalDecks.ts';
 
 export interface TipCard {
@@ -47,6 +48,8 @@ const deck = VERTICAL_DECKS[deckId];
 const otherEditions = VERTICAL_DECK_LIST.filter((item) => item.id !== deckId);
 const canonicalUrl = `https://customkrillion.com${deck.route}`;
 const customizeHref = `/?deck=${deck.id}#studio-workbench`;
+const pufferClassroomHref = `/p/?deck=${deck.id}&style=blitz`;
+const totalTemplatesCount = SCENARIO_TEMPLATES.length + VERTICAL_DECK_LIST.length + 1;
 
 const roundRows = deck.dive.prompts.map((prompt, index) => {
   const plankton = prompt.answers
@@ -136,7 +139,15 @@ const jsonLd = [
       <a href={customizeHref} class="btn-descend ck-btn-compact" data-track-click={`vertical_bar_maker:${deck.id}`}>
         CUSTOMIZE ALL 5 ROUNDS IN MAKER →
       </a>
-      <a href="/reel-studio/" class="btn-cyan ck-btn-compact" data-track-click={`vertical_bar_reel:${deck.id}`}>
+      <a
+        href={pufferClassroomHref}
+        rel="nofollow"
+        class="btn-cyan ck-btn-compact"
+        data-track-click={`vertical_bar_puffer:${deck.id}`}
+      >
+        🐡 HOST CLASSROOM PUFFER BLITZ (24 SEATS) →
+      </a>
+      <a href="/reel-studio/" class="btn-quiet ck-btn-compact" data-track-click={`vertical_bar_reel:${deck.id}`}>
         RECORD 9:16 PROMO REEL ↗
       </a>
       <a href="/friends/" class="btn-quiet ck-btn-compact" data-track-click={`vertical_bar_friends:${deck.id}`}>
@@ -205,6 +216,8 @@ const jsonLd = [
       </div>
     </section>
 
+    <slot name="study-reference" />
+
     <section class="seo-section">
       <h2>More Playable Krillion Editions &amp; Creator Tools</h2>
       <div class="ck-templates-grid">
@@ -234,7 +247,7 @@ const jsonLd = [
               All Templates &amp; Modded JSON
             </a>
           </h3>
-          <p>Filter 12 scenario presets &amp; playable editions or copy compatible starter JSON—zero HTML downloads.</p>
+          <p>Filter {totalTemplatesCount} scenario presets &amp; playable editions or copy compatible starter JSON—zero HTML downloads.</p>
         </article>
         <article class="ck-tpl-card">
           <h3>

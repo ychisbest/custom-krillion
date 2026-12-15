@@ -37,6 +37,8 @@ const faqs = [
   },
 ];
 
+const totalTemplatesCount = SCENARIO_TEMPLATES.length + VERTICAL_DECK_LIST.length + 1;
+
 const jsonLd = [
   {
     '@context': 'https://schema.org',
@@ -44,7 +46,7 @@ const jsonLd = [
     name: 'Krillion Templates & How to Make Your Own Custom Game',
     url: 'https://customkrillion.com/templates/',
     description,
-    numberOfItems: SCENARIO_TEMPLATES.length + VERTICAL_DECK_LIST.length + 1,
+    numberOfItems: totalTemplatesCount,
   },
   {
     '@context': 'https://schema.org',
@@ -120,7 +122,7 @@ const jsonLd = [
       <span aria-hidden="true">/</span>
       <span aria-current="page">Templates &amp; DIY Guide</span>
     </nav>
-    <p class="ck-subpage-eyebrow">12 STARTER TEMPLATES · MODDED JSON · ZERO .HTML DOWNLOADS</p>
+    <p class="ck-subpage-eyebrow">{totalTemplatesCount} STARTER TEMPLATES · MODDED JSON · ZERO .HTML DOWNLOADS</p>
     <h1>Krillion Templates &amp; How to Make Your Own Custom Game</h1>
     <p class="hero-lead">
       Stop downloading fragile <code>krillion.html</code> files or fighting 2,000-character URL hashes. Filter our

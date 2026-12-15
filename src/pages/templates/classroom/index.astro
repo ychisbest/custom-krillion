@@ -44,6 +44,13 @@ const subjects = [
     clever: 'Byzantine Empire (+15)',
     deep: 'Samarkand, Treaty of Tordesillas (+120)',
   },
+  {
+    subject: 'AP U.S. Government & Civics',
+    prompt: 'Name a required AP Gov SCOTUS case or foundational document',
+    common: 'Brown v. Board, Fed 10 (+10)',
+    clever: 'McCulloch, Brutus No. 1 (+15)',
+    deep: 'Baker v. Carr, Fed 39, Shaw v. Reno (+120)',
+  },
 ];
 
 const faqs = [
@@ -167,11 +174,12 @@ const jsonLd = [
 
   <div class="seo-prose">
     <section class="seo-section">
-      <h2>Classroom Tiered Recall Rubrics Across 5 Subjects</h2>
+      <h2>Classroom Tiered Recall Rubrics Across {subjects.length} Subjects</h2>
       <p>
         Standard flashcard games treat every correct term identically. Krillion’s six depth tiers naturally map to Bloom’s
         retrieval challenge—rewarding students who reach past obvious textbook headlines to uncover specialized
-        curriculum vocabulary. Want ready-made 5-round warmups? Launch <a href="/science-krillion/">Science Krillion</a>,{' '}
+        curriculum vocabulary. Want ready-made 5-round warmups? Launch <a href="/ap-gov-krillion/">AP Gov Krillion</a>,{' '}
+        <a href="/science-krillion/">Science Krillion</a>,{' '}
         <a href="/biology-krillion/">Biology Krillion</a>, <a href="/history-krillion/">History Krillion</a>,{' '}
         <a href="/geography-krillion/">Krillion Geography</a>, <a href="/medical-krillion/">Medical Krillion</a>, or{' '}
         <a href="/law-krillion/">Law Krillion</a> straight on your smartboard.

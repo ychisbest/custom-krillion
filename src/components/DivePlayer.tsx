@@ -64,6 +64,7 @@ interface Props {
   verticalSubline?: string;
   verticalDisclaimer?: string;
   customizeHref?: string;
+  pufferClassroomHref?: string;
   onJumpToMaker?: () => void;
   onRequestMakeOwn?: () => void;
   onDivePatched?: (updated: DiveConfig) => void;
@@ -151,6 +152,7 @@ export default function DivePlayer({
   verticalSubline,
   verticalDisclaimer,
   customizeHref,
+  pufferClassroomHref,
   onJumpToMaker,
   onRequestMakeOwn,
   onDivePatched,
@@ -1845,12 +1847,20 @@ export default function DivePlayer({
               <details class="ds-howto">
                 <summary>how to play</summary>
                 <ul>
-                  <li>build a custom prompt deck in 30 seconds or play our 5-round demo.</li>
+                  <li>
+                    {isVerticalHero
+                      ? 'play all 5 themed rounds free in 25s sprints, or clone into maker for your class.'
+                      : 'build a custom prompt deck in 30 seconds or play our 5-round demo.'}
+                  </li>
                   <li>
                     {dive.timerSeconds === 0 ? 'take your time' : `${dive.timerSeconds} seconds`} to type one answer.
                   </li>
                   <li>rare answers score +120 &amp; sink deep. obvious ones float at +10.</li>
-                  <li>smart autocorrect rescues minor typos like “bartisas” → “Barista”.</li>
+                  <li>
+                    {isVerticalHero
+                      ? 'smart autocorrect forgives fast typos, v./vs. case formats, and common shorthand.'
+                      : 'smart autocorrect rescues minor typos like “bartisas” → “Barista”.'}
+                  </li>
                   <li>hit 10,900m Challenger Deep to earn a One in a Krillion badge.</li>
                 </ul>
               </details>
@@ -2463,6 +2473,16 @@ export default function DivePlayer({
                   <button type="button" class="btn-quiet" onClick={startDive}>
                     DIVE AGAIN ⟲
                   </button>
+                  {isVerticalHero && pufferClassroomHref && (
+                    <a
+                      href={pufferClassroomHref}
+                      rel="nofollow"
+                      class="btn-cyan"
+                      data-track-click="vertical_done_puffer"
+                    >
+                      🐡 HOST LIVE BLITZ →
+                    </a>
+                  )}
                   {diveCode && liveMatchCount >= 2 && (
                     <a
                       href={`/p/?dive=${encodeURIComponent(diveCode)}&automatch=1`}

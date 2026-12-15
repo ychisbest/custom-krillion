@@ -187,6 +187,7 @@ assert.equal(classifyRouteGroup('/geography-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/minecraft-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/mun-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/law-krillion/'), 'vertical');
+assert.equal(classifyRouteGroup('/ap-gov-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/science-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/biology-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/history-krillion/'), 'vertical');
@@ -197,7 +198,7 @@ assert.equal(classifyRouteGroup('/privacy-policy/'), 'legal');
 assert.equal(classifyRouteGroup('/terms/'), 'legal');
 
 // 10. Curated vertical decks structure & domain matcher checks
-assert.equal(VERTICAL_DECK_LIST.length, 9);
+assert.equal(VERTICAL_DECK_LIST.length, 10);
 for (const deck of VERTICAL_DECK_LIST) {
   assert.equal(deck.dive.prompts.length, 5, `${deck.id} must have 5 prompts`);
   for (const prompt of deck.dive.prompts) {
@@ -234,8 +235,27 @@ assert.equal(matchGuessAgainstAnswers('dilatory', munDeck.dive.prompts[3].answer
 const lawDeck = getVerticalDeck('law-krillion')!;
 assert.equal(matchGuessAgainstAnswers('eggshell skull rule', lawDeck.dive.prompts[0].answers, 'smart').entry?.tier, 'krillion');
 assert.equal(matchGuessAgainstAnswers('palsgraf', lawDeck.dive.prompts[1].answers, 'smart').entry?.text, 'Palsgraf v. Long Island Railroad');
+assert.equal(matchGuessAgainstAnswers('heart of atlanta', lawDeck.dive.prompts[1].answers, 'smart').entry?.text, 'Heart of Atlanta Motel v. United States');
+assert.equal(matchGuessAgainstAnswers('lopez', lawDeck.dive.prompts[1].answers, 'smart').entry?.text, 'United States v. Lopez');
 assert.equal(matchGuessAgainstAnswers('coram nobis', lawDeck.dive.prompts[2].answers, 'smart').entry?.tier, 'krillion');
 assert.equal(matchGuessAgainstAnswers('rap', lawDeck.dive.prompts[4].answers, 'smart').entry?.text, 'Rule Against Perpetuities');
+
+const apGovDeck = getVerticalDeck('ap-gov-krillion')!;
+assert.equal(matchGuessAgainstAnswers('us v lopez', apGovDeck.dive.prompts[0].answers, 'smart').entry?.text, 'United States v. Lopez');
+assert.equal(matchGuessAgainstAnswers('heart of atlanta', apGovDeck.dive.prompts[0].answers, 'smart').entry?.text, 'Heart of Atlanta Motel v. United States');
+assert.equal(matchGuessAgainstAnswers('mcdonald', apGovDeck.dive.prompts[0].answers, 'smart').entry?.text, 'McDonald v. Chicago');
+const bakerMatch = matchGuessAgainstAnswers('baker v carr', apGovDeck.dive.prompts[0].answers, 'smart');
+assert.equal(bakerMatch.entry?.text, 'Baker v. Carr');
+assert.ok(bakerMatch.entry?.note?.includes('1962'), 'Baker v. Carr note must cite 1962');
+assert.equal(matchGuessAgainstAnswers('fed 10', apGovDeck.dive.prompts[1].answers, 'smart').entry?.text, 'Federalist No. 10');
+assert.equal(matchGuessAgainstAnswers('fed no 10', apGovDeck.dive.prompts[1].answers, 'smart').entry?.text, 'Federalist No. 10');
+assert.equal(matchGuessAgainstAnswers('fed 39', apGovDeck.dive.prompts[1].answers, 'smart').entry?.text, 'Federalist No. 39');
+assert.equal(matchGuessAgainstAnswers('brutus i', apGovDeck.dive.prompts[1].answers, 'smart').entry?.text, 'Brutus No. 1');
+assert.equal(matchGuessAgainstAnswers('loabj', apGovDeck.dive.prompts[1].answers, 'smart').entry?.text, 'Letter from a Birmingham Jail');
+assert.equal(matchGuessAgainstAnswers('us constitution', apGovDeck.dive.prompts[1].answers, 'smart').entry?.text, 'U.S. Constitution');
+assert.equal(matchGuessAgainstAnswers('14th', apGovDeck.dive.prompts[2].answers, 'smart').entry?.text, 'Fourteenth Amendment');
+assert.equal(matchGuessAgainstAnswers('pac', apGovDeck.dive.prompts[4].answers, 'smart').entry?.text, 'PAC');
+assert.equal(matchGuessAgainstAnswers('super pac', apGovDeck.dive.prompts[4].answers, 'smart').entry?.text, 'Super PAC');
 
 const sciDeck = getVerticalDeck('science-krillion')!;
 assert.equal(matchGuessAgainstAnswers('ytterbium', sciDeck.dive.prompts[0].answers, 'smart').entry?.tier, 'krillion');
