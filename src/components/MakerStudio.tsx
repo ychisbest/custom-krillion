@@ -19,7 +19,7 @@ import {
   normalizeImportedDiveJson,
   partitionPromptsForPublish,
 } from '../lib/codec.ts';
-import { parseBulkAnswers, serializeAnswersToBulk } from '../lib/matcher.ts';
+import { buildAiDeckPrompt, parseBulkAnswers, serializeAnswersToBulk } from '../lib/matcher.ts';
 import { shouldAttachLineageAsParent } from '../lib/shareHelpers.ts';
 import {
   TIER_META,
@@ -927,7 +927,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     const p = config.prompts[promptIdx];
     if (!p) return;
     const q = p.prompt.trim() || config.title.trim() || 'Name an inside joke or favorite spot from our group';
-    const promptStr = `Generate 18 creative, ranked answers for the trivia/party prompt: "${q}". Format each line strictly as "Answer, tier" using these 6 tiers from common to ultra-rare: plankton, krill, reef, rare, deep_cut, krillion. Keep answers concise (1-4 words). Optionally add a funny short note on the rarest krillion answers as "Answer | krillion | short note". Return only the lines, ready to paste.`;
+    const promptStr = buildAiDeckPrompt(q);
     const ok = await copyTextSafe(promptStr);
     if (ok) {
       setAiPromptCopiedId(p.id);
@@ -2088,9 +2088,10 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                       <button
                         type="button"
                         class="btn-quiet ck-btn-compact ck-ai-prompt-btn"
+                        title="Copy a pipe-formatted prompt for Gemini, ChatGPT, or Claude"
                         onClick={() => void copyAiPromptForRound(idx)}
                       >
-                        {aiPromptCopiedId === p.id ? 'PROMPT COPIED ✓' : '✨ COPY CHATGPT / CLAUDE PROMPT'}
+                        {aiPromptCopiedId === p.id ? 'PROMPT COPIED ✓' : '✨ COPY AI PROMPT'}
                       </button>
                       <button
                         type="button"
@@ -2306,14 +2307,14 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                         </div>
                       )}
                       <label for={`${uid}-bulk-${p.id}`} class="ck-field-label">
-                        PASTE WORDS OR BULLETS — AUTO-GRADED ACROSS ALL 6 TIERS (OR TYPE <code>Word, tier</code>)
+                        PASTE WORDS OR BULLETS — AUTO-GRADED ACROSS ALL 6 TIERS (OR TYPE <code>Word | tier</code>)
                       </label>
                       <textarea
                         id={`${uid}-bulk-${p.id}`}
                         name={`bulk-${idx}`}
                         rows={6}
                         value={bulkValue}
-                        placeholder={'Paste one answer per line (bullets trimmed automatically):\nBarista\nLate night taco truck\nAirport lounge · rare\nSecret handshake | krillion | only OG squad gets this'}
+                        placeholder={'Paste one answer per line (bullets trimmed automatically):\nBarista | plankton\nLate night taco truck | too_clever\nAirport lounge | rare\nSecret handshake | krillion | only OG squad gets this'}
                         onInput={(e) => {
                           const raw = (e.currentTarget as HTMLTextAreaElement).value;
                           markFirstEdit('bulk_paste');

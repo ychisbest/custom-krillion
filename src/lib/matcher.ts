@@ -674,11 +674,13 @@ const TIER_ALIASES: Record<string, RarityTier> = {
   tooclever: 'too_clever',
   too_clever: 'too_clever',
   clever: 'too_clever',
+  krill: 'too_clever',
   '15': 'too_clever',
   '2': 'too_clever',
   schooler: 'schooler',
   medium: 'schooler',
   uncommon: 'schooler',
+  reef: 'schooler',
   '30': 'schooler',
   '3': 'schooler',
   rare: 'rare',
@@ -723,7 +725,10 @@ export function parseBulkAnswers(rawBlock: string): AnswerEntry[] {
   const seen = new Set<string>();
 
   for (const rawLine of lines) {
-    const line = rawLine.replace(/^(?:[-*•]\s+|\d{1,3}[.)]\s+)/, '').trim();
+    if (rawLine.startsWith('```')) continue;
+    const normalizedPipes = rawLine.replace(/｜/g, '|');
+    if (/^\|?[\s:-]+(?:\|[\s:-]+)+\|?$/.test(normalizedPipes)) continue;
+    const line = normalizedPipes.replace(/^(?:[-*•]\s+|\d{1,3}[.)]\s+)/, '').trim();
     if (!line) continue;
     let text = line;
     let explicitTier: RarityTier | null = null;
@@ -731,7 +736,16 @@ export function parseBulkAnswers(rawBlock: string): AnswerEntry[] {
     let aliases: string[] | undefined;
 
     if (line.includes('|')) {
-      const parts = line.split('|').map((p) => p.trim());
+      const trimmedPipeLine = line.replace(/^\|+|\|+$/g, '').trim();
+      if (!trimmedPipeLine) continue;
+      const parts = trimmedPipeLine.split('|').map((p) => p.trim());
+      if (
+        parts.length >= 2 &&
+        /^(?:answer|word|item|term|entry)$/i.test(parts[0]) &&
+        /^(?:tier|rarity|rank|level|category)$/i.test(parts[1])
+      ) {
+        continue;
+      }
       text = parts[0] || '';
       explicitTier = parseTierToken(parts[1]);
       if (parts[2]) note = parts[2].slice(0, 60);
@@ -797,7 +811,30 @@ export function serializeAnswersToBulk(answers: AnswerEntry[]): string {
         const aliasPart = a.aliases?.length ? ` | ${a.aliases.join(';')}` : '';
         return `${a.text} | ${a.tier} | ${a.note || ''}${aliasPart}`.replace(/\s+\|\s*$/, '');
       }
-      return `${a.text}, ${a.tier}`;
+      return `${a.text} | ${a.tier}`;
     })
     .join('\n');
+}
+
+export function buildAiDeckPrompt(promptText: string): string {
+  const q = String(promptText || '').trim() || 'Name an inside joke or favorite spot from our group';
+  return [
+    `Generate 18 creative, ranked answers for the Custom Krillion prompt: "${q}"`,
+    '',
+    'Output rules (follow strictly):',
+    '- Output ONLY plain text lines, one answer per line. No intro, no outro, no numbering, no bullets, no markdown table, no code fences.',
+    '- Separate every field with a vertical pipe " | " (NEVER use commas as separators).',
+    '- Format: Answer | tier   (or for rare/krillion picks: Answer | tier | short fun note under 60 chars)',
+    '- Use ONLY these exact 6 lowercase tier names (3 answers per tier, ordered from most obvious to rarest):',
+    '  plankton | too_clever | schooler | rare | deep_cut | krillion',
+    '- Keep each answer concise (1-4 words), no duplicate answers.',
+    '',
+    'Example format:',
+    'Pepperoni | plankton',
+    'Pineapple | too_clever',
+    'Prosciutto | schooler',
+    'Hot Honey | rare',
+    'Guanciale | deep_cut | Classic Roman cured pork cheek',
+    'Squid Ink | krillion | Ultra-rare coastal chef flex',
+  ].join('\n');
 }

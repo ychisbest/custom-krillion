@@ -16,11 +16,13 @@ import {
   partitionPromptsForPublish,
 } from '../src/lib/codec.ts';
 import {
+  buildAiDeckPrompt,
   damerauLevenshtein,
   matchGuessAgainstAnswers,
   matchPufferGuess,
   normalizeGuess,
   parseBulkAnswers,
+  serializeAnswersToBulk,
 } from '../src/lib/matcher.ts';
 import { containsBlockedContent } from '../src/lib/moderation.ts';
 import { escapeCsvCell, formatScoresCsv } from '../src/lib/csvExport.ts';
@@ -1669,6 +1671,64 @@ assert.equal(
   // Numeric & short-word guardrails stay strict
   assert.equal(matchGuessAgainstAnswers('iPhone 14', bioHistoryAnswers, 'smart').matched, false);
   assert.equal(matchGuessAgainstAnswers('World War One', bioHistoryAnswers, 'smart').matched, false);
+}
+
+// 13. Pipe-formatted AI deck prompt, LLM Markdown/fullwidth bulk paste parsing, & pipe serializer
+{
+  const aiPrompt = buildAiDeckPrompt('Name a famous movie villain');
+  assert.ok(aiPrompt.includes('Name a famous movie villain'));
+  assert.ok(aiPrompt.includes('NEVER use commas as separators'));
+  assert.ok(aiPrompt.includes('plankton | too_clever | schooler | rare | deep_cut | krillion'));
+  assert.ok(!aiPrompt.includes('Answer, tier'));
+  assert.ok(!/\bkrill\b/i.test(aiPrompt));
+  assert.ok(!/\breef\b/i.test(aiPrompt));
+
+  const exampleSection = aiPrompt.split('Example format:\n')[1] || '';
+  const exampleLines = exampleSection.split('\n').filter(Boolean);
+  assert.equal(exampleLines.length, 6);
+  const parsedExamples = parseBulkAnswers(exampleLines.join('\n'));
+  assert.deepEqual(
+    parsedExamples.map((e) => e.tier),
+    ['plankton', 'too_clever', 'schooler', 'rare', 'deep_cut', 'krillion']
+  );
+  assert.equal(parsedExamples[4].note, 'Classic Roman cured pork cheek');
+  assert.equal(parsedExamples[5].note, 'Ultra-rare coastal chef flex');
+
+  // Markdown code fences, Markdown table outer pipes & headers/separators, fullwidth pipe, & legacy aliases
+  const llmMessyOutput = [
+    '```text',
+    '| Answer | Tier | Note |',
+    '| --- | --- | --- |',
+    '| Espresso | plankton |',
+    '| Cortado | deep_cut | Equal espresso and milk |',
+    '拉面 ｜ krillion ｜ 凌晨两点的回忆',
+    'Matcha, krill',
+    'Oat Milk | reef',
+    '```',
+  ].join('\n');
+  const parsedMessy = parseBulkAnswers(llmMessyOutput);
+  assert.equal(parsedMessy.length, 5);
+  assert.equal(parsedMessy[0].text, 'Espresso');
+  assert.equal(parsedMessy[0].tier, 'plankton');
+  assert.equal(parsedMessy[1].text, 'Cortado');
+  assert.equal(parsedMessy[1].tier, 'deep_cut');
+  assert.equal(parsedMessy[1].note, 'Equal espresso and milk');
+  assert.equal(parsedMessy[2].text, '拉面');
+  assert.equal(parsedMessy[2].tier, 'krillion');
+  assert.equal(parsedMessy[2].note, '凌晨两点的回忆');
+  assert.equal(parsedMessy[3].text, 'Matcha');
+  assert.equal(parsedMessy[3].tier, 'too_clever');
+  assert.equal(parsedMessy[4].text, 'Oat Milk');
+  assert.equal(parsedMessy[4].tier, 'schooler');
+
+  const serialized = serializeAnswersToBulk(parsedMessy);
+  assert.ok(serialized.includes('Espresso | plankton'));
+  assert.ok(!serialized.includes('Espresso, plankton'));
+  const roundTripped = parseBulkAnswers(serialized);
+  assert.deepEqual(
+    roundTripped.map((e) => ({ text: e.text, tier: e.tier, note: e.note })),
+    parsedMessy.map((e) => ({ text: e.text, tier: e.tier, note: e.note }))
+  );
 }
 
 console.log('✅ All CustomKrillion core engine tests passed!');
