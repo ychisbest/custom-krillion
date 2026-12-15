@@ -37,7 +37,9 @@ import { TierSprite } from './PixelSprites.tsx';
 
 const DRAFT_STORAGE_KEY = 'ck_maker_draft_v1';
 
-type MakerConfirmAction = { kind: 'clear_answers'; promptIdx: number };
+type MakerConfirmAction =
+  | { kind: 'clear_answers'; promptIdx: number }
+  | { kind: 'clear_all' };
 
 interface UndoToastState {
   id: number;
@@ -438,6 +440,9 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     setEditingDiveId(null);
     setEditingToken(null);
     setBulkDrafts({});
+    setNewAnsText({});
+    setNewAnsNote({});
+    setNewAnsTier({});
     setShowAllAnswersByPrompt({});
     setExpandedPromptIdx(0);
     setEditingNoteTarget(null);
@@ -449,6 +454,9 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     setHasDirtyEdits(false);
     setDirtyPromptIds({});
     setSamplePromptIds(nextSampleIds);
+    setSelectResetSeq((s) => s + 1);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    if (templateDrawerRef.current) templateDrawerRef.current.open = false;
     try {
       localStorage.removeItem(DRAFT_STORAGE_KEY);
     } catch {}
@@ -1034,6 +1042,49 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     setConfirmAction(null);
   }
 
+  const hasClearableDraft =
+    activeTemplateId !== 'blank' ||
+    Boolean(editingDiveId) ||
+    Boolean(config.title.trim()) ||
+    Boolean((config.subtitle || '').trim()) ||
+    Boolean((config.creatorName || '').trim()) ||
+    Boolean(
+      config.gift?.enabled ||
+        config.gift?.recipientName?.trim() ||
+        config.gift?.senderName?.trim() ||
+        config.gift?.introMessage?.trim() ||
+        config.gift?.finaleMessage?.trim()
+    ) ||
+    config.prompts.length > 1 ||
+    config.prompts.some((p) => Boolean(p.prompt.trim()) || p.answers.length > 0) ||
+    Object.values(bulkDrafts).some((v) => Boolean(v.trim())) ||
+    Object.values(newAnsText).some((v) => Boolean(v.trim())) ||
+    Object.values(newAnsNote).some((v) => Boolean(v.trim()));
+
+  function openClearAllDialog() {
+    if (!hasClearableDraft) return;
+    dismissUndoToast();
+    confirmedGuardRef.current = false;
+    setConfirmAction({ kind: 'clear_all' });
+  }
+
+  function confirmClearAllDeck() {
+    const prevRounds = config.prompts.length;
+    const prevAnswers = config.prompts.reduce((sum, item) => sum + item.answers.length, 0);
+    confirmedGuardRef.current = true;
+    confirmDialogRef.current?.close();
+    setConfirmAction(null);
+    markFirstEdit('clear_all');
+    trackEvent('maker_clear_all', { rounds: prevRounds, answers: prevAnswers });
+    triggerUndoToast(
+      `Cleared all (${prevRounds} round${prevRounds === 1 ? '' : 's'}, ${prevAnswers} answer${prevAnswers === 1 ? '' : 's'})`
+    );
+    resetWorkspaceDraft('blank', createBlankDiveConfig(1), 'Cleared all');
+    window.requestAnimationFrame(() => {
+      titleInputRef.current?.focus({ preventScroll: true });
+    });
+  }
+
   function handleExportJson() {
     trackEvent('maker_json_export', { rounds: config.prompts.length });
     const blob = new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' });
@@ -1047,7 +1098,9 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   }
 
   function handleImportFile(e: Event) {
-    const file = (e.currentTarget as HTMLInputElement).files?.[0];
+    const inputEl = e.currentTarget as HTMLInputElement;
+    const file = inputEl.files?.[0];
+    inputEl.value = '';
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
@@ -1438,7 +1491,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                 class="ck-text-btn ck-undo-fallback-btn"
                 onClick={() => performUndo(lastUndoBackup)}
               >
-                ↶ Undo last switch
+                ↶ Undo last change
               </button>
             )}
             <span class="ck-autosave-pill" role="status">
@@ -2398,15 +2451,24 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
             <button type="button" class="btn-quiet" onClick={() => fileInputRef.current?.click()}>
               IMPORT .JSON
             </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".json,application/json"
-              class="visually-hidden"
-              id={`${uid}-import-json`}
-              onChange={handleImportFile}
-            />
+            <button
+              type="button"
+              class="btn-quiet ck-clear-all-btn"
+              disabled={!hasClearableDraft}
+              onClick={openClearAllDialog}
+            >
+              CLEAR ALL
+            </button>
           </div>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            class="visually-hidden"
+            id={`${uid}-import-json`}
+            onChange={handleImportFile}
+          />
 
           <button type="submit" class="btn-descend" data-smartlink-trigger disabled={publishing}>
             {publishing
@@ -2769,7 +2831,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
         </div>
       </div>
 
-      {/* Confirmation Modal (Clear Round Answers only — swaps use UNDO Toast) */}
+      {/* Confirmation Modal (Clear Round Answers & Clear All Draft — swaps use UNDO Toast) */}
       {(() => {
         const totalAnswersCount = config.prompts.reduce((sum, item) => sum + item.answers.length, 0);
         const promptForClear =
@@ -2797,7 +2859,11 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                 <div>
                   <p class="ck-site-dialog-eyebrow">CONFIRM CLEAR</p>
                   <h2 id={`${uid}-confirm-title`}>
-                    {confirmAction ? `Clear Round ${confirmAction.promptIdx + 1} Answers?` : 'Clear Answers?'}
+                    {confirmAction?.kind === 'clear_all'
+                      ? 'Clear Entire Draft?'
+                      : confirmAction?.kind === 'clear_answers'
+                        ? `Clear Round ${confirmAction.promptIdx + 1} Answers?`
+                        : 'Clear Answers?'}
                   </h2>
                 </div>
                 <button
@@ -2845,6 +2911,38 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                       </button>
                     </div>
                   )}
+                </>
+              )}
+
+              {confirmAction?.kind === 'clear_all' && (
+                <>
+                  <p class="ck-dialog-copy">
+                    Reset the entire maker draft (<strong>{config.prompts.length}</strong> round
+                    {config.prompts.length === 1 ? '' : 's'}, <strong>{totalAnswersCount}</strong> answer
+                    {totalAnswersCount === 1 ? '' : 's'}) back to a blank 1-round deck?
+                    {editingDiveId
+                      ? ` This exits editing /d/${editingDiveId}/ locally — your published link stays live.`
+                      : ''}
+                    {' '}You can undo immediately after clearing.
+                  </p>
+
+                  <div class="ck-dialog-actions-end">
+                    <button
+                      type="button"
+                      value="cancel"
+                      class="btn-quiet ck-btn-compact"
+                      onClick={cancelConfirmDialog}
+                    >
+                      CANCEL
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-danger-solid ck-btn-compact"
+                      onClick={confirmClearAllDeck}
+                    >
+                      YES, CLEAR ALL
+                    </button>
+                  </div>
                 </>
               )}
             </div>

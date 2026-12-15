@@ -3985,6 +3985,17 @@ dialog.ck-site-dialog::backdrop {
   gap: 8px;
 }
 
+.ck-clear-all-btn {
+  border-color: rgba(255, 82, 82, 0.48);
+  color: #ffb8c0;
+}
+
+.ck-clear-all-btn:hover:not(:disabled) {
+  border-color: var(--tier-rare);
+  color: #ffe2e5;
+  background: rgba(255, 82, 82, 0.16);
+}
+
 .ck-error-msg {
   margin: 4px 0 0;
   padding: 8px 12px;
