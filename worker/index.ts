@@ -194,7 +194,7 @@ const MIRROR_EVENTS = new Set([
   'puffer_matchmake',
   'puffer_override',
   'puffer_invite_copy',
-  'support_click',
+  'pro_probe_click',
 ]);
 
 let schemaReady = false;
@@ -1364,6 +1364,7 @@ async function handleAnalyticsSummary(
           'maker_first_edit',
           'maker_template_select',
           'maker_pack_load',
+          'maker_ai_prompt_copy',
           'maker_publish_submit',
           'maker_publish_success',
           'maker_publish_error',
@@ -1382,6 +1383,7 @@ async function handleAnalyticsSummary(
           'puffer_room_create',
           'puffer_room_join',
           'puffer_invite_copy',
+          'puffer_max_seats_select',
           'puffer_start',
           'puffer_finish',
           'puffer_override',
@@ -1400,6 +1402,7 @@ async function handleAnalyticsSummary(
           'ad_viewable',
           'smartlink_fire',
           'smartlink_blocked',
+          'pro_probe_click',
         ]),
       },
       events_breakdown: agg.events,

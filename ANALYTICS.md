@@ -50,11 +50,15 @@ Zero-cookie, privacy-preserving first-party analytics stored in Cloudflare D1 (`
 | `maker_publish_submit` | `is_update`, `rounds`, `total_answers`, `timer`, `has_gift`, `has_notes`, `match_mode` | Submitting publish/update form |
 | `maker_publish_success` | `is_update`, `storage`, `rounds`, `total_answers`, `ms_since_first_edit` | Short link generated successfully |
 | `maker_publish_error` | `reason` (`missing_title` \| `empty_round`) | Validation failure on publish |
+| `maker_ai_prompt_copy` | `round_idx`, `ok` | Copying the AI prompt generator template for a round |
+| `creator_csv_export` | `dive_id`, `placement`, `total_scores`, `has_scores` | Exporting leaderboard scores CSV from Creator Console or Owned Dives |
 | `puffer_matchmake` | `scope`, `style`, `room_num` | Joining public or dive auto-match queue |
-| `puffer_room_create` | `source` / `custom`, `packs`, `dive_code` | Creating a private/custom Puffer Party room |
+| `puffer_room_create` | `has_custom_dive` / `source`, `style`, `max_players` / `packs` | Creating a private/custom Puffer Party room |
+| `puffer_max_seats_select` | `seats`, `prev_seats` | Selecting room max capacity chip (`8` \| `16` \| `24`) |
 | `puffer_finish` | `mode`, `style`, `words`, `longest_rally` | Reaching Victory Podium |
 | `reel_play` | `scenes`, `speed`, `safezone` | Starting 9:16 promo reel performance |
 | `code_join_submit` | `valid`, `source`, `dive_id` / `room_code` | Submitting code on `/c/` or `/friends/` |
+| `pro_probe_click` | `offer` (`reel_mp4_499` \| `host_pass_999`), `placement` | Non-blocking monetization intent probe click |
 
 *(Note: Ad diagnostics `ad_rendered`, `ad_blocked`, `ad_viewable`, `smartlink_fire`, `smartlink_blocked` remain active strictly on indexable editorial pages and never run on `noindex` game routes.)*
 

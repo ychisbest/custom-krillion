@@ -1,5 +1,4 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { SUPPORT_CTA_SHORT, SUPPORT_URL } from '../config/support.ts';
 import { createBlankDiveConfig, SCENARIO_TEMPLATES, WORD_PACKS } from '../data/packs.ts';
 import { getVerticalDeck } from '../data/verticalDecks.ts';
 import { trackEvent } from '../lib/analytics.ts';
@@ -125,6 +124,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   const [lastUndoBackup, setLastUndoBackup] = useState<UndoToastState | null>(null);
   const [toastLiveText, setToastLiveText] = useState('');
   const [aiPromptCopiedId, setAiPromptCopiedId] = useState<string | null>(null);
+  const [hostProbeVoted, setHostProbeVoted] = useState(false);
   const shareDialogRef = useRef<HTMLDialogElement | null>(null);
   const confirmDialogRef = useRef<HTMLDialogElement | null>(null);
   const confirmedGuardRef = useRef(false);
@@ -424,6 +424,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
         dive_id: id,
         placement: 'maker_owned',
         total_scores: res.count,
+        has_scores: res.count > 0,
       });
     } else {
       setOwnedCsvStatus(formatVoiceOverSafeStatus(res.error || `Failed to export /d/${id}/ CSV.`));
@@ -929,6 +930,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
     const q = p.prompt.trim() || config.title.trim() || 'Name an inside joke or favorite spot from our group';
     const promptStr = buildAiDeckPrompt(q);
     const ok = await copyTextSafe(promptStr);
+    trackEvent('maker_ai_prompt_copy', { round_idx: promptIdx, ok });
     if (ok) {
       setAiPromptCopiedId(p.id);
       window.setTimeout(() => {
@@ -2761,22 +2763,34 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
             </div>
           </details>
 
-          <div class="ck-support-strip">
-            <span class="ck-support-copy">Free for classes, clubs &amp; trivia nights — zero student logins required.</span>
-            <a
-              href={SUPPORT_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              class="ck-support-btn"
-              onClick={() =>
-                trackEvent('support_click', {
+          <div class="ck-pro-probe-strip">
+            <div class="ck-pro-probe-copy">
+              <span class="ck-pro-probe-eyebrow">Host Pass ($9.99 one-time · optional)</span>
+              <span>
+                Cloud deck backup, 50 rounds / 500 answers, private room lock &amp; watermark-free 1080p MP4.
+              </span>
+              {hostProbeVoted && (
+                <p class="ck-pro-probe-note" role="status">
+                  Vote logged! All current tools stay 100% free.
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              class="ck-pro-probe-cta"
+              aria-pressed={hostProbeVoted}
+              onClick={() => {
+                if (hostProbeVoted) return;
+                trackEvent('pro_probe_click', {
+                  offer: 'host_pass_999',
                   placement: 'maker_publish',
                   dive_id: editingDiveId || '',
-                })
-              }
+                });
+                setHostProbeVoted(true);
+              }}
             >
-              {SUPPORT_CTA_SHORT}
-            </a>
+              {hostProbeVoted ? '✓ EARLY ACCESS VOTE LOGGED' : 'VOTE FOR HOST PASS ($9.99)'}
+            </button>
           </div>
 
           <div class="ck-dialog-actions-end">

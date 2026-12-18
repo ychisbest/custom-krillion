@@ -60,7 +60,19 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
   const [canExportWebm, setCanExportWebm] = useState(false);
   const [exportingWebm, setExportingWebm] = useState(false);
   const [exportStatus, setExportStatus] = useState('');
+  const [mp4ProbeVoted, setMp4ProbeVoted] = useState(false);
   const userEditedRef = useRef(false);
+
+  function handleMp4ProbeClick(placement: 'reel_editor' | 'reel_stage') {
+    if (mp4ProbeVoted) return;
+    trackEvent('pro_probe_click', {
+      offer: 'reel_mp4_499',
+      placement,
+      scenes: script.scenes.length,
+      has_dive: Boolean(initialDiveCode),
+    });
+    setMp4ProbeVoted(true);
+  }
 
   const [mode, setMode] = useState<'idle' | 'countdown' | 'performing' | 'cta_end'>('idle');
   const [stagePhase, setStagePhase] = useState<DiveStagePhase>('playing');
@@ -1418,6 +1430,14 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
                   {exportingWebm ? 'RECORDING .WEBM…' : '⬇ DOWNLOAD .WEBM CLIP'}
                 </button>
               )}
+              <button
+                type="button"
+                class="btn-quiet ck-pro-probe-btn"
+                aria-pressed={mp4ProbeVoted}
+                onClick={() => handleMp4ProbeClick('reel_editor')}
+              >
+                {mp4ProbeVoted ? '✓ 1080P MP4 VOTE LOGGED' : '✨ 1080P MP4 · NO WATERMARK ($4.99)'}
+              </button>
             </>
           ) : (
             <button type="button" class="btn-cyan" onClick={() => stopPerformance(true)}>
@@ -1428,6 +1448,12 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
         {exportStatus && (
           <p class="ck-copy-tip-inline" role="status">
             {exportStatus}
+          </p>
+        )}
+        {mp4ProbeVoted && (
+          <p class="ck-pro-probe-note" role="status">
+            Early access vote logged! 1080p watermark-free MP4 ($4.99 one-time) is in testing — free 3-2-1 Auto-Play
+            and .WEBM export stay 100% free.
           </p>
         )}
       </div>
@@ -1705,7 +1731,22 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
                 ⬇ .WEBM
               </button>
             )}
+            <button
+              type="button"
+              class="btn-quiet ck-btn-compact ck-pro-probe-btn"
+              aria-pressed={mp4ProbeVoted}
+              onClick={() => handleMp4ProbeClick('reel_stage')}
+            >
+              {mp4ProbeVoted ? '✓ MP4 VOTED' : '✨ 1080P MP4 ($4.99)'}
+            </button>
           </div>
+        )}
+
+        {!isCleanRecording && mp4ProbeVoted && (
+          <p class="ck-pro-probe-note" role="status">
+            Early access vote logged! 1080p watermark-free MP4 ($4.99 one-time) is in testing — free 3-2-1 Auto-Play
+            and .WEBM export stay 100% free.
+          </p>
         )}
 
         {!isCleanRecording && (

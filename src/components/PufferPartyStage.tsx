@@ -1500,6 +1500,7 @@ export default function PufferPartyStage({
       trackEvent('puffer_room_create', {
         has_custom_dive: Boolean(effectiveDiveCode || effectiveDeck),
         style: nextRules.gameStyle,
+        max_players: nextRules.maxPlayers,
       });
       try {
         window.sessionStorage.setItem(`${PUFFER_TOKEN_PREFIX}${data.code}`, data.sessionToken);
@@ -4135,7 +4136,15 @@ export default function PufferPartyStage({
                           key={cap}
                           type="button"
                           class={`pf-mini-chip${rules.maxPlayers === cap ? ' is-selected' : ''}`}
-                          onClick={() => updateRule('maxPlayers', cap)}
+                          onClick={() => {
+                            if (cap !== rules.maxPlayers) {
+                              trackEvent('puffer_max_seats_select', {
+                                seats: cap,
+                                prev_seats: rules.maxPlayers,
+                              });
+                              updateRule('maxPlayers', cap);
+                            }
+                          }}
                         >
                           {cap}
                         </button>

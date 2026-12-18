@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
-import { SUPPORT_CTA_SHORT, SUPPORT_URL } from '../config/support.ts';
 import { trackEvent } from '../lib/analytics.ts';
 import { abyssalAudio } from '../lib/audio.ts';
 import { formatViralNoEchoCallout, renderResultCardPng } from '../lib/canvasCard.ts';
@@ -219,6 +218,7 @@ export default function DivePlayer({
   const [privStatus, setPrivStatus] = useState('');
   const [exportingCsv, setExportingCsv] = useState(false);
   const [csvExportStatus, setCsvExportStatus] = useState('');
+  const [hostProbeVoted, setHostProbeVoted] = useState(false);
   const creatorDialogRef = useRef<HTMLDialogElement | null>(null);
 
   // 15-second inline Revenge Remix drawer
@@ -1600,6 +1600,7 @@ export default function DivePlayer({
         dive_id: diveCode,
         placement: 'manage_modal',
         total_scores: res.count,
+        has_scores: res.count > 0,
       });
     } else {
       setCsvExportStatus(formatVoiceOverSafeStatus(res.error || 'CSV export failed.'));
@@ -2798,25 +2799,6 @@ export default function DivePlayer({
                   </div>
                 </div>
               )}
-
-              <div class="ck-support-strip is-compact">
-                <span class="ck-support-copy">Enjoyed this dive? Help keep CustomKrillion free &amp; fast.</span>
-                <a
-                  href={SUPPORT_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="ck-support-btn"
-                  onClick={() =>
-                    trackEvent('support_click', {
-                      placement: 'dive_done',
-                      mode: playerMode,
-                      dive_id: diveCode || '',
-                    })
-                  }
-                >
-                  {SUPPORT_CTA_SHORT}
-                </a>
-              </div>
             </div>
           </div>
         );
@@ -3209,6 +3191,37 @@ export default function DivePlayer({
               </div>
             </div>
           )}
+
+          <div class="ck-pro-probe-strip is-compact">
+            <div class="ck-pro-probe-copy">
+              <span class="ck-pro-probe-eyebrow">Host Pass ($9.99 one-time · optional)</span>
+              <span>
+                Cloud deck library, multi-session reports, 50 rounds, private room lock &amp; watermark-free 1080p MP4.
+              </span>
+              {hostProbeVoted && (
+                <p class="ck-pro-probe-note" role="status">
+                  Early access vote recorded — all current tools &amp; CSV export stay 100% free.
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              class="ck-pro-probe-cta"
+              aria-pressed={hostProbeVoted}
+              onClick={() => {
+                if (hostProbeVoted) return;
+                trackEvent('pro_probe_click', {
+                  offer: 'host_pass_999',
+                  placement: 'creator_console',
+                  dive_id: diveCode || '',
+                  total_scores: Math.max(totalScores, leaderboard.length),
+                });
+                setHostProbeVoted(true);
+              }}
+            >
+              {hostProbeVoted ? '✓ VOTE RECORDED — current tools stay free' : 'VOTE FOR HOST PASS ($9.99)'}
+            </button>
+          </div>
 
           <p class="ck-dialog-copy">
             See what friends typed that got <code>no echo</code>. Approve any answer live — your{' '}

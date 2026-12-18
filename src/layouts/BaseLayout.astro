@@ -203,12 +203,14 @@ const schemas = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
           code_join_submit: 1,
           maker_publish_success: 1,
           maker_publish_error: 1,
+          maker_ai_prompt_copy: 1,
           creator_csv_export: 1,
           creator_missed_promote: 1,
           smartlink_fire: 1,
           smartlink_blocked: 1,
           ad_blocked: 1,
           ad_viewable: 1,
+          pro_probe_click: 1,
           reel_play: 1,
           reel_export_click: 1,
           reel_export_ok: 1,
@@ -220,6 +222,7 @@ const schemas = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
           puffer_matchmake: 1,
           puffer_invite_copy: 1,
           puffer_override: 1,
+          puffer_max_seats_select: 1,
         };
 
         var q = [];
@@ -342,12 +345,6 @@ const schemas = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
         document.addEventListener(
           'click',
           function (ev) {
-            var supportEl = ev.target && ev.target.closest ? ev.target.closest('[data-support-placement]') : null;
-            if (supportEl) {
-              var placement = supportEl.getAttribute('data-support-placement') || 'unknown';
-              enqueue('support_click', { placement: placement });
-              return;
-            }
             var t = ev.target && ev.target.closest ? ev.target.closest('[data-track-click]') : null;
             if (!t) return;
             var label = t.getAttribute('data-track-click') || '';

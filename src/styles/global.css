@@ -10630,76 +10630,128 @@ html[data-low-power="1"] .pf-root .ds-edge.danger {
   max-width: 100%;
 }
 
-/* Buy Me a Coffee support placements */
-.ck-support-strip {
+/* Monetization intent probe strips & buttons */
+.ck-pro-probe-strip {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: safe center;
   justify-content: space-between;
   gap: 10px 14px;
   margin-top: 12px;
   padding: 12px 14px;
   background: rgba(10, 21, 35, 0.92);
-  border: 1px solid rgba(255, 209, 102, 0.38);
+  border: 1px solid rgba(77, 227, 255, 0.34);
   box-sizing: border-box;
-  max-width: 100%;
+  max-inline-size: 100%;
 }
 
-.ck-support-strip.is-compact {
+.ck-pro-probe-strip.is-compact {
   margin-top: 10px;
+  margin-bottom: 12px;
   padding: 10px 12px;
 }
 
-.ck-support-copy {
+.ck-pro-probe-copy {
   flex: 1 1 220px;
-  font-size: 16px;
-  line-height: 1.32;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 15px;
+  line-height: 1.35;
   color: #dbe8fd;
   text-align: left;
+  overflow-wrap: break-word;
 }
 
-.ck-support-btn {
+.ck-pro-probe-eyebrow {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #ffd166;
+  text-transform: uppercase;
+}
+
+.ck-pro-probe-cta {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 40px;
-  max-width: 100%;
+  min-block-size: 40px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
   padding: 8px 14px;
-  background: #ffd166;
-  color: #071321 !important;
-  border: 2px solid #ffe699;
-  font-size: 15px;
+  background: rgba(255, 209, 102, 0.14);
+  color: #ffd166;
+  border: 1px solid rgba(255, 209, 102, 0.65);
+  font-family: inherit;
+  font-size: 14px;
   font-weight: 700;
   letter-spacing: 0.04em;
-  line-height: 1.2;
+  line-height: 1.25;
   text-align: center;
-  text-decoration: none !important;
+  white-space: normal;
+  overflow-wrap: break-word;
   cursor: pointer;
-  transition: transform 80ms steps(2), filter 120ms ease;
+  transition: transform 80ms steps(2), filter 120ms ease, background-color 120ms ease;
 }
 
-.ck-support-btn:hover,
-.ck-support-btn:focus-visible {
-  filter: brightness(1.06);
+.ck-pro-probe-cta:hover,
+.ck-pro-probe-cta:focus-visible {
+  filter: brightness(1.08);
+  background: rgba(255, 209, 102, 0.22);
   transform: translateY(-1px);
 }
 
-.ck-footer-support-wrap {
-  margin-top: 12px;
+.ck-pro-probe-cta[aria-pressed='true'] {
+  background: rgba(77, 227, 255, 0.16);
+  border-color: rgba(77, 227, 255, 0.65);
+  color: #7ff6ff;
+  cursor: default;
+  transform: none;
 }
 
-.ck-support-footer-btn {
+.ck-pro-probe-btn {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: break-word;
+  border-color: rgba(255, 209, 102, 0.45);
+  color: #ffd166;
+}
+
+.ck-pro-probe-btn[aria-pressed='true'] {
+  border-color: rgba(77, 227, 255, 0.65);
+  color: #7ff6ff;
+}
+
+.ck-pro-probe-cta:focus-visible,
+.ck-pro-probe-btn:focus-visible {
+  outline: 3px solid #7ff6ff;
+  outline-offset: 2px;
+}
+
+.ck-pro-probe-note {
+  margin: 6px 0 0;
   font-size: 14px;
-  min-height: 38px;
+  line-height: 1.35;
+  color: #7ff6ff;
+  overflow-wrap: break-word;
+}
+
+@media (pointer: coarse) {
+  .ck-pro-probe-cta,
+  .ck-pro-probe-btn {
+    min-block-size: 44px;
+  }
 }
 
 @media (max-width: 480px) {
-  .ck-support-strip {
+  .ck-pro-probe-strip {
     justify-content: flex-start;
   }
 
-  .ck-support-btn {
+  .ck-pro-probe-cta {
     width: 100%;
   }
 }
