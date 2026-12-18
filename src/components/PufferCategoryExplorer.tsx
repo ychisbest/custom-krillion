@@ -97,7 +97,7 @@ export default function PufferCategoryExplorer() {
           </h2>
         </div>
         <div class="pf-cat-launch-btns">
-          <a href={playHref} class="btn-descend ck-btn-compact">
+          <a href={playHref} rel="nofollow" class="btn-descend ck-btn-compact">
             PLAY SELECTED VS BOTS →
           </a>
           <button
@@ -186,6 +186,7 @@ export default function PufferCategoryExplorer() {
                 </button>
                 <a
                   href={`/puffer-party/?packs=${encodeURIComponent(pack.id)}`}
+                  rel="nofollow"
                   class="btn-descend ck-btn-compact"
                 >
                   PLAY NOW →

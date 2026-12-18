@@ -1614,6 +1614,25 @@ export default {
       return shortRedirectResponse(`${url.origin}/p/${url.search}`);
     }
 
+    // 0a-2. De-cannibalize parameterized Puffer Party playlist URLs (?packs=...) while keeping canonical /puffer-party/ indexable
+    if (
+      (request.method === 'GET' || request.method === 'HEAD') &&
+      (pathname === '/puffer-party' ||
+        pathname === '/puffer-party/' ||
+        pathname === '/puffer-party/classroom' ||
+        pathname === '/puffer-party/classroom/') &&
+      url.searchParams.has('packs')
+    ) {
+      const assetRes = await env.ASSETS.fetch(request);
+      const headers = new Headers(assetRes.headers);
+      headers.set('X-Robots-Tag', 'noindex, follow');
+      return new Response(assetRes.body, {
+        status: assetRes.status,
+        statusText: assetRes.statusText,
+        headers,
+      });
+    }
+
     // 0b. Anti-Link-Blocking Short Code Entry (/c/:code & /c/) — STRICT NOINDEX, FOLLOW
     const codeRedirectMatch = pathname.match(/^\/c\/([A-Za-z0-9_-]{4,16})\/?$/);
     if (codeRedirectMatch && (request.method === 'GET' || request.method === 'HEAD')) {
