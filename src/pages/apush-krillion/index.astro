@@ -1,0 +1,74 @@
+---
+import VerticalEditionPage from '../../components/VerticalEditionPage.astro';
+
+const title = 'APUSH Krillion – Free AP U.S. History Review Game (Periods 1–9)';
+const description =
+  'Play APUSH Krillion free across 5 AP U.S. History rounds: acts, treaties, primary sources, reform movements, battles & key figures. Zero logins—play or remix.';
+
+const disclaimerBanner = {
+  heading: 'Independent AP U.S. History Study Game (Periods 1–9)',
+  body: 'APUSH Krillion is an independent AP U.S. History review game aligned with College Board Periods 1–9 (1491 to present). Not affiliated with or endorsed by the College Board.',
+};
+
+const overviewParagraphs = [
+  'Whether you are prepping for a unit exam, DBQ contextualization, SAQ recall, or the May AP U.S. History exam, APUSH Krillion turns Periods 1–9 into five rapid 25-second open-ended active recall dives. Unlike passive multiple-choice decks that let you recognize dates on sight, every round asks you to pull real acts, treaties, primary sources, reform movements, turning-point events, and figures directly from memory under a live clock.',
+  'Because Krillion rewards rarity rather than obvious picks, front-of-chapter answers like Stamp Act, Boston Tea Party, George Washington, Abraham Lincoln, and Declaration of Independence stay at +10 Plankton. Even solid classroom staples—Missouri Compromise, Kansas-Nebraska Act, Homestead Act, Harlem Renaissance, and Frederick Douglass—only score +15 Too Clever. Sinking past 3,800m Abyssal depth into +90 Deep Cut and +120 One in a Krillion pushes students to retrieve Pinckney’s Treaty, Hart-Celler Immigration Act, South Carolina Exposition and Protest, Pueblo Revolt, Tecumseh, and the Wade-Davis Bill.',
+  'Designed for school Chromebooks and classroom projectors, APUSH Krillion requires zero student accounts and zero downloads. Smart Autocorrect accepts AP shorthand including FDR, LBJ, TR, MLK, SSA, NLRA, AIM, Fed 10, Fed 51, and minor typos on multi-word treaty names. Need AP U.S. Government SCOTUS cases and foundational docs? Switch to AP Gov Krillion (/ap-gov-krillion/). Teaching global empires and AP World? Jump to History Krillion (/history-krillion/).',
+];
+
+const tips = [
+  {
+    title: 'Type AP Shorthand Under the 25s Timer',
+    body: 'Smart Autocorrect accepts FDR, LBJ, TR, MLK, GI Bill, NLRA, SSA, Fed 10, Fed 51, and clean title variants like Versailles or Guadalupe Hidalgo while keeping numbers strictly separated.',
+  },
+  {
+    title: 'Target DBQ & LEQ Complexity Deep Cuts',
+    body: 'Everyone remembers Stamp Act and Gettysburg. Drilling +60 to +120 pulls like Adams-Onís Treaty, Taft-Hartley Act, Double V Campaign, David Walker’s Appeal, and Bacon’s Rebellion builds instant evidence for DBQ outside info and LEQ complexity points.',
+  },
+  {
+    title: 'Zero-Login Classroom Blitz & Period Remixes',
+    body: 'Run a 24-seat Classroom Puffer Blitz room live on your smartboard or clone APUSH Krillion into MakerStudio to build a focused Period 4, Period 6, or Period 8 review deck with 40s or Untimed rounds.',
+  },
+  {
+    title: 'Use Top Missed Answers Before Unit Tests',
+    body: 'Share a 6-character /d/ challenge link in Google Classroom or Canvas and inspect unmatched student answers afterward to see which acts or treaties your class mixes up most.',
+  },
+];
+
+const faqs = [
+  {
+    q: 'Which AP U.S. History periods does APUSH Krillion cover?',
+    a: 'All five rounds span APUSH Periods 1–9 from the Pueblo Revolt and Mayflower Compact through the New Deal, Cold War containment, Hart-Celler Immigration Act of 1965, and Phyllis Schlafly’s ERA campaign.',
+  },
+  {
+    q: 'How is APUSH Krillion different from History Krillion and AP Gov Krillion?',
+    a: 'APUSH Krillion focuses 100% on U.S. federal acts, treaties, primary sources, domestic reforms, battles, and American figures. History Krillion covers broader AP World empires and global treaties, while AP Gov Krillion drills all 14 required SCOTUS cases and 13 foundational documents for the 2026–27 CED.',
+  },
+  {
+    q: 'Do abbreviations like FDR, LBJ, MLK, NLRA, and Fed 10 work?',
+    a: 'Yes! Smart Autocorrect recognizes standard APUSH acronyms and shortened names automatically, plus forgives single-letter spelling slips in longer names like Pinckney’s Treaty or Bartolomé de las Casas.',
+  },
+  {
+    q: 'Can APUSH teachers customize this game for one specific unit or period?',
+    a: 'Yes. Tap Customize in Maker above to load all 5 rounds in MakerStudio, use Bulk Paste Lines to drop in your chapter vocab list, switch timers to 40s or Untimed, and share one clean /d/ link with no logins.',
+  },
+  {
+    q: 'Can students play APUSH Krillion live in class against each other?',
+    a: 'Yes! Click Launch Live Classroom Blitz to open a 24-seat Puffer Party room on your classroom projector or use asynchronous /d/ leaderboards across all class periods.',
+  },
+];
+---
+
+<VerticalEditionPage
+  deckId="apush-krillion"
+  title={title}
+  description={description}
+  disclaimerBanner={disclaimerBanner}
+  overviewHeading="AP U.S. History Periods 1–9 Under a Live 25-Second Recall Clock"
+  overviewParagraphs={overviewParagraphs}
+  roundTableCaption="APUSH Krillion · All 5 Acts, Primary Sources, Movements, Events & Figures Rounds"
+  tipsHeading="How to Dive Deeper in APUSH Krillion & Prep for DBQs"
+  tips={tips}
+  faqHeading="APUSH Krillion FAQ"
+  faqs={faqs}
+/>

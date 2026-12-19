@@ -1,0 +1,74 @@
+---
+import VerticalEditionPage from '../../components/VerticalEditionPage.astro';
+
+const title = 'Chemistry Krillion – Play Periodic Elements, Ions & Reactions Free';
+const description =
+  'Play Chemistry Krillion free across 5 AP Chem, organic, GCSE & A-Level rounds: elements (symbols accepted), ions, reactions, glassware & Nobel chemists.';
+
+const disclaimerBanner = {
+  heading: 'Educational Chemistry Study Edition (AP · GCSE · A-Level · Organic)',
+  body: 'Built for high school chemistry, AP Chemistry, GCSE/A-Level revision, and university organic chemistry recall drills. Zero logins, zero downloads, and 100% free in any browser.',
+};
+
+const overviewParagraphs = [
+  'Chemistry Krillion turns periodic table fluency, polyatomic ions, organic functional groups, named reactions, lab glassware, and pioneering chemists into five fast 25-second deep-sea dives. Whether you need a quick AP Chemistry bell-ringer, an organic chemistry study-group showdown, or GCSE/A-Level revision before mocks, all five rounds launch instantly with zero account friction.',
+  'Because depth scores reward rare valid pulls rather than surface reflexes, typing Oxygen, Gold, Water, Beaker, Combustion, or Marie Curie nets only +10 Plankton meters. Even reliable textbook go-tos like Helium, Erlenmeyer Flask, Nitrate, Redox, and Linus Pauling sit in +15 Too Clever. Sinking past 3,800m Abyssal depth into +90 Deep Cut and +120 One in a Krillion demands sharp retrieval—Dysprosium, Triflate, Curtius Rearrangement, Schlenk Flask, Kipp’s Apparatus, and Henry Moseley.',
+  'Typing full chemical names under a live clock shouldn’t slow you down. Smart Autocorrect accepts periodic table symbols (Au, Fe, W, Os, Dy, Lu), common formulas (H2O, H2SO4, NO3, MnO4, SCN), organic shorthand (SN1, SN2, NMR, HPLC, GC-MS, FTIR, XRD), and forgiving typo rescue on tricky words like Stoichiometry, Phenolphthalein, or Van der Waals. Pair with Science Krillion (/science-krillion/) for cross-disciplinary physics & space rounds or Biology Krillion (/biology-krillion/) for genetics and anatomy.',
+];
+
+const tips = [
+  {
+    title: 'Type Element Symbols & Formulas to Beat the Clock',
+    body: 'Save precious seconds by typing Au, W, Os, Bi, Dy, H2SO4, MnO4, S2O3, OTf, SN2, NMR, or XRD—all wired directly into our Smart Autocorrect alias table.',
+  },
+  {
+    title: 'Push Past Classroom Staples for +60 to +120 Depth',
+    body: 'Beaker, Water, Hydrogen, and Combustion keep your submarine in Plankton. Aim for glassware like Buchner Funnel or Dean-Stark Trap, reactions like Diels-Alder or Wittig, and rare-earth lanthanides.',
+  },
+  {
+    title: 'Customize for Organic Chem or GCSE Revision',
+    body: 'Click Customize in Maker to clone all 5 rounds, swap in your syllabus polyatomic ions, spectroscopy peaks, or reagents via Bulk Paste Lines, and share a 6-character /d/ link with your lab partners.',
+  },
+  {
+    title: 'Spot Class Weak Spots With Missed Answers',
+    body: 'After assigning a /d/ link before a unit quiz, check Top Missed Answers in your Creator Manage Link to catch spelling slips and promote valid alternative reagents or formulas live.',
+  },
+];
+
+const faqs = [
+  {
+    q: 'Are element symbols like Au, W, Os, and formulas like H2SO4 or NO3 accepted?',
+    a: 'Yes! Round 1 accepts standard periodic table symbols for every element in the deck, and Round 2 maps formulas like H2O, HCl, H2SO4, CO2, NH3, NO3, SO4, MnO4, and S2O3 alongside full IUPAC and common names.',
+  },
+  {
+    q: 'Does Chemistry Krillion work for AP Chemistry, Organic Chemistry, GCSE, and A-Level?',
+    a: 'Yes. The Plankton-to-Schooler tiers drill core high school, GCSE, and AP Chem concepts (ideal gas law, glassware, titration, acids/bases), while Rare to One in a Krillion rewards A-Level and university organic chemistry recall (Grignard, Diels-Alder, Wittig, Schlenk line, NMR).',
+  },
+  {
+    q: 'Is Chemistry Krillion forgiving on tough spellings like Erlenmeyer or Mendeleev?',
+    a: 'Yes. Our 4-stage Smart Autocorrect handles transposed letters, missing apostrophes on laws like Boyle’s or Hess’s Law, and hyphen spacing (such as Diels Alder or Friedel Crafts).',
+  },
+  {
+    q: 'Can teachers create a unit-specific stoichiometry or functional-groups deck?',
+    a: 'Absolutely. Click Customize in Maker above, wipe any round with the 2-step Clear All button, paste your unit answer key, switch timers to 40s or Untimed, and run a 24-seat Classroom Puffer Blitz or async /d/ link.',
+  },
+  {
+    q: 'How is this different from Science Krillion?',
+    a: 'Science Krillion blends physics, astronomy, biology, and basic chemistry into one mixed deck. Chemistry Krillion goes five rounds deep exclusively on elements, ions/functional groups, chemical reactions, lab apparatus, and chemists.',
+  },
+];
+---
+
+<VerticalEditionPage
+  deckId="chemistry-krillion"
+  title={title}
+  description={description}
+  disclaimerBanner={disclaimerBanner}
+  overviewHeading="Elements, Polyatomic Ions, Named Reactions & Lab Gear Under a 25s Clock"
+  overviewParagraphs={overviewParagraphs}
+  roundTableCaption="Chemistry Krillion · All 5 Elements, Compounds, Reactions, Lab Gear & Chemists Rounds"
+  tipsHeading="How to Dive Deeper in Chemistry Krillion & Remix for Lab Groups"
+  tips={tips}
+  faqHeading="Chemistry Krillion FAQ"
+  faqs={faqs}
+/>

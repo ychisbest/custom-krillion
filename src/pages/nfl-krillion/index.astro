@@ -1,0 +1,74 @@
+---
+import VerticalEditionPage from '../../components/VerticalEditionPage.astro';
+
+const title = 'NFL Krillion – Play Football Teams, Legends & Rules Trivia Free';
+const description =
+  'Play NFL Krillion free online: 5 unofficial football rounds on NFL teams, Hall of Famers, routes/schemes, penalties & iconic games. Play unlimited or remix.';
+
+const disclaimerBanner = {
+  heading: 'Unofficial Fan-Made NFL Trivia Notice',
+  body: 'NFL Krillion is an independent, unofficial fan-made trivia game hosted on CustomKrillion.com. It is NOT affiliated with, sponsored by, or endorsed by the National Football League (NFL) or any member franchise.',
+};
+
+const overviewParagraphs = [
+  'NFL Krillion brings the viral rarity-scoring trivia format straight to football group chats, fantasy draft nights, tailgate pregames, and Sunday RedZone commercial breaks. Every football fan can rattle off Chiefs, Cowboys, Tom Brady, Quarterback, Touchdown, or Lambeau Field in half a second—which strands your drive at the shallow +10 Plankton line.',
+  'Actually marching deep into +90 Deep Cut and +120 One in a Krillion territory takes real gridiron memory beyond highlights. Dodge predictable picks like Eagles, Joe Montana, Hail Mary, Pick-Six, and Superdome, and reach for historic franchises (Dayton Triangles, Decatur Staleys), overlooked legends (Sammy Baugh, Chuck Bednarik, Ken Houston), scheme deep cuts (Green Dog Blitz, Bear Front, Single-Wing), and ultra-rare rulebook moments (Fair Catch Kick, Palpably Unfair Act, Drop Kick).',
+  'Smart Autocorrect accepts team nicknames (Niners, Pats, Bucs, Jags, Commanders), positional shorthand (QB, WR, RB, TE, LB, CB, TD, FG, DPI, RPO), and forgiving spelling on tricky legend names like Anthony Muñoz. Play unlimited right above, launch a live Puffer Party room on draft night, or clone this deck to build a single-team quiz for your fantasy league. Want Olympics, soccer, and global stadiums too? Try Sports Krillion (/sports-krillion/).',
+];
+
+const tips = [
+  {
+    title: 'Use Team Nicknames & Football Shorthand Fast',
+    body: 'Save clock seconds with Niners, Pats, Bucs, Jags, QB, WR, TE, TD, FG, PI/DPI, RPO, and unaccented Anthony Munoz—all accepted natively alongside typo rescue.',
+  },
+  {
+    title: 'Reach Into Pre-Merger & Rulebook History',
+    body: 'Tom Brady, Patrick Mahomes, Touchdown, and Lambeau Field cap out at +10. Pulling pre-Super Bowl titans (Otto Graham, Don Hutson, Canton Bulldogs) or rare rules (Fair Catch Kick, One-Point Safety) vaults you to +120.',
+  },
+  {
+    title: 'Build a Fantasy Draft Night Custom Deck',
+    body: 'Tap Customize in Maker to clone all 5 rounds, wipe one round with 2-step Clear All, and fill it with your league’s worst trades, waiver pickups, or team-specific legends before publishing a 6-character /d/ link.',
+  },
+  {
+    title: 'Challenge Your League Head-to-Head',
+    body: 'Drop your /d/ link into Sleeper, ESPN, or Discord chat to compare emoji rarity scorecards—or spin up a live Puffer Party arena while waiting for kickoff.',
+  },
+];
+
+const faqs = [
+  {
+    q: 'Is NFL Krillion affiliated with the NFL or any football team?',
+    a: 'No. NFL Krillion is a 100% unofficial fan-made trivia game hosted on CustomKrillion.com and is not affiliated with, sponsored by, or endorsed by the NFL or any NFL franchise.',
+  },
+  {
+    q: 'Are team nicknames like "Chiefs", "Niners", and "Pats" accepted without the city name?',
+    a: 'Yes! Every NFL franchise round accepts full names, nicknames, and common fan shorthand (such as Niners, Pats, Bucs, and Jags) automatically.',
+  },
+  {
+    q: 'Can I play unlimited NFL Krillion games instead of waiting for a daily reset?',
+    a: 'Yes—replay all 5 rounds anytime for free, or click Customize in Maker to add up to 30 custom football rounds covering your favorite team, fantasy draft history, or college football rivalries.',
+  },
+  {
+    q: 'Do position and stat abbreviations like QB, WR, TE, RPO, TD, and DPI work?',
+    a: 'Yes! Standard NFL acronyms resolve cleanly under the 25-second timer so mobile and desktop players can answer rapidly.',
+  },
+  {
+    q: 'How is NFL Krillion different from Sports Krillion?',
+    a: 'Sports Krillion (/sports-krillion/) spans global sports including the Olympics, soccer, cricket, basketball, and tennis. NFL Krillion is 100% American football—franchises, legends, X’s & O’s schemes, rulebook penalties, and iconic games.',
+  },
+];
+---
+
+<VerticalEditionPage
+  deckId="nfl-krillion"
+  title={title}
+  description={description}
+  disclaimerBanner={disclaimerBanner}
+  overviewHeading="From Sunday Mainstays to Pre-Merger Legends, Schemes & Rare Rules"
+  overviewParagraphs={overviewParagraphs}
+  roundTableCaption="NFL Krillion · All 5 Teams, Legends, Schemes, Rules & Stadiums Rounds"
+  tipsHeading="How to Score +120 in NFL Krillion & Build Fantasy Draft Trivia"
+  tips={tips}
+  faqHeading="NFL Krillion FAQ"
+  faqs={faqs}
+/>

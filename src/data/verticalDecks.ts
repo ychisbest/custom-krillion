@@ -1,4 +1,5 @@
 import type { AnswerEntry, DiveConfig, RarityTier } from '../lib/types.ts';
+import { EXTRA_VERTICAL_DECKS } from './verticalDecksExtra.ts';
 
 export type VerticalDeckId =
   | 'medical-krillion'
@@ -11,7 +12,13 @@ export type VerticalDeckId =
   | 'science-krillion'
   | 'biology-krillion'
   | 'history-krillion'
-  | 'christmas-krillion';
+  | 'christmas-krillion'
+  | 'apush-krillion'
+  | 'chemistry-krillion'
+  | 'pokemon-krillion'
+  | 'music-krillion'
+  | 'movie-krillion'
+  | 'nfl-krillion';
 
 export type VerticalDeckCategory = 'school' | 'clubs' | 'fandom' | 'friends';
 
@@ -3509,19 +3516,26 @@ export const VERTICAL_DECKS: Record<VerticalDeckId, VerticalDeckMeta> = {
       ],
     },
   },
+  ...EXTRA_VERTICAL_DECKS,
 };
 
 export const VERTICAL_DECK_LIST: VerticalDeckMeta[] = [
   VERTICAL_DECKS['medical-krillion'],
   VERTICAL_DECKS['sports-krillion'],
+  VERTICAL_DECKS['nfl-krillion'],
   VERTICAL_DECKS['geography-krillion'],
   VERTICAL_DECKS['minecraft-krillion'],
+  VERTICAL_DECKS['pokemon-krillion'],
+  VERTICAL_DECKS['music-krillion'],
+  VERTICAL_DECKS['movie-krillion'],
   VERTICAL_DECKS['christmas-krillion'],
   VERTICAL_DECKS['law-krillion'],
   VERTICAL_DECKS['ap-gov-krillion'],
+  VERTICAL_DECKS['apush-krillion'],
+  VERTICAL_DECKS['history-krillion'],
+  VERTICAL_DECKS['chemistry-krillion'],
   VERTICAL_DECKS['science-krillion'],
   VERTICAL_DECKS['biology-krillion'],
-  VERTICAL_DECKS['history-krillion'],
   VERTICAL_DECKS['mun-krillion'],
 ];
 

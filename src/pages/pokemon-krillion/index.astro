@@ -1,0 +1,74 @@
+---
+import VerticalEditionPage from '../../components/VerticalEditionPage.astro';
+
+const title = 'Pokémon Krillion (PokéKrillion) – Play Fan Trivia Free Online';
+const description =
+  'Play Pokémon Krillion (PokéKrillion) free: 5 unofficial fan trivia rounds on Water-types, battle moves, regions, abilities & Poké Balls with Smart Autocorrect.';
+
+const disclaimerBanner = {
+  heading: 'Unofficial Community Fan Trivia Notice',
+  body: 'Pokémon Krillion is an independent, unofficial fan-created trivia deck hosted on CustomKrillion.com. It is NOT affiliated with, endorsed by, or sponsored by Nintendo, Game Freak, Creatures Inc., or The Pokémon Company. All interface graphics belong solely to our original ocean submarine UI.',
+};
+
+const overviewParagraphs = [
+  'Pokémon Krillion (also searched by fans as PokéKrillion or Pokémillion) takes the viral deep-sea rarity word mechanic and drops it into nine generations of Pokédex, VGC, and retro handheld lore. Anyone can name Squirtle, Thunderbolt, Kanto, Burn, or Master Ball in one second—which leaves your submarine bobbing near the surface at +10 Plankton.',
+  'Actually reaching the 10,900m Challenger Deep trench means skipping the first-wave competitive and anime favorites too. Mudkip, Greninja, Hydro Pump, Unova, Levitate, and Quick Ball land straight in +15 Too Clever. Unlocking +90 Deep Cut and +120 One in a Krillion rewards true series encyclopedias pulling Alomomola, Pyukumuku, Tatsugiri, Beak Blast, Teatime, Undella Town, Fiore, Good as Gold, GS Ball, and Beast Ball.',
+  'Play all 5 rounds free above with zero sign-up or app installs, or tap Customize in Maker to remix your own Pokémon Krillion Unlimited deck! Want to run a Nuzlocke server challenge, Gen 1–3 only nostalgia quiz, or Pokémon Go community-day showdown? Clone into MakerStudio, swap any round in seconds, and share a crisp 6-character /d/ leaderboard link straight to Discord or group chat.',
+];
+
+const tips = [
+  {
+    title: 'Dodge Starter, Box-Art & Gen 1 Reflex Picks',
+    body: 'Squirtle, Magikarp, Gyarados, Kanto, Thunderbolt, and Master Ball trap everyone in +10 Plankton. Even popular picks like Greninja, Trick Room, and Focus Sash rarely break past Rare—aim for forgotten routes, side-game regions, and Apricorn balls.',
+  },
+  {
+    title: 'Smart Autocorrect Handles Accents & Hyphens',
+    body: 'Under a 25-second rush, you never need accented letters or perfect hyphens. Poke Ball, Pokeball, U Turn, Heavy Duty Boots, Kings Rock, and Mount Silver all match cleanly alongside minor typo rescue.',
+  },
+  {
+    title: 'Build a Gen-Specific or Pokémon Go Custom Deck',
+    body: 'Click Customize in Maker to clone all 5 rounds, click Clear All (with 2-step safety confirmation) on any round, and rebuild a Hoenn-only, Shiny-hunter, or VGC doubles deck for your Discord friends.',
+  },
+  {
+    title: 'Promote Unmatched Deep Cuts Live',
+    body: 'With over 1,000 Pokémon and 900+ moves, friends will inevitably invent legitimate rare pulls. Open your Creator Manage Link after the round to promote any missed answer live without breaking your /d/ URL.',
+  },
+];
+
+const faqs = [
+  {
+    q: 'Is Pokémon Krillion affiliated with Nintendo, Game Freak, or The Pokémon Company?',
+    a: 'No. This playable page is a 100% unofficial, fan-made trivia game hosted on CustomKrillion.com and is not affiliated with, sponsored by, or endorsed by Nintendo, Game Freak, Creatures Inc., or The Pokémon Company.',
+  },
+  {
+    q: 'Which generations and spin-offs are included in the 5 rounds?',
+    a: 'The curated pool spans Gen 1 (Kanto) all the way through Gen 9 (Paldea, Hisui, and Kitakami DLC), plus notable side-game regions like Orre (Colosseum/XD), Fiore (Ranger), Ransei (Conquest), and Ferrum (Pokkén).',
+  },
+  {
+    q: 'Can I play unlimited custom Pokémon Krillion rounds instead of one daily puzzle?',
+    a: 'Yes! Replay the 5 curated rounds anytime, open a live Puffer Party room for head-to-head races, or tap Customize in Maker to build and publish up to 30 custom Pokémon rounds under a 6-character /d/ link.',
+  },
+  {
+    q: 'Do I need to type the accent mark in "Poké Ball" or hyphens in "U-turn"?',
+    a: 'No. Smart Autocorrect automatically strips accents and normalizes spacing/hyphens so Poke Ball, Pokeball, U Turn, Heavy Duty Boots, and Kings Rock score immediately.',
+  },
+  {
+    q: 'How can I make a Pokémon Go or VGC-only version for my Discord server?',
+    a: 'Hit Customize in Maker above, keep the prompts you like, clear any round with 2-step Clear All, paste your custom answer tiers (or import JSON), and drop the short /d/ link into your Discord server—zero bot setup required.',
+  },
+];
+---
+
+<VerticalEditionPage
+  deckId="pokemon-krillion"
+  title={title}
+  description={description}
+  disclaimerBanner={disclaimerBanner}
+  overviewHeading="Nine Generations of Pokédex, Moves & Side-Game Lore Beyond Squirtle"
+  overviewParagraphs={overviewParagraphs}
+  roundTableCaption="Pokémon Krillion · All 5 Water-Types, Moves, Regions, Abilities & Items Rounds"
+  tipsHeading="How to Reach 10,900m in Pokémon Krillion & Remix for Discord"
+  tips={tips}
+  faqHeading="Pokémon Krillion (PokéKrillion) FAQ"
+  faqs={faqs}
+/>

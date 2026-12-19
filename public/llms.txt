@@ -16,7 +16,7 @@
 - `https://customkrillion.com/prompts/` — 15 Graded 6-Tier Word Packs & Random Prompt Generator
 - `https://customkrillion.com/discord/` — Krillion on Discord Guide (Official Activity vs. No-Bot `/c/` Embeds & Live Voice Rooms)
 - `https://customkrillion.com/friends/` — Friends 1v1 Hub + Short-Code Joiner (iMessage, WhatsApp & Group Chats)
-- `https://customkrillion.com/templates/` — All 16 Custom Krillion Templates, Modded JSON Copy & 30-Second DIY Guide (Zero `.html` Downloads)
+- `https://customkrillion.com/templates/` — All 22 Custom Krillion Templates, Modded JSON Copy & 30-Second DIY Guide (Zero `.html` Downloads)
 - `https://customkrillion.com/templates/birthday-gift/` — Birthday & Partner Gift Custom Krillion Template
 - `https://customkrillion.com/templates/club-pr/` — Campus Club Rush & Student Org PR Template
 - `https://customkrillion.com/templates/classroom/` — Teacher Bell-Ringer & Classroom Icebreaker Template
@@ -24,12 +24,18 @@
 - `https://customkrillion.com/medical-krillion/` — Playable 5-Round Medical, Anatomy & Pharmacology Krillion Edition
 - `https://customkrillion.com/law-krillion/` — Playable 5-Round Law Krillion Edition (Tortsillion, Crimillion, Cases, Latin Maxims & A-Level Law)
 - `https://customkrillion.com/ap-gov-krillion/` — Playable 5-Round AP Gov Krillion Edition (2026–27 CED 14 Required SCOTUS Cases & 13 Foundational Docs)
+- `https://customkrillion.com/apush-krillion/` — Playable 5-Round APUSH Krillion Edition (AP U.S. History Periods 1–9 Acts, Sources, Movements, Events & Figures)
+- `https://customkrillion.com/chemistry-krillion/` — Playable 5-Round Chemistry Krillion Edition (Elements, Ions, Reactions, Lab Glassware & Nobel Chemists)
 - `https://customkrillion.com/science-krillion/` — Playable 5-Round Science Krillion Edition (Physics Units/Laws, Elements, Biology & Space)
 - `https://customkrillion.com/biology-krillion/` — Playable 5-Round Biology Krillion Edition (Organelles, Anatomy, Genetics, Ecology & Bio Pioneers)
 - `https://customkrillion.com/history-krillion/` — Playable 5-Round History Krillion Edition (Empires, Treaties, Revolutions, Figures & Battles)
 - `https://customkrillion.com/mun-krillion/` — Playable 5-Round MUN Krillion (MUNkrillion) Model UN Diplomacy Edition
 - `https://customkrillion.com/sports-krillion/` — Playable 5-Round Multi-Sport, Legends & Stadium Krillion Edition
+- `https://customkrillion.com/nfl-krillion/` — Playable 5-Round Unofficial NFL Krillion Edition (Teams, Legends, Schemes, Rules & Iconic Games)
 - `https://customkrillion.com/geography-krillion/` — Playable 5-Round World Countries, Capitals, Rivers & Islands Krillion Edition
+- `https://customkrillion.com/pokemon-krillion/` — Playable 5-Round Unofficial Pokémon Krillion (PokéKrillion) Fan Trivia Edition
+- `https://customkrillion.com/music-krillion/` — Playable 5-Round Music Krillion Edition (Instruments, Subgenres, Theory, Artists & Studio Gear)
+- `https://customkrillion.com/movie-krillion/` — Playable 5-Round Movie Krillion Edition (Best Picture Films, Directors, Movements, Festivals & Camera Craft)
 - `https://customkrillion.com/minecraft-krillion/` — Playable 5-Round Unofficial Fan-Made Sandbox Trivia Edition (Mobs, Redstone, Biomes & Enchants)
 - `https://customkrillion.com/puffer-party/` — Custom Puffer Party Hot-Potato Word Arena (AI Bots, Pass & Play, Private 2–8 Player Live Rooms)
 - `https://customkrillion.com/puffer-party/categories/` — 10 High-Capacity Puffer Party Categories (1,460+ Graded Words) & Custom Playlists

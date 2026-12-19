@@ -1,0 +1,68 @@
+---
+import VerticalEditionPage from '../../components/VerticalEditionPage.astro';
+
+const title = 'Movie Krillion – Play Film, Director & Oscar Trivia Free Online';
+const description =
+  'Play Movie Krillion free across 5 cinema rounds: Best Picture winners, directors, film movements, studios/festivals & camera terms. Play unlimited or remix.';
+
+const overviewParagraphs = [
+  'Movie Krillion is built for Letterboxd regulars, film-school students, Oscar-pool hosts, and weekend watch-party group chats. Instead of multiple-choice release dates, every 25-second round challenges you to name valid cinema answers that nobody else in your thread thinks to type—sending your submarine diving from mainstream multiplex hits into true arthouse abyss.',
+  'Obvious crowd favorites like Titanic, The Godfather, Steven Spielberg, Christopher Nolan, Action, Oscars, Disney, and Close-Up barely scratch the surface at +10 Plankton. Even dependable Letterboxd starter picks—Pulp Fiction, A24, Cannes, Wes Anderson, Film Noir, and Jump Cut—land in +15 Too Clever. Sinking toward 10,900m Challenger Deep rewards +90 Deep Cut and +120 One in a Krillion answers like Jeanne Dielman, Satantango, Kelly Reichardt, Yasujiro Ozu, Slow Cinema, Shaw Brothers, SnorriCam, and Split Diopter.',
+  'Play all five rounds right above with zero login or paywall, or tap Customize in Maker to build a Movie Krillion Unlimited pack tailored to horror buffs, A24 fans, Studio Ghibli nights, or your friends’ Oscar ballot. Smart Autocorrect forgives tricky auteur names, diacritics, and film shorthand including EEAAO, PTA, DP, TIFF, Doc, and 2001.',
+];
+
+const tips = [
+  {
+    title: 'Skip Multiplex & Film-Bro First Instincts',
+    body: 'Titanic, Nolan, A24, Pulp Fiction, and Kubrick flood the shallow tiers. Dig past modern prestige into international auteurs (Ozu, Akerman, Kiarostami), classic studios (Toho, Shaw Brothers), and practical camera techniques.',
+  },
+  {
+    title: 'Use Film Shorthand Under the 25s Clock',
+    body: 'Smart Autocorrect accepts EEAAO, PTA, DP/DoP, TIFF, 2001, Doc, Noir, and unaccented director names like Agnes Varda, Celine Sciamma, and Cesar Awards automatically.',
+  },
+  {
+    title: 'Build Horror, Sci-Fi, or Oscar-Night Custom Decks',
+    body: 'Clone Movie Krillion into MakerStudio to replace any round with A24 movies, 90s rom-coms, anime films, or inside jokes from your movie club—then publish a clean 6-character /d/ leaderboard link.',
+  },
+  {
+    title: 'Promote Obscure Watch-Party Picks Live',
+    body: 'Film buffs always uncover legitimate deep cuts you didn’t list. Open your Creator Manage Link after everyone plays to promote valid unmatched titles directly into +120 without altering the URL.',
+  },
+];
+
+const faqs = [
+  {
+    q: 'What are the 5 rounds inside Movie Krillion?',
+    a: 'Round 1 covers Best Picture winners and landmark classics, Round 2 tests iconic film directors, Round 3 spans genres and cinema movements, Round 4 drills studios, festivals, and major awards, and Round 5 focuses on crew roles, camera shots, and editing techniques.',
+  },
+  {
+    q: 'Is Movie Krillion unlimited and free to play with friends?',
+    a: 'Yes! There is zero daily paywall and zero account requirement. Replay anytime, run live head-to-head races in Puffer Party, or customize up to 30 rounds in MakerStudio for free.',
+  },
+  {
+    q: 'Do abbreviations like EEAAO, PTA, DP, and TIFF count?',
+    a: 'Yes. Common cinephile shorthand (EEAAO, PTA, DP/DoP, TIFF, 2001, Doc, Zolly, Oner, Slate) is indexed directly as aliases alongside typo-tolerant Smart matching.',
+  },
+  {
+    q: 'Can I turn this into a specific franchise or horror-movie-only Krillion?',
+    a: 'Yes! Click Customize in Maker above, use the 2-step Clear All button on any round, paste your favorite movies or Letterboxd list items, and share a short /d/ link.',
+  },
+  {
+    q: 'How is Movie Krillion different from the Fandom template?',
+    a: 'The Fandom template (/templates/fandom/) mixes anime, gaming, and general pop lore for quick editing, while Movie Krillion ships a complete 180-answer, 5-round playable cinema trivia game ready right out of the box.',
+  },
+];
+---
+
+<VerticalEditionPage
+  deckId="movie-krillion"
+  title={title}
+  description={description}
+  overviewHeading="From Blockbuster Classics to Letterboxd Deep Cuts & Camera Craft"
+  overviewParagraphs={overviewParagraphs}
+  roundTableCaption="Movie Krillion · All 5 Films, Directors, Movements, Festivals & Camera Craft Rounds"
+  tipsHeading="How to Dive Past A24 & Nolan in Movie Krillion"
+  tips={tips}
+  faqHeading="Movie Krillion FAQ"
+  faqs={faqs}
+/>

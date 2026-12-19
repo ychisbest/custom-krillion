@@ -193,6 +193,12 @@ assert.equal(classifyRouteGroup('/ap-gov-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/science-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/biology-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/history-krillion/'), 'vertical');
+assert.equal(classifyRouteGroup('/apush-krillion/'), 'vertical');
+assert.equal(classifyRouteGroup('/chemistry-krillion/'), 'vertical');
+assert.equal(classifyRouteGroup('/pokemon-krillion/'), 'vertical');
+assert.equal(classifyRouteGroup('/music-krillion/'), 'vertical');
+assert.equal(classifyRouteGroup('/movie-krillion/'), 'vertical');
+assert.equal(classifyRouteGroup('/nfl-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/about/'), 'legal');
 assert.equal(classifyRouteGroup('/changelog/'), 'legal');
 assert.equal(classifyRouteGroup('/contact/'), 'legal');
@@ -202,7 +208,7 @@ assert.equal(classifyRouteGroup('/guides/'), 'guide');
 assert.equal(classifyRouteGroup('/guides/how-to-design-rarity-word-games/'), 'guide');
 
 // 10. Curated vertical decks structure & domain matcher checks
-assert.equal(VERTICAL_DECK_LIST.length, 11);
+assert.equal(VERTICAL_DECK_LIST.length, 17);
 for (const deck of VERTICAL_DECK_LIST) {
   assert.equal(deck.dive.prompts.length, 5, `${deck.id} must have 5 prompts`);
   for (const prompt of deck.dive.prompts) {
@@ -243,6 +249,31 @@ assert.equal(matchGuessAgainstAnswers('heart of atlanta', lawDeck.dive.prompts[1
 assert.equal(matchGuessAgainstAnswers('lopez', lawDeck.dive.prompts[1].answers, 'smart').entry?.text, 'United States v. Lopez');
 assert.equal(matchGuessAgainstAnswers('coram nobis', lawDeck.dive.prompts[2].answers, 'smart').entry?.tier, 'krillion');
 assert.equal(matchGuessAgainstAnswers('rap', lawDeck.dive.prompts[4].answers, 'smart').entry?.text, 'Rule Against Perpetuities');
+
+const apushDeck = getVerticalDeck('apush-krillion')!;
+assert.equal(matchGuessAgainstAnswers('wade davis bill', apushDeck.dive.prompts[0].answers, 'smart').entry?.tier, 'krillion');
+assert.equal(matchGuessAgainstAnswers('fdr', apushDeck.dive.prompts[4].answers, 'smart').entry?.text, 'Franklin D. Roosevelt');
+
+const chemDeck = getVerticalDeck('chemistry-krillion')!;
+assert.equal(matchGuessAgainstAnswers('dy', chemDeck.dive.prompts[0].answers, 'smart').entry?.tier, 'krillion');
+assert.equal(matchGuessAgainstAnswers('h2so4', chemDeck.dive.prompts[1].answers, 'smart').entry?.text, 'Sulfuric Acid');
+assert.equal(matchGuessAgainstAnswers('schlenk', chemDeck.dive.prompts[3].answers, 'smart').entry?.tier, 'krillion');
+
+const pokeDeck = getVerticalDeck('pokemon-krillion')!;
+assert.equal(matchGuessAgainstAnswers('alomomola', pokeDeck.dive.prompts[0].answers, 'smart').entry?.tier, 'krillion');
+assert.equal(matchGuessAgainstAnswers('pokeball', pokeDeck.dive.prompts[4].answers, 'smart').entry?.text, 'Poké Ball');
+
+const musicDeck = getVerticalDeck('music-krillion')!;
+assert.equal(matchGuessAgainstAnswers('808', musicDeck.dive.prompts[4].answers, 'smart').entry?.text, 'TR-808');
+assert.equal(matchGuessAgainstAnswers('hocket', musicDeck.dive.prompts[2].answers, 'smart').entry?.tier, 'krillion');
+
+const movieDeck = getVerticalDeck('movie-krillion')!;
+assert.equal(matchGuessAgainstAnswers('eeaao', movieDeck.dive.prompts[0].answers, 'smart').entry?.text, 'Everything Everywhere All at Once');
+assert.equal(matchGuessAgainstAnswers('ozu', movieDeck.dive.prompts[1].answers, 'smart').entry?.tier, 'krillion');
+
+const nflDeck = getVerticalDeck('nfl-krillion')!;
+assert.equal(matchGuessAgainstAnswers('niners', nflDeck.dive.prompts[0].answers, 'smart').entry?.text, 'San Francisco 49ers');
+assert.equal(matchGuessAgainstAnswers('fair catch kick', nflDeck.dive.prompts[3].answers, 'smart').entry?.tier, 'krillion');
 
 const apGovDeck = getVerticalDeck('ap-gov-krillion')!;
 assert.equal(matchGuessAgainstAnswers('us v lopez', apGovDeck.dive.prompts[0].answers, 'smart').entry?.text, 'United States v. Lopez');
