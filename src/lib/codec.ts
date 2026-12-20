@@ -215,6 +215,13 @@ export function normalizeImportedDiveJson(
   const allowedTimers = [0, 15, 25, 40, 60];
   const timerSeconds = (allowedTimers.includes(rawTimer) ? rawTimer : 25) as DiveConfig['timerSeconds'];
 
+  const rawRoundsPerGame = Number(obj.roundsPerGame ?? 0);
+  const roundsPerGame =
+    Number.isFinite(rawRoundsPerGame) && rawRoundsPerGame >= 1
+      ? Math.min(30, Math.trunc(rawRoundsPerGame))
+      : undefined;
+  const shufflePrompts = Boolean(obj.shufflePrompts);
+
   const giftObj = obj.gift && typeof obj.gift === 'object' ? (obj.gift as Record<string, unknown>) : null;
   const cleanTitle = String(obj.title ?? obj.name ?? '').trim().slice(0, 80);
 
@@ -225,6 +232,8 @@ export function normalizeImportedDiveJson(
     timerSeconds,
     defaultMatchMode: obj.defaultMatchMode === 'strict' ? 'strict' : 'smart',
     revealBestAfterRound: obj.revealBestAfterRound !== false,
+    ...(shufflePrompts ? { shufflePrompts: true } : {}),
+    ...(roundsPerGame ? { roundsPerGame } : {}),
     gift: giftObj
       ? {
           enabled: Boolean(giftObj.enabled),

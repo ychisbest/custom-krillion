@@ -205,6 +205,8 @@ export interface DiveConfig {
   timerSeconds: TimerSeconds;
   defaultMatchMode: MatchMode;
   revealBestAfterRound?: boolean;
+  shufflePrompts?: boolean;
+  roundsPerGame?: number; // 0 / undefined = play all prompts; 1..30 = sample N prompts per dive
   gift?: GiftEnvelope;
   prompts: PromptConfig[];
 }
@@ -296,4 +298,59 @@ export function computeMetersForTier(tier: RarityTier, totalPrompts: number): nu
   // Scale so acing all prompts with One in a Krillion reaches ~10,920m regardless of prompt count (3 to 30)
   const scale = 7 / safeCount;
   return Math.round(TIER_META[tier].baseMeters * scale);
+}
+
+/**
+ * Selects the ordered pool indices to play for a single dive session.
+ * - Preserves sequential order unless `shufflePrompts` is true (Fisher-Yates shuffle).
+ * - When `roundsPerGame` is a positive integer smaller than `promptsLength`, caps the session to that many prompts.
+ * - Always returns unique valid indices in [0, promptsLength - 1].
+ */
+export function selectSessionPromptIndices(
+  promptsLength: number,
+  config: Pick<DiveConfig, 'shufflePrompts' | 'roundsPerGame'>,
+  rng: () => number = Math.random
+): number[] {
+  const safeLen = Math.max(0, Math.trunc(promptsLength));
+  if (safeLen === 0) return [];
+
+  const indices = Array.from({ length: safeLen }, (_, i) => i);
+  if (config.shufflePrompts) {
+    for (let i = indices.length - 1; i > 0; i--) {
+      const r = rng();
+      const clamped = Number.isFinite(r) ? Math.min(0.9999999999, Math.max(0, r)) : 0;
+      const j = Math.floor(clamped * (i + 1));
+      const tmp = indices[i];
+      indices[i] = indices[j];
+      indices[j] = tmp;
+    }
+  }
+
+  const rawCap = Number(config.roundsPerGame ?? 0);
+  if (Number.isFinite(rawCap) && rawCap >= 1) {
+    const cap = Math.min(safeLen, Math.trunc(rawCap));
+    return indices.slice(0, cap);
+  }
+  return indices;
+}
+
+/**
+ * Formats a concise human-readable round-pool summary (e.g. "7 random of 12 prompts").
+ */
+export function formatPromptPoolSummary(
+  promptsLength: number,
+  config: Pick<DiveConfig, 'shufflePrompts' | 'roundsPerGame'>,
+  noun: { singular: string; plural: string } = { singular: 'prompt', plural: 'prompts' }
+): string {
+  const safeLen = Math.max(0, Math.trunc(promptsLength));
+  const rawCap = Number(config.roundsPerGame ?? 0);
+  const cap = Number.isFinite(rawCap) && rawCap >= 1 ? Math.trunc(rawCap) : 0;
+
+  if (cap > 0 && cap < safeLen) {
+    return config.shufflePrompts
+      ? `${cap} random of ${safeLen} ${noun.plural}`
+      : `${cap} of ${safeLen} ${noun.plural}`;
+  }
+  const word = safeLen === 1 ? noun.singular : noun.plural;
+  return config.shufflePrompts && safeLen > 1 ? `${safeLen} shuffled ${word}` : `${safeLen} ${word}`;
 }

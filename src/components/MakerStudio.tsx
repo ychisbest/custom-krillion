@@ -1629,6 +1629,11 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
               <span>
                 SETTINGS · {config.timerSeconds === 0 ? 'UNTIMED' : `${config.timerSeconds}S`} ·{' '}
                 {config.defaultMatchMode === 'strict' ? 'STRICT' : 'SMART'}
+                {config.roundsPerGame
+                  ? ` · ${config.roundsPerGame} ${config.shufflePrompts ? 'RANDOM' : 'MAX'}`
+                  : config.shufflePrompts
+                    ? ' · SHUFFLED'
+                    : ''}
                 {config.gift?.enabled ? ' · GIFT ON' : ''}
               </span>
               <span>{settingsOpen ? 'HIDE ▲' : 'CUSTOMIZE ▾'}</span>
@@ -1741,6 +1746,75 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                       />
                       <span class="ck-rocker-track">
                         <span class="ck-rocker-thumb">{config.gift?.enabled ? 'ON' : 'OFF'}</span>
+                      </span>
+                    </span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="ck-form-row-2">
+                <fieldset class="ck-fieldset">
+                  <legend class="ck-field-label">ROUNDS PER DIVE</legend>
+                  <div class="ck-radio-pills">
+                    {([0, 5, 7, 10] as const).map((cap) => {
+                      const rid = `${uid}-rpg-${cap}`;
+                      const activeCap = config.roundsPerGame || 0;
+                      return (
+                        <span key={cap} class="ck-radio-pill">
+                          <input
+                            type="radio"
+                            id={rid}
+                            name="roundsPerGame"
+                            value={String(cap)}
+                            checked={activeCap === cap}
+                            onChange={() => {
+                              markFirstEdit('rounds_per_game');
+                              markDirty();
+                              setConfig({
+                                ...config,
+                                roundsPerGame: cap === 0 ? undefined : cap,
+                                ...(cap > 0 && !config.shufflePrompts ? { shufflePrompts: true } : {}),
+                              });
+                            }}
+                          />
+                          <label for={rid}>{cap === 0 ? 'ALL' : String(cap)}</label>
+                        </span>
+                      );
+                    })}
+                  </div>
+                  <p class="ck-pref-desc" style={{ marginTop: '6px' }}>
+                    {config.roundsPerGame
+                      ? config.prompts.length > config.roundsPerGame
+                        ? `Draws ${config.roundsPerGame} ${config.shufflePrompts ? 'random ' : ''}prompts from your ${config.prompts.length}-prompt pool each dive.`
+                        : `Active once you add more than ${config.roundsPerGame} prompts (currently ${config.prompts.length}).`
+                      : `Plays all ${config.prompts.length} prompts in your pool. Pick 7 for classic random runs.`}
+                  </p>
+                </fieldset>
+
+                <div class="ck-toggles-col">
+                  <label class="ck-pref-row ck-pref-compact" for={`${uid}-shuffle`}>
+                    <span class="ck-pref-copy">
+                      <span class="ck-pref-label">Shuffle Prompt Order</span>
+                      <span class="ck-pref-desc">Randomize which prompt comes first on every play &amp; replay</span>
+                    </span>
+                    <span class="ck-rocker">
+                      <input
+                        type="checkbox"
+                        id={`${uid}-shuffle`}
+                        name="shufflePrompts"
+                        checked={Boolean(config.shufflePrompts)}
+                        onChange={(e) => {
+                          markFirstEdit('shuffle_prompts');
+                          markDirty();
+                          const checked = (e.currentTarget as HTMLInputElement).checked;
+                          setConfig({
+                            ...config,
+                            shufflePrompts: checked || undefined,
+                          });
+                        }}
+                      />
+                      <span class="ck-rocker-track">
+                        <span class="ck-rocker-thumb">{config.shufflePrompts ? 'ON' : 'OFF'}</span>
                       </span>
                     </span>
                   </label>

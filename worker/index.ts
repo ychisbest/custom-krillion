@@ -2769,9 +2769,16 @@ export default {
             const nextPlays = bumpDivePlaysAsync(env, ctx, code, row.plays, ua);
             const parsedCfg = JSON.parse(row.config_json);
             const pCount = Array.isArray(parsedCfg?.prompts) ? parsedCfg.prompts.length : 5;
-            const firstPromptText = Array.isArray(parsedCfg?.prompts) && parsedCfg.prompts[0]?.prompt
-              ? String(parsedCfg.prompts[0].prompt).slice(0, 72)
-              : '';
+            const rawRpg = Number(parsedCfg?.roundsPerGame ?? 0);
+            const isSampled = Number.isFinite(rawRpg) && rawRpg >= 1 && Math.trunc(rawRpg) < pCount;
+            const isShuffled = Boolean(parsedCfg?.shufflePrompts);
+            const promptSummary = isSampled
+              ? `${Math.trunc(rawRpg)} ${isShuffled ? 'random ' : ''}of ${pCount} prompts`
+              : `${pCount} ${isShuffled && pCount > 1 ? 'shuffled ' : ''}${pCount === 1 ? 'prompt' : 'prompts'}`;
+            const firstPromptText =
+              !isShuffled && Array.isArray(parsedCfg?.prompts) && parsedCfg.prompts[0]?.prompt
+                ? String(parsedCfg.prompts[0].prompt).slice(0, 72)
+                : '';
             const topLeader = stats.leaderboard[0];
             const pageTitle = escapeHtml(`${row.title} – Play Custom Krillion Dive`);
             const targetHook = vsTarget
@@ -2780,7 +2787,7 @@ export default {
                 ? `Beat ${topLeader.playerName}'s ${Number(topLeader.depth || 0).toLocaleString()}m!`
                 : `Can you sink deeper than ${row.creator_name || 'your friends'}?`;
             const pageDesc = escapeHtml(
-              `${targetHook} ${firstPromptText ? `Q1: "${firstPromptText}" · ` : ''}${pCount} ${pCount === 1 ? 'prompt' : 'prompts'} · Code ${code.toUpperCase()}`
+              `${targetHook} ${firstPromptText ? `Q1: "${firstPromptText}" · ` : ''}${promptSummary} · Code ${code.toUpperCase()}`
             );
             const ogVersion = topLeader
               ? `${Number(topLeader.depth || 0)}-${stats.leaderboard.length}`

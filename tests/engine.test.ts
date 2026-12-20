@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { inflateSync } from 'node:zlib';
-import type { AnswerEntry } from '../src/lib/types.ts';
+import {
+  formatPromptPoolSummary,
+  selectSessionPromptIndices,
+  type AnswerEntry,
+} from '../src/lib/types.ts';
 import { createBlankDiveConfig, WORD_PACKS, SCENARIO_TEMPLATES, REEL_PRESETS } from '../src/data/packs.ts';
 import { PUFFER_PACKS, diveConfigToPufferPacks } from '../src/data/pufferPacks.ts';
 import { VERTICAL_DECK_LIST, getVerticalDeck } from '../src/data/verticalDecks.ts';
@@ -1767,6 +1771,117 @@ assert.equal(
     roundTripped.map((e) => ({ text: e.text, tier: e.tier, note: e.note })),
     parsedMessy.map((e) => ({ text: e.text, tier: e.tier, note: e.note }))
   );
+}
+
+// Random round pool selection, sampling, formatting & codec round-trip
+{
+  // Sequential default (no shuffle, no cap)
+  assert.deepEqual(
+    selectSessionPromptIndices(12, {}),
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+  );
+
+  // Cap without shuffle picks first N
+  assert.deepEqual(
+    selectSessionPromptIndices(12, { roundsPerGame: 7 }),
+    [0, 1, 2, 3, 4, 5, 6]
+  );
+
+  // Cap >= pool length safely clamps to pool length
+  assert.deepEqual(
+    selectSessionPromptIndices(5, { roundsPerGame: 7 }),
+    [0, 1, 2, 3, 4]
+  );
+
+  // Edge cases: empty pool, 1-prompt pool, fractional/negative/zero cap
+  assert.deepEqual(selectSessionPromptIndices(0, { shufflePrompts: true, roundsPerGame: 7 }), []);
+  assert.deepEqual(selectSessionPromptIndices(1, { shufflePrompts: true, roundsPerGame: 7 }), [0]);
+  assert.deepEqual(selectSessionPromptIndices(4, { roundsPerGame: 0 }), [0, 1, 2, 3]);
+  assert.deepEqual(selectSessionPromptIndices(4, { roundsPerGame: -3 }), [0, 1, 2, 3]);
+
+  // Deterministic LCG RNG: shuffle + sample 7 from 20 produces 7 unique valid indices
+  const makeRng = (seed: number) => {
+    let s = seed >>> 0;
+    return () => {
+      s = (Math.imul(1664525, s) + 1013904223) >>> 0;
+      return s / 0x100000000;
+    };
+  };
+  const drawA = selectSessionPromptIndices(20, { shufflePrompts: true, roundsPerGame: 7 }, makeRng(42));
+  const drawB = selectSessionPromptIndices(20, { shufflePrompts: true, roundsPerGame: 7 }, makeRng(99));
+  assert.equal(drawA.length, 7);
+  assert.equal(new Set(drawA).size, 7);
+  assert.ok(drawA.every((idx) => idx >= 0 && idx < 20));
+  assert.notDeepEqual(drawA, [0, 1, 2, 3, 4, 5, 6]);
+  assert.notDeepEqual(drawA, drawB);
+
+  // RNG boundary clamping (1.0 / NaN / negative should never produce out-of-range indices)
+  const badHigh = selectSessionPromptIndices(10, { shufflePrompts: true, roundsPerGame: 7 }, () => 1);
+  assert.equal(badHigh.length, 7);
+  assert.equal(new Set(badHigh).size, 7);
+  assert.ok(badHigh.every((idx) => idx >= 0 && idx < 10));
+  const badNan = selectSessionPromptIndices(10, { shufflePrompts: true, roundsPerGame: 7 }, () => Number.NaN);
+  assert.equal(badNan.length, 7);
+  assert.ok(badNan.every((idx) => idx >= 0 && idx < 10));
+
+  // Depth scaling for sampled 7 rounds still hits Challenger Deep (~10,920m)
+  assert.equal(computeMetersForTier('krillion', 7) * 7, 10920);
+
+  // Summary formatter
+  assert.equal(formatPromptPoolSummary(5, {}), '5 prompts');
+  assert.equal(formatPromptPoolSummary(1, {}), '1 prompt');
+  assert.equal(formatPromptPoolSummary(1, { shufflePrompts: true }), '1 prompt');
+  assert.equal(formatPromptPoolSummary(12, { shufflePrompts: true }), '12 shuffled prompts');
+  assert.equal(
+    formatPromptPoolSummary(12, { shufflePrompts: true, roundsPerGame: 7 }),
+    '7 random of 12 prompts'
+  );
+  assert.equal(formatPromptPoolSummary(12, { roundsPerGame: 7 }), '7 of 12 prompts');
+  assert.equal(
+    formatPromptPoolSummary(5, { shufflePrompts: true, roundsPerGame: 7 }),
+    '5 shuffled prompts'
+  );
+
+  // Codec normalization & fallback URL round-trip
+  const largePrompts = Array.from({ length: 12 }, (_, i) => ({
+    id: `rnd-${i + 1}`,
+    prompt: `Category ${i + 1}`,
+    answers: [{ text: `Answer ${i + 1}`, tier: 'krillion' as const }],
+  }));
+  const normalizedRandom = normalizeImportedDiveJson({
+    title: 'Big Random Theme',
+    timerSeconds: 25,
+    shufflePrompts: true,
+    roundsPerGame: 7,
+    prompts: largePrompts,
+  });
+  assert.ok(normalizedRandom);
+  assert.equal(normalizedRandom.shufflePrompts, true);
+  assert.equal(normalizedRandom.roundsPerGame, 7);
+  const decodedRandom = decodeDiveFallbackPayload(encodeDiveFallbackPayload(normalizedRandom));
+  assert.ok(decodedRandom);
+  assert.equal(decodedRandom.shufflePrompts, true);
+  assert.equal(decodedRandom.roundsPerGame, 7);
+  assert.equal(decodedRandom.prompts.length, 12);
+
+  // Omitted when false/0; clamped to 30 when oversized
+  const normalizedLegacy = normalizeImportedDiveJson({
+    title: 'Legacy Dive',
+    shufflePrompts: false,
+    roundsPerGame: 0,
+    prompts: largePrompts.slice(0, 3),
+  });
+  assert.ok(normalizedLegacy);
+  assert.equal('shufflePrompts' in normalizedLegacy, false);
+  assert.equal('roundsPerGame' in normalizedLegacy, false);
+
+  const normalizedClamped = normalizeImportedDiveJson({
+    title: 'Oversized Cap',
+    roundsPerGame: 99,
+    prompts: largePrompts,
+  });
+  assert.ok(normalizedClamped);
+  assert.equal(normalizedClamped.roundsPerGame, 30);
 }
 
 console.log('✅ All CustomKrillion core engine tests passed!');

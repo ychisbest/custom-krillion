@@ -23,7 +23,9 @@ import {
   TIER_META,
   TIER_ORDER,
   computeMetersForTier,
+  formatPromptPoolSummary,
   getDepthMilestone,
+  selectSessionPromptIndices,
   type AnswerEntry,
   type DiveConfig,
   type LeaderboardEntry,
@@ -159,6 +161,12 @@ export default function DivePlayer({
   const isVerticalHero = Boolean(verticalTitle);
   const uid = useId();
   const [dive, setDive] = useState<DiveConfig>(initialDive);
+  const [sessionPromptIndices, setSessionPromptIndices] = useState<number[]>(() =>
+    selectSessionPromptIndices(initialDive.prompts.length, {
+      shufflePrompts: false,
+      roundsPerGame: initialDive.roundsPerGame,
+    }),
+  );
   const [phase, setPhase] = useState<DiveStagePhase>('intro');
   const [roundIdx, setRoundIdx] = useState(0);
   const [timeLeft, setTimeLeft] = useState<number>(initialDive.timerSeconds || 25);
@@ -348,6 +356,12 @@ export default function DivePlayer({
     clearStageTimers();
     resetPlungeMotion();
     setDive(initialDive);
+    setSessionPromptIndices(
+      selectSessionPromptIndices(initialDive.prompts.length, {
+        shufflePrompts: false,
+        roundsPerGame: initialDive.roundsPerGame,
+      }),
+    );
     setPhase('intro');
     setRoundIdx(0);
     setRounds([]);
@@ -452,7 +466,17 @@ export default function DivePlayer({
   const totalDepth = rounds.reduce((acc, r) => acc + r.metersGained, 0);
   const totalScore = rounds.reduce((acc, r) => acc + r.points, 0);
   const currentMilestone = getDepthMilestone(totalDepth);
-  const activePrompt = dive.prompts[roundIdx] || dive.prompts[0];
+  const sessionPrompts = sessionPromptIndices
+    .map((idx) => ({ promptIdx: idx, prompt: dive.prompts[idx] }))
+    .filter((item): item is { promptIdx: number; prompt: PromptConfig } => Boolean(item.prompt));
+  const totalSessionRounds = Math.max(1, sessionPrompts.length);
+  const activeSessionItem = sessionPrompts[roundIdx] || sessionPrompts[0] || {
+    promptIdx: 0,
+    prompt: dive.prompts[0],
+  };
+  const activePromptIdx = activeSessionItem.promptIdx;
+  const activePrompt = activeSessionItem.prompt;
+  const promptPoolSummary = formatPromptPoolSummary(dive.prompts.length, dive);
   const hasKrillionPull = rounds.some((r) => r.matchedAnswer?.tier === 'krillion');
 
   // Up to 3s keyboard/read grace before countdown arms (arms on first keystroke or 3s)
@@ -536,6 +560,8 @@ export default function DivePlayer({
   function startDive() {
     clearStageTimers();
     resetPlungeMotion();
+    const nextSessionIndices = selectSessionPromptIndices(dive.prompts.length, dive);
+    setSessionPromptIndices(nextSessionIndices);
     setRounds([]);
     setRoundIdx(0);
     setCurrentMisses([]);
@@ -565,7 +591,9 @@ export default function DivePlayer({
     diveStartMsRef.current = performance.now();
     trackEvent('dive_start', {
       mode: playerMode,
-      rounds: dive.prompts.length,
+      rounds: nextSessionIndices.length,
+      pool_size: dive.prompts.length,
+      shuffled: Boolean(dive.shufflePrompts),
       timer: dive.timerSeconds,
       match_mode: dive.defaultMatchMode || 'smart',
       has_gift: Boolean(dive.gift?.enabled),
@@ -615,7 +643,7 @@ export default function DivePlayer({
 
     const startDepth = totalDepth;
     const startScore = totalScore;
-    const meters = matched ? computeMetersForTier(matched.tier, dive.prompts.length) : 0;
+    const meters = matched ? computeMetersForTier(matched.tier, totalSessionRounds) : 0;
     const pts = matched ? TIER_META[matched.tier].points : 0;
     const targetDepth = startDepth + meters;
     const outcome = matched ? (fuzzyCorrected ? 'fuzzy' : 'exact') : skipped ? 'skip' : 'timeout';
@@ -625,7 +653,7 @@ export default function DivePlayer({
     trackEvent('dive_round_complete', {
       mode: playerMode,
       round: roundIdx + 1,
-      total_rounds: dive.prompts.length,
+      total_rounds: totalSessionRounds,
       outcome,
       tier: matched ? matched.tier : 'miss',
       points: pts,
@@ -635,7 +663,7 @@ export default function DivePlayer({
     });
 
     const result: RoundResult = {
-      promptIdx: roundIdx,
+      promptIdx: activePromptIdx,
       promptText: activePrompt.prompt,
       rawInput: rawUsed,
       matchedAnswer: matched,
@@ -684,7 +712,7 @@ export default function DivePlayer({
     // 1. Dissolve active prompt card swiftly (`ds-card-gone`)
     setExitingPrompt({
       roundNum: roundIdx + 1,
-      totalRounds: dive.prompts.length,
+      totalRounds: totalSessionRounds,
       prompt: activePrompt.prompt,
       hint:
         (activePrompt.matchMode || dive.defaultMatchMode) === 'strict'
@@ -702,7 +730,7 @@ export default function DivePlayer({
       targetDepth,
       startScore,
       points: pts,
-      totalRoundsForScale: dive.prompts.length,
+      totalRoundsForScale: totalSessionRounds,
       plungeMotionRef,
       scheduleTimeout,
       setMainRaf: (id) => {
@@ -749,7 +777,7 @@ export default function DivePlayer({
     setExitingPrompt(null);
 
     const nextIdx = roundIdx + 1;
-    if (nextIdx >= dive.prompts.length) {
+    if (nextIdx >= totalSessionRounds) {
       abyssalAudio.playSurface();
       plungeMotionRef.current.cameraDepth = null;
       plungeMotionRef.current.youDepth = null;
@@ -762,7 +790,9 @@ export default function DivePlayer({
         : 0;
       trackEvent('dive_finish', {
         mode: playerMode,
-        rounds: dive.prompts.length,
+        rounds: totalSessionRounds,
+        pool_size: dive.prompts.length,
+        shuffled: Boolean(dive.shufflePrompts),
         total_depth: totalDepth,
         total_score: totalScore,
         milestone: currentMilestone.zone,
@@ -789,7 +819,7 @@ export default function DivePlayer({
 
   // Automatically surface into finished scoreboard after final round reveal (paused while inspecting Peek 6 Tiers)
   useEffect(() => {
-    if (phase !== 'landed' || roundIdx + 1 < dive.prompts.length || peekTiersOpen) return;
+    if (phase !== 'landed' || roundIdx + 1 < totalSessionRounds || peekTiersOpen) return;
     const lastR = rounds[rounds.length - 1];
     const hasFinalNote = Boolean(lastR?.matchedAnswer?.note || oxygenUnlocked?.note);
     const isTimedOutBonus = Boolean(lastR?.timedOut && !lastR?.matchedAnswer);
@@ -801,7 +831,7 @@ export default function DivePlayer({
       }
     }, delayMs);
     return () => window.clearTimeout(id);
-  }, [phase, roundIdx, dive.prompts.length, peekTiersOpen, oxygenUnlocked, oxygenMissWord]);
+  }, [phase, roundIdx, totalSessionRounds, peekTiersOpen, oxygenUnlocked, oxygenMissWord]);
 
   async function submitMissedWordsSilently(code: string) {
     const missedPayload: Array<{ promptIdx: number; word: string }> = [];
@@ -1119,7 +1149,7 @@ export default function DivePlayer({
     trigger: 'above_fold' | 'after_score' | 'bottom' | 'no_echo_wall',
     prefill?: { word: string; roundIdx: number }
   ) {
-    const basePrompts = dive.prompts.slice(0, 3);
+    const basePrompts = sessionPrompts.slice(0, 3).map((item) => item.prompt);
     const defaultRound =
       prefill && prefill.roundIdx >= 0 && prefill.roundIdx < basePrompts.length
         ? prefill.roundIdx
@@ -1158,7 +1188,9 @@ export default function DivePlayer({
     if (remixSubmitInFlightRef.current || remixSubmitting) return;
     setRemixError('');
 
-    const remixedPrompts: PromptConfig[] = structuredClone(dive.prompts.slice(0, 3));
+    const remixedPrompts: PromptConfig[] = structuredClone(
+      sessionPrompts.slice(0, 3).map((item) => item.prompt),
+    );
     if (remixedPrompts.length === 0) {
       setRemixError('This dive has no prompts to remix.');
       return;
@@ -1316,7 +1348,7 @@ export default function DivePlayer({
     hasTrap: boolean;
     sig?: string;
   }) {
-    const remixCopyPayload = `I hit ${totalDepth.toLocaleString()}m & planted a +120 trap on "${dive.prompts[remixRoundIdx]?.prompt?.slice(0, 48) || dive.title}" — try to beat me:\n${params.playerUrl}`;
+    const remixCopyPayload = `I hit ${totalDepth.toLocaleString()}m & planted a +120 trap on "${sessionPrompts[remixRoundIdx]?.prompt?.prompt?.slice(0, 48) || dive.title}" — try to beat me:\n${params.playerUrl}`;
     const autoCopied = await copyTextSafe(remixCopyPayload);
     if (autoCopied) {
       setRemixCopiedKey('link');
@@ -1734,9 +1766,9 @@ export default function DivePlayer({
 
           <div class="ds-hud-mid">
             <div class="ds-dots" aria-hidden="true">
-              {dive.prompts.map((p, i) => (
+              {sessionPrompts.map((item, i) => (
                 <i
-                  key={p.id || i}
+                  key={item.prompt.id || item.promptIdx}
                   class={
                     i < rounds.length
                       ? 'done'
@@ -1750,7 +1782,7 @@ export default function DivePlayer({
               ))}
             </div>
             <div class="ds-prompt-count">
-              PROMPT {Math.min(roundIdx + 1, dive.prompts.length)} OF {dive.prompts.length}
+              PROMPT {Math.min(roundIdx + 1, totalSessionRounds)} OF {totalSessionRounds}
             </div>
           </div>
 
@@ -1814,7 +1846,7 @@ export default function DivePlayer({
                 <div class="ds-eyebrow-pink">DRAFT PREVIEW</div>
                 <h2 class="ds-title ds-title-sub">{dive.title}</h2>
                 <div class="ds-subline">
-                  {dive.prompts.length} {dive.prompts.length === 1 ? 'prompt' : 'prompts'} ·{' '}
+                  {promptPoolSummary} ·{' '}
                   {dive.timerSeconds === 0 ? 'untimed' : `${dive.timerSeconds}s`} ·{' '}
                   {dive.defaultMatchMode === 'strict' ? 'strict' : 'smart autocorrect'}
                 </div>
@@ -1824,7 +1856,7 @@ export default function DivePlayer({
                 <div class="ds-eyebrow-pink">SHARED CUSTOM DIVE</div>
                 <h2 class="ds-title ds-title-sub">{dive.title}</h2>
                 <div class="ds-subline">
-                  {dive.prompts.length} {dive.prompts.length === 1 ? 'prompt' : 'prompts'} ·{' '}
+                  {promptPoolSummary} ·{' '}
                   {dive.timerSeconds === 0 ? 'untimed' : `${dive.timerSeconds}s each`} ·{' '}
                   {dive.defaultMatchMode === 'strict' ? 'strict spelling' : 'smart autocorrect'}
                   {playsCount > 0 ? ` · ${playsCount.toLocaleString()} ${playsCount === 1 ? 'dive' : 'dives'}` : ''}
@@ -1956,7 +1988,7 @@ export default function DivePlayer({
                 <span>
                   {isHeroHome
                     ? 'smart autocorrect · short /d/ links'
-                    : `${dive.prompts.length} ${dive.prompts.length === 1 ? 'prompt' : 'prompts'} · ${dive.creatorName || 'customkrillion'}`}
+                    : `${promptPoolSummary} · ${dive.creatorName || 'customkrillion'}`}
                 </span>
                 <div class="ds-intro-links">
                   {isHeroHome ? (
@@ -1984,7 +2016,7 @@ export default function DivePlayer({
       {phase === 'descending' && activePrompt && (
         <>
           <div class="ds-card ds-px ds-card-in">
-            <div class="rnd">PROMPT 1 OF {dive.prompts.length}</div>
+            <div class="rnd">PROMPT 1 OF {totalSessionRounds}</div>
             <div class="prompt">{activePrompt.prompt}</div>
             <div class="hint">▼ rarer answers sink deeper ▼</div>
           </div>
@@ -2003,7 +2035,7 @@ export default function DivePlayer({
           <div key={cardInKey} class="ds-card ds-px ds-card-in">
             <div class="ds-card-top">
               <div class="rnd">
-                PROMPT {roundIdx + 1} OF {dive.prompts.length}
+                PROMPT {roundIdx + 1} OF {totalSessionRounds}
               </div>
               <button
                 type="button"
@@ -2267,11 +2299,11 @@ export default function DivePlayer({
 
           <div class="ds-next-wrap">
             <button ref={nextBtnRef} type="button" class="ds-next-btn" onClick={nextRound}>
-              {roundIdx + 1 >= dive.prompts.length
+              {roundIdx + 1 >= totalSessionRounds
                 ? 'SEE LEADERBOARD & RESULTS ▲'
-                : `NEXT PROMPT (${roundIdx + 2}/${dive.prompts.length}) ▼`}
+                : `NEXT PROMPT (${roundIdx + 2}/${totalSessionRounds}) ▼`}
             </button>
-            {roundIdx + 1 >= dive.prompts.length && (
+            {roundIdx + 1 >= totalSessionRounds && (
               <span class="ds-autosurface-hint">Surfacing automatically… tap to skip</span>
             )}
           </div>
@@ -2315,7 +2347,7 @@ export default function DivePlayer({
                   entry.playerName.trim().toLowerCase() === cleanSubmitName
                 );
               });
-        const remixPromptChoices = dive.prompts.slice(0, 3);
+        const remixPromptChoices = sessionPrompts.slice(0, 3).map((item) => item.prompt);
         const scoreCaptureCard = (
           <div class={playerMode === 'shared' ? `ds-done-crown-card ${crownVariantClass}` : undefined}>
             <p
@@ -2832,7 +2864,7 @@ export default function DivePlayer({
 
           {!remixResult ? (() => {
             const quickTrapSuggestions = buildQuickTrapSuggestions({ rounds, topMissed });
-            const remixPromptCount = Math.min(3, dive.prompts.length);
+            const remixPromptCount = Math.min(3, sessionPrompts.length);
             return (
               <form class="ck-remix-form" onSubmit={handleRemixSubmit}>
                 <p class="ck-remix-summary">
@@ -2844,7 +2876,7 @@ export default function DivePlayer({
 
                 {remixPromptCount > 1 && (
                   <div class="ck-remix-round-bar" role="group" aria-label="Choose round for your +120 trap">
-                    {dive.prompts.slice(0, remixPromptCount).map((_, idx) => (
+                    {sessionPrompts.slice(0, remixPromptCount).map((_, idx) => (
                       <button
                         key={idx}
                         type="button"
@@ -2860,7 +2892,7 @@ export default function DivePlayer({
 
                 <div class="ck-remix-prompt-preview">
                   <span class="ck-field-label">ROUND {remixRoundIdx + 1} QUESTION</span>
-                  <p>“{dive.prompts[remixRoundIdx]?.prompt || dive.title}”</p>
+                  <p>“{sessionPrompts[remixRoundIdx]?.prompt?.prompt || dive.title}”</p>
                 </div>
 
                 <div class="ck-field">
@@ -3024,7 +3056,7 @@ export default function DivePlayer({
                       onClick={() =>
                         copyRemixField(
                           'link',
-                          `I hit ${totalDepth.toLocaleString()}m & planted a +120 trap on "${dive.prompts[remixRoundIdx]?.prompt?.slice(0, 48) || dive.title}" — try to beat me:\n${remixResult.playerUrl}`,
+                          `I hit ${totalDepth.toLocaleString()}m & planted a +120 trap on "${sessionPrompts[remixRoundIdx]?.prompt?.prompt?.slice(0, 48) || dive.title}" — try to beat me:\n${remixResult.playerUrl}`,
                         )
                       }
                     >
@@ -3039,7 +3071,7 @@ export default function DivePlayer({
                     onClick={() =>
                       copyRemixField(
                         'link',
-                        `I hit ${totalDepth.toLocaleString()}m & planted a +120 trap on "${dive.prompts[remixRoundIdx]?.prompt?.slice(0, 48) || dive.title}" — try to beat me:\n${remixResult.playerUrl}`,
+                        `I hit ${totalDepth.toLocaleString()}m & planted a +120 trap on "${sessionPrompts[remixRoundIdx]?.prompt?.prompt?.slice(0, 48) || dive.title}" — try to beat me:\n${remixResult.playerUrl}`,
                       )
                     }
                   >

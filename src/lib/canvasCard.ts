@@ -146,7 +146,8 @@ export function renderResultCardPng(payload: ShareCardPayload): string {
   // Spoiler-Free Round-by-Round Bar Breakdown (max 5 rows; NEVER prints exact answer words!)
   let rowY = 720;
   const shownRounds = payload.rounds.slice(0, 5);
-  for (const r of shownRounds) {
+  for (let i = 0; i < shownRounds.length; i++) {
+    const r = shownRounds[i];
     ctx.fillStyle = '#0a1523';
     ctx.fillRect(110, rowY, W - 220, 112);
     ctx.strokeStyle = '#1b3050';
@@ -159,7 +160,7 @@ export function renderResultCardPng(payload: ShareCardPayload): string {
 
     ctx.fillStyle = '#9bb0d3';
     ctx.font = '400 28px VT323, ui-monospace, monospace';
-    ctx.fillText(`R${r.promptIdx + 1}: ${r.promptText.toUpperCase().slice(0, 50)}`, 144, rowY + 40);
+    ctx.fillText(`R${i + 1}: ${r.promptText.toUpperCase().slice(0, 50)}`, 144, rowY + 40);
 
     // Draw proportional depth meter bar + tier label (spoiler-free)
     const pctFill = r.matchedAnswer
