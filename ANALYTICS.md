@@ -72,8 +72,8 @@ Run the CLI report script (append `--fresh` to bypass the 10-minute edge cache):
 CUSTOMKRILLION_ANALYTICS_READ_TOKEN="<your-token>" node scripts/analytics-report.mjs --days=7 --friction
 ```
 
-Or query Cloudflare D1 directly:
+Or query Cloudflare D1 directly (**always filter by `ts_utc`** so queries hit `idx_analytics_ts_event` instead of full-scanning `analytics_events`; prefer `/api/analytics/summary` for historical rollups):
 
 ```bash
-npx wrangler d1 execute customkrillioncom-db --remote --command "SELECT event, COUNT(*) AS cnt, COUNT(DISTINCT session_id) AS sessions FROM analytics_events GROUP BY event ORDER BY cnt DESC;"
+npx wrangler d1 execute customkrillioncom-db --remote --command "SELECT event, COUNT(*) AS cnt, COUNT(DISTINCT session_id) AS sessions FROM analytics_events WHERE ts_utc >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-7 days') GROUP BY event ORDER BY cnt DESC;"
 ```

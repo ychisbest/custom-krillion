@@ -200,7 +200,7 @@ function detectSummaryFriction(data, days, effectiveDays = days) {
       threshold: '< 25% edit-to-publish completion',
       component: 'src/components/MakerStudio.tsx',
       hypothesis: 'Creators start editing then abandon before publish; check template overwrite/hesitation or remove friction.',
-      sql: `SELECT COUNT(DISTINCT session_id) edits, COUNT(DISTINCT CASE WHEN session_id IN (SELECT session_id FROM analytics_events WHERE event='maker_publish_success') THEN session_id END) pubs FROM analytics_events WHERE event='maker_first_edit' AND ts_utc>='${sinceIso}';`,
+      sql: `SELECT COUNT(DISTINCT session_id) edits, COUNT(DISTINCT CASE WHEN session_id IN (SELECT session_id FROM analytics_events WHERE event='maker_publish_success' AND ts_utc>='${sinceIso}') THEN session_id END) pubs FROM analytics_events WHERE event='maker_first_edit' AND ts_utc>='${sinceIso}';`,
     });
   }
 
