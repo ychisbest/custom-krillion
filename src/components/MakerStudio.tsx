@@ -15,6 +15,7 @@ import {
   deriveAutoDiveTitle,
   describeIncompletePrompt,
   encodeDiveFallbackPayload,
+  MAX_DIVE_PROMPTS,
   normalizeImportedDiveJson,
   partitionPromptsForPublish,
 } from '../lib/codec.ts';
@@ -774,7 +775,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   }
 
   function addPromptCard() {
-    if (config.prompts.length >= 30) return;
+    if (config.prompts.length >= MAX_DIVE_PROMPTS) return;
     markFirstEdit('round_add');
     markDirty();
     setIncompleteRoundIndices([]);
@@ -804,7 +805,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
   }
 
   function addPackPromptCard(packId: string) {
-    if (!packId || config.prompts.length >= 30) return;
+    if (!packId || config.prompts.length >= MAX_DIVE_PROMPTS) return;
     const pack = WORD_PACKS.find((w) => w.id === packId);
     if (!pack) return;
     const newId = `p-${Date.now()}-${config.prompts.length + 1}`;
@@ -1634,6 +1635,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                   : config.shufflePrompts
                     ? ' · SHUFFLED'
                     : ''}
+                {config.revealBestAfterRound === false ? ' · END REVEAL' : ''}
                 {config.gift?.enabled ? ' · GIFT ON' : ''}
               </span>
               <span>{settingsOpen ? 'HIDE ▲' : 'CUSTOMIZE ▾'}</span>
@@ -1818,6 +1820,33 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
                       </span>
                     </span>
                   </label>
+
+                  <label class="ck-pref-row ck-pref-compact" for={`${uid}-reveal-after`}>
+                    <span class="ck-pref-copy">
+                      <span class="ck-pref-label">Reveal Answers After Each Round</span>
+                      <span class="ck-pref-desc">Turn off to show One in a Krillion &amp; tier lists only at the end</span>
+                    </span>
+                    <span class="ck-rocker">
+                      <input
+                        type="checkbox"
+                        id={`${uid}-reveal-after`}
+                        name="revealBestAfterRound"
+                        checked={config.revealBestAfterRound !== false}
+                        onChange={(e) => {
+                          markFirstEdit('reveal_after_round');
+                          markDirty();
+                          const checked = (e.currentTarget as HTMLInputElement).checked;
+                          setConfig({
+                            ...config,
+                            revealBestAfterRound: checked,
+                          });
+                        }}
+                      />
+                      <span class="ck-rocker-track">
+                        <span class="ck-rocker-thumb">{config.revealBestAfterRound !== false ? 'ON' : 'OFF'}</span>
+                      </span>
+                    </span>
+                  </label>
                 </div>
               </div>
 
@@ -1913,7 +1942,7 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
               </button>
             );
           })}
-          {config.prompts.length < 30 && (
+          {config.prompts.length < MAX_DIVE_PROMPTS && (
             <button type="button" class="ck-round-pill-add" onClick={addPromptCard}>
               + Round
             </button>
@@ -2475,9 +2504,9 @@ export default function MakerStudio({ presetId, initialPromptText, onSwitchToRee
         <div ref={bottomBarRef} class="ck-maker-bottom-bar">
           <div class="ck-maker-left-btns">
             <button type="button" class="btn-quiet" onClick={addPromptCard}>
-              + ADD BLANK ROUND ({config.prompts.length}/30)
+              + ADD BLANK ROUND ({config.prompts.length}/{MAX_DIVE_PROMPTS})
             </button>
-            {config.prompts.length < 30 && (
+            {config.prompts.length < MAX_DIVE_PROMPTS && (
               <select
                 key={`add-pack-${selectResetSeq}`}
                 aria-label="Add a pre-filled round from 15 graded word packs"

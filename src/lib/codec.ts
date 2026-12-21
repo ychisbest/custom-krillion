@@ -1,8 +1,9 @@
 import { parseBulkAnswers, parseTierToken } from './matcher.ts';
 import type { AnswerEntry, DiveConfig, PromptConfig, RarityTier } from './types.ts';
 
-export const MAX_DIVE_RAW_BODY_CHARS = 140_000;
-export const MAX_DIVE_CONFIG_JSON_CHARS = 131_072;
+export const MAX_DIVE_PROMPTS = 100;
+export const MAX_DIVE_RAW_BODY_CHARS = 280_000;
+export const MAX_DIVE_CONFIG_JSON_CHARS = 262_144;
 
 export interface PublishPromptAudit {
   validPrompts: PromptConfig[];
@@ -143,7 +144,7 @@ export function normalizeImportedDiveJson(
 
   const prompts: PromptConfig[] = [];
 
-  for (let i = 0; i < Math.min(30, rawPrompts.length); i++) {
+  for (let i = 0; i < Math.min(MAX_DIVE_PROMPTS, rawPrompts.length); i++) {
     const p = rawPrompts[i] as Record<string, unknown>;
     if (!p || typeof p !== 'object') continue;
     const rawPromptText = String(p.prompt ?? p.question ?? p.category ?? p.title ?? '').trim();
@@ -218,7 +219,7 @@ export function normalizeImportedDiveJson(
   const rawRoundsPerGame = Number(obj.roundsPerGame ?? 0);
   const roundsPerGame =
     Number.isFinite(rawRoundsPerGame) && rawRoundsPerGame >= 1
-      ? Math.min(30, Math.trunc(rawRoundsPerGame))
+      ? Math.min(MAX_DIVE_PROMPTS, Math.trunc(rawRoundsPerGame))
       : undefined;
   const shufflePrompts = Boolean(obj.shufflePrompts);
 

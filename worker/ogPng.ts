@@ -318,7 +318,7 @@ export async function renderDynamicOgPng(opts: DynamicOgOptions): Promise<Uint8A
   const safeCode = sanitizeOgText(opts.code, 'KRIL26', 10);
   const safeTitle = sanitizeOgText(opts.title, 'CUSTOM KRILLION DEEP-SEA DIVE', 52);
   const safeCreator = sanitizeOgText(opts.creator, 'DIVER', 18);
-  const safePrompts = Math.max(1, Math.min(30, Math.round(Number(opts.promptCount) || 5)));
+  const safePrompts = Math.max(1, Math.min(100, Math.round(Number(opts.promptCount) || 5)));
   const safePlays = Math.max(0, Math.round(Number(opts.plays) || 0));
   const safeTopDepth = Math.max(0, Math.round(Number(opts.topDepth) || 0));
   const safePlayers = Math.max(0, Math.round(Number(opts.playerCount) || 0));
@@ -492,7 +492,7 @@ export async function renderPufferOgPng(opts: PufferOgOptions): Promise<Uint8Arr
   const safeTitle = sanitizeOgText(opts.title, 'CUSTOM PUFFER PARTY ARENA', 46);
   const safeHost = sanitizeOgText(opts.host, 'HOST', 16);
   const totalSeats = Math.max(1, Math.min(8, Math.round(Number(opts.humanCount || 1) + Number(opts.botCount || 0))));
-  const safePrompts = Math.max(1, Math.min(30, Math.round(Number(opts.promptCount) || 5)));
+  const safePrompts = Math.max(1, Math.min(100, Math.round(Number(opts.promptCount) || 5)));
 
   // Header Badge + Room Code
   fillRect(vBuf, 42, 42, 240, 28, COL.panelAlt);

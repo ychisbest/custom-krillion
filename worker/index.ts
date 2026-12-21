@@ -17,6 +17,7 @@ import {
 } from '../src/lib/analyticsCore.ts';
 import {
   MAX_DIVE_CONFIG_JSON_CHARS,
+  MAX_DIVE_PROMPTS,
   MAX_DIVE_RAW_BODY_CHARS,
   normalizeImportedDiveJson,
 } from '../src/lib/codec.ts';
@@ -2312,7 +2313,7 @@ export default {
 
           const rawText = await request.text();
           if (rawText.length > MAX_DIVE_RAW_BODY_CHARS) {
-            return jsonResp({ ok: false, error: 'Dive configuration exceeds 128KB limit.' }, 413);
+            return jsonResp({ ok: false, error: 'Dive configuration exceeds 256KB limit.' }, 413);
           }
           let body: {
             config?: unknown;
@@ -2337,7 +2338,7 @@ export default {
 
           const configJson = JSON.stringify(normalized);
           if (configJson.length > MAX_DIVE_CONFIG_JSON_CHARS) {
-            return jsonResp({ ok: false, error: 'Normalized dive config exceeds 128KB limit.' }, 413);
+            return jsonResp({ ok: false, error: 'Normalized dive config exceeds 256KB limit.' }, 413);
           }
 
           let id = randomChars(6);
@@ -2473,7 +2474,7 @@ export default {
 
             const rawText = await request.text();
             if (rawText.length > MAX_DIVE_RAW_BODY_CHARS) {
-              return jsonResp({ ok: false, error: 'Config exceeds 128KB limit.' }, 413);
+              return jsonResp({ ok: false, error: 'Config exceeds 256KB limit.' }, 413);
             }
 
             let body: {
@@ -2495,7 +2496,7 @@ export default {
 
             const configJson = JSON.stringify(normalized);
             if (configJson.length > MAX_DIVE_CONFIG_JSON_CHARS) {
-              return jsonResp({ ok: false, error: 'Normalized dive config exceeds 128KB limit.' }, 413);
+              return jsonResp({ ok: false, error: 'Normalized dive config exceeds 256KB limit.' }, 413);
             }
 
             await env.DB.prepare(
@@ -2658,7 +2659,7 @@ export default {
               : [];
             const missedStmts: D1PreparedStatement[] = [];
             for (const item of rawMissed) {
-              const pIdx = Math.max(0, Math.min(29, Math.trunc(Number(item.promptIdx) || 0)));
+              const pIdx = Math.max(0, Math.min(MAX_DIVE_PROMPTS - 1, Math.trunc(Number(item.promptIdx) || 0)));
               const rawWord = String(item.word || '').trim().slice(0, 48);
               const norm = normalizeGuess(rawWord, true);
               if (!norm || (norm.length < 2 && !/[^\u0000-\u024f]/.test(norm)) || containsBlockedContent(rawWord, false)) continue;

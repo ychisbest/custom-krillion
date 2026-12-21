@@ -2266,7 +2266,12 @@ export default function DivePlayer({
                   </p>
                 )}
 
-              {activePrompt && activePrompt.answers.length > 0 && (
+              {dive.revealBestAfterRound === false ? (
+                <p class="ds-best-peek">
+                  Possible answers &amp; One in a Krillion picks unlock in the end summary.
+                </p>
+              ) : (
+                activePrompt && activePrompt.answers.length > 0 && (
                 <details
                   class="ds-landed-peek"
                   open={peekTiersOpen}
@@ -2293,6 +2298,7 @@ export default function DivePlayer({
                       })}
                   </div>
                 </details>
+                )
               )}
             </div>
           </div>
@@ -2670,7 +2676,7 @@ export default function DivePlayer({
                 )}
               </section>
 
-              <details class="ds-done-sec ds-catch-details">
+              <details class="ds-done-sec ds-catch-details" open={dive.revealBestAfterRound === false}>
                 <summary class="ds-catch-summary">
                   <span>YOUR CATCH · {matchedCount}/{rounds.length} LANDED</span>
                   <span class="ds-catch-summary-hint">REVIEW ANSWERS ▾</span>

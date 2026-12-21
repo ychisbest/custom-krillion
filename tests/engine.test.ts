@@ -15,6 +15,7 @@ import {
   describeIncompletePrompt,
   encodeDiveFallbackPayload,
   MAX_DIVE_CONFIG_JSON_CHARS,
+  MAX_DIVE_PROMPTS,
   MAX_DIVE_RAW_BODY_CHARS,
   normalizeImportedDiveJson,
   partitionPromptsForPublish,
@@ -419,7 +420,8 @@ assert.equal(restoredBlankDraft.prompts.length, 3);
 assert.ok(restoredBlankDraft.prompts.every((p) => p.prompt === '' && p.answers.length === 0));
 
 // 12. Server payload limit bump (128KB) & large multi-round config acceptance
-assert.equal(MAX_DIVE_CONFIG_JSON_CHARS, 131_072);
+assert.equal(MAX_DIVE_PROMPTS, 100);
+assert.equal(MAX_DIVE_CONFIG_JSON_CHARS, 262_144);
 assert.ok(MAX_DIVE_RAW_BODY_CHARS >= MAX_DIVE_CONFIG_JSON_CHARS);
 const largeMultiRoundDeck = {
   title: '22-Round Mega Squad Pack Dive',
@@ -1877,11 +1879,47 @@ assert.equal(
 
   const normalizedClamped = normalizeImportedDiveJson({
     title: 'Oversized Cap',
-    roundsPerGame: 99,
+    roundsPerGame: 150,
     prompts: largePrompts,
   });
   assert.ok(normalizedClamped);
-  assert.equal(normalizedClamped.roundsPerGame, 30);
+  assert.equal(normalizedClamped.roundsPerGame, MAX_DIVE_PROMPTS);
+
+  // 45-prompt theme preserved; 120-prompt theme clamped to MAX_DIVE_PROMPTS (100)
+  const fortyFive = Array.from({ length: 45 }, (_, i) => ({
+    id: `big-${i + 1}`,
+    prompt: `Big category ${i + 1}`,
+    answers: [{ text: `Pick ${i + 1}`, tier: 'krillion' as const }],
+  }));
+  const normalized45 = normalizeImportedDiveJson({
+    title: '45-Category Theme',
+    shufflePrompts: true,
+    roundsPerGame: 7,
+    revealBestAfterRound: false,
+    prompts: fortyFive,
+  });
+  assert.ok(normalized45);
+  assert.equal(normalized45.prompts.length, 45);
+  assert.equal(normalized45.revealBestAfterRound, false);
+
+  const decoded45 = decodeDiveFallbackPayload(encodeDiveFallbackPayload(normalized45));
+  assert.ok(decoded45);
+  assert.equal(decoded45.prompts.length, 45);
+  assert.equal(decoded45.revealBestAfterRound, false);
+  assert.equal(decoded45.shufflePrompts, true);
+  assert.equal(decoded45.roundsPerGame, 7);
+
+  const oneTwenty = Array.from({ length: 120 }, (_, i) => ({
+    id: `huge-${i + 1}`,
+    prompt: `Huge category ${i + 1}`,
+    answers: [{ text: `Pick ${i + 1}`, tier: 'schooler' as const }],
+  }));
+  const normalized120 = normalizeImportedDiveJson({
+    title: '120-Category Theme',
+    prompts: oneTwenty,
+  });
+  assert.ok(normalized120);
+  assert.equal(normalized120.prompts.length, MAX_DIVE_PROMPTS);
 }
 
 console.log('✅ All CustomKrillion core engine tests passed!');
