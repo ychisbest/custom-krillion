@@ -57,21 +57,33 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
   });
   const [prefs, setPrefs] = useState<ClientPrefs>(() => getPrefs());
   const [loadedSourceNote, setLoadedSourceNote] = useState<string>('');
-  const [canExportWebm, setCanExportWebm] = useState(false);
-  const [exportingWebm, setExportingWebm] = useState(false);
+  const [canExportVideo, setCanExportVideo] = useState(false);
+  const [exportFormat, setExportFormat] = useState<'mp4' | 'webm'>('mp4');
+  const [exportingVideo, setExportingVideo] = useState(false);
   const [exportStatus, setExportStatus] = useState('');
-  const [mp4ProbeVoted, setMp4ProbeVoted] = useState(false);
   const userEditedRef = useRef(false);
 
-  function handleMp4ProbeClick(placement: 'reel_editor' | 'reel_stage') {
-    if (mp4ProbeVoted) return;
-    trackEvent('pro_probe_click', {
-      offer: 'reel_mp4_499',
-      placement,
-      scenes: script.scenes.length,
-      has_dive: Boolean(initialDiveCode),
-    });
-    setMp4ProbeVoted(true);
+  function pickExportMime(): { mimeType: string; ext: 'mp4' | 'webm' } {
+    if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
+      return { mimeType: '', ext: 'webm' };
+    }
+    const candidates: Array<{ mime: string; ext: 'mp4' | 'webm' }> = [
+      { mime: 'video/mp4;codecs=avc1.4d002a', ext: 'mp4' },
+      { mime: 'video/mp4;codecs=avc1.42E01E', ext: 'mp4' },
+      { mime: 'video/mp4;codecs=avc1', ext: 'mp4' },
+      { mime: 'video/mp4', ext: 'mp4' },
+      { mime: 'video/webm;codecs=vp9', ext: 'webm' },
+      { mime: 'video/webm;codecs=vp8', ext: 'webm' },
+      { mime: 'video/webm', ext: 'webm' },
+    ];
+    for (const c of candidates) {
+      try {
+        if (MediaRecorder.isTypeSupported(c.mime)) {
+          return { mimeType: c.mime, ext: c.ext };
+        }
+      } catch {}
+    }
+    return { mimeType: '', ext: 'webm' };
   }
 
   const [mode, setMode] = useState<'idle' | 'countdown' | 'performing' | 'cta_end'>('idle');
@@ -138,7 +150,10 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
       typeof MediaRecorder !== 'undefined' &&
       typeof HTMLCanvasElement !== 'undefined' &&
       typeof HTMLCanvasElement.prototype.captureStream === 'function';
-    setCanExportWebm(supportsRecorder);
+    setCanExportVideo(supportsRecorder);
+    if (supportsRecorder) {
+      setExportFormat(pickExportMime().ext);
+    }
 
     if (typeof window !== 'undefined') {
       const rawCode = (new URLSearchParams(window.location.search).get('code') || '')
@@ -343,6 +358,7 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
 
     if (isDirectExport) {
       trackEvent('reel_export_click', {
+        format: exportFormat,
         scenes: script.scenes.length,
         speed: script.typingSpeed,
         cliffhanger: Boolean(script.cliffhangerCutoff),
@@ -368,7 +384,7 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
       startWebmCompositor(myRunId);
       abyssalAudio.playBegin();
     } else {
-      setExportingWebm(false);
+      setExportingVideo(false);
 
       // Phase A: 3-2-1 prep countdown over ocean surface
       setMode('countdown');
@@ -686,11 +702,11 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
   function startWebmCompositor(myRunId: number) {
     if (typeof MediaRecorder === 'undefined') {
       trackEvent('reel_export_fail', { reason: 'unsupported_or_init' });
-      setExportStatus('Direct .webm export is not supported in this browser — use 3-2-1 Auto-Play + Screen Record.');
+      setExportStatus('Direct video export is not supported in this browser — use 3-2-1 Auto-Play + Screen Record.');
       return;
     }
-    const OUT_W = 720;
-    const OUT_H = 1280;
+    const OUT_W = 1080;
+    const OUT_H = 1920;
     const W = 540;
     const H = 960;
     const outCanvas = document.createElement('canvas');
@@ -699,20 +715,26 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
     const ctx = outCanvas.getContext('2d');
     if (!ctx || typeof outCanvas.captureStream !== 'function') {
       trackEvent('reel_export_fail', { reason: 'unsupported_or_init' });
-      setExportStatus('Direct .webm export is unavailable here — use 3-2-1 Auto-Play + Screen Record.');
+      setExportStatus('Direct video export is unavailable here — use 3-2-1 Auto-Play + Screen Record.');
       return;
     }
 
-    const mimeCandidates = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
-    const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || '';
+    const { mimeType, ext } = pickExportMime();
+    const blobType = mimeType || (ext === 'mp4' ? 'video/mp4' : 'video/webm');
     const stream = outCanvas.captureStream(30);
     let recorder: MediaRecorder;
     try {
-      recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      const opts: MediaRecorderOptions = { videoBitsPerSecond: 6_000_000 };
+      if (mimeType) opts.mimeType = mimeType;
+      recorder = new MediaRecorder(stream, opts);
     } catch {
-      trackEvent('reel_export_fail', { reason: 'unsupported_or_init' });
-      setExportStatus('Could not start video recorder — use 3-2-1 Auto-Play + Screen Record.');
-      return;
+      try {
+        recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      } catch {
+        trackEvent('reel_export_fail', { reason: 'unsupported_or_init' });
+        setExportStatus('Could not start video recorder — use 3-2-1 Auto-Play + Screen Record.');
+        return;
+      }
     }
 
     function wrapCanvasLines(
@@ -760,27 +782,29 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
       if (ev.data && ev.data.size > 0) chunks.push(ev.data);
     };
     recorder.onstop = () => {
-      setExportingWebm(false);
+      setExportingVideo(false);
       if (chunks.length === 0) {
-        trackEvent('reel_export_fail', { reason: 'empty_chunks', mime: mimeType || 'default' });
+        trackEvent('reel_export_fail', { reason: 'empty_chunks', mime: mimeType || 'default', format: ext });
+        setExportStatus('Export produced no frames — please try again.');
         return;
       }
-      const blob = new Blob(chunks, { type: mimeType || 'video/webm' });
+      const blob = new Blob(chunks, { type: blobType });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
       const slug = (script.liveDiveCode || 'custom-krillion').toLowerCase();
-      a.download = `krillion-reel-${slug}.webm`;
+      a.download = `krillion-reel-${slug}.${ext}`;
       a.click();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       trackEvent('reel_export_ok', {
+        format: ext,
         mime: mimeType || 'default',
         scenes: script.scenes.length,
         cliffhanger: Boolean(script.cliffhangerCutoff),
         live_code: script.liveDiveCode || '',
         bytes: blob.size,
       });
-      setExportStatus('Downloaded 9:16 .webm clip ✓');
+      setExportStatus(`Downloaded 1080p 9:16 .${ext} clip ✓`);
     };
 
     let stopped = false;
@@ -1001,8 +1025,8 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
       rafId = window.requestAnimationFrame(drawFrame);
     };
 
-    setExportingWebm(true);
-    setExportStatus('Recording 9:16 .webm clip…');
+    setExportingVideo(true);
+    setExportStatus(`Recording 1080p 9:16 .${ext} clip…`);
     recorder.start(250);
     rafId = window.requestAnimationFrame(drawFrame);
 
@@ -1024,7 +1048,7 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
   function stopPerformance(_userInitiated = true) {
     runIdRef.current += 1;
     compositorRef.current?.stop();
-    setExportingWebm(false);
+    setExportingVideo(false);
     resetVisualStageToIdle();
   }
 
@@ -1420,24 +1444,18 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
               <button type="button" class="btn-descend" onClick={() => startAutoPerformance()}>
                 3-2-1 AUTO-PLAY (RECORD)
               </button>
-              {canExportWebm && (
+              {canExportVideo && (
                 <button
                   type="button"
                   class="btn-cyan"
-                  disabled={exportingWebm}
+                  disabled={exportingVideo}
                   onClick={() => startAutoPerformance({ exportWebm: true })}
                 >
-                  {exportingWebm ? 'RECORDING .WEBM…' : '⬇ DOWNLOAD .WEBM CLIP'}
+                  {exportingVideo
+                    ? `RECORDING .${exportFormat.toUpperCase()}…`
+                    : `⬇ DOWNLOAD 1080P .${exportFormat.toUpperCase()}`}
                 </button>
               )}
-              <button
-                type="button"
-                class="btn-quiet ck-pro-probe-btn"
-                aria-pressed={mp4ProbeVoted}
-                onClick={() => handleMp4ProbeClick('reel_editor')}
-              >
-                {mp4ProbeVoted ? '✓ 1080P MP4 VOTE LOGGED' : '✨ 1080P MP4 · NO WATERMARK ($4.99)'}
-              </button>
             </>
           ) : (
             <button type="button" class="btn-cyan" onClick={() => stopPerformance(true)}>
@@ -1448,12 +1466,6 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
         {exportStatus && (
           <p class="ck-copy-tip-inline" role="status">
             {exportStatus}
-          </p>
-        )}
-        {mp4ProbeVoted && (
-          <p class="ck-pro-probe-note" role="status">
-            Early access vote logged! 1080p watermark-free MP4 ($4.99 one-time) is in testing — free 3-2-1 Auto-Play
-            and .WEBM export stay 100% free.
           </p>
         )}
       </div>
@@ -1721,38 +1733,23 @@ export default function ReelStudio({ initialDive = null, initialDiveCode = null 
             <button type="button" class="btn-descend ck-btn-compact" onClick={() => startAutoPerformance()}>
               3-2-1 AUTO-PLAY (RECORD)
             </button>
-            {canExportWebm && (
+            {canExportVideo && (
               <button
                 type="button"
                 class="btn-cyan ck-btn-compact"
-                disabled={exportingWebm}
+                disabled={exportingVideo}
                 onClick={() => startAutoPerformance({ exportWebm: true })}
               >
-                ⬇ .WEBM
+                {exportingVideo ? `REC .${exportFormat.toUpperCase()}…` : `⬇ 1080P .${exportFormat.toUpperCase()}`}
               </button>
             )}
-            <button
-              type="button"
-              class="btn-quiet ck-btn-compact ck-pro-probe-btn"
-              aria-pressed={mp4ProbeVoted}
-              onClick={() => handleMp4ProbeClick('reel_stage')}
-            >
-              {mp4ProbeVoted ? '✓ MP4 VOTED' : '✨ 1080P MP4 ($4.99)'}
-            </button>
           </div>
-        )}
-
-        {!isCleanRecording && mp4ProbeVoted && (
-          <p class="ck-pro-probe-note" role="status">
-            Early access vote logged! 1080p watermark-free MP4 ($4.99 one-time) is in testing — free 3-2-1 Auto-Play
-            and .WEBM export stay 100% free.
-          </p>
         )}
 
         {!isCleanRecording && (
           <p class="ck-reel-tip">
-            Tip: Tap <strong>3-2-1 Auto-Play</strong> for clean full-screen 9:16 recording, or export a direct{' '}
-            <code>.webm</code> clip on desktop.
+            Tip: Tap <strong>3-2-1 Auto-Play</strong> for clean full-screen 9:16 recording, or export a direct 1080p{' '}
+            <code>.{exportFormat}</code> clip free.
           </p>
         )}
       </div>
