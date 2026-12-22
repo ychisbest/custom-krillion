@@ -61,6 +61,7 @@ const SCENARIO_ICON: Record<string, IconName> = {
   'friends-1v1': 'users',
   classroom: 'graduation',
   fandom: 'sparkles',
+  'year-in-review': 'sparkles',
 };
 
 interface Props {

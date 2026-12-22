@@ -1,0 +1,295 @@
+---
+import MakerStudio from '../../../components/MakerStudio.tsx';
+import OceanVisuals from '../../../components/OceanVisuals.astro';
+import AdNative from '../../../components/ads/AdNative.astro';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+
+const title = '2026 Wrapped & Year in Review Krillion Template – Free Custom Maker';
+const description =
+  'Turn 2026 memories, group-chat lore, club recaps & yearly pop culture into a playable Year in Review Krillion. Includes Answer Notes, Gift Envelope, 40s timers & a 6-char /d/ link.';
+
+const blueprints = [
+  {
+    track: 'Friend / Couple 2026 Wrapped',
+    timer: '40s · Notes ON',
+    rounds: 'Countries & cities visited · Meals cooked/craved · Songs on repeat · Jobs, habits & chaotic handles',
+    scoringTip: 'Surface = obvious daily staples (+10); Krillion = hyper-specific inside joke from March (+120)',
+  },
+  {
+    track: 'Campus Club & Discord Recap',
+    timer: '25s · Notes ON',
+    rounds: 'Events hosted this semester · #overheard quotes · Partner orgs & hangouts · Staff / regular members',
+    scoringTip: 'Reward active members with funny 60-char quotes inside Answer Notes; great for winter banquet slides',
+  },
+  {
+    track: 'Global 2026 Pop-Culture & Sports',
+    timer: '25s · Notes ON',
+    rounds: '2026 film releases · 2026 Winter Olympics sports · 2026 World Cup qualifiers · Viral memes & albums',
+    scoringTip: 'Keep mainstream blockbusters in Plankton (+10) so movie buffs and sports nerds battle below 3,800m',
+  },
+];
+
+const promptExamples = [
+  {
+    category: 'Best Friend / Couple',
+    prompt: 'Name a place we went together or talked about all of 2026',
+    surface: 'Coffee shop / Target (+10)',
+    clever: 'Late-night drive-thru (+15)',
+    krillion: 'That closed airport gate at 2am (+120)',
+  },
+  {
+    category: 'Group Chat / Discord',
+    prompt: 'Name a phrase, meme, or channel moment from our 2026 chat',
+    surface: 'LMAO / Cooked (+10)',
+    clever: '#overheard pins (+15)',
+    krillion: 'The 4-minute accidental voice note (+120)',
+  },
+  {
+    category: 'Club / Sports Team',
+    prompt: 'Name an opponent, event, or practice spot from our 2026 season',
+    surface: 'Home gym / Kickoff (+10)',
+    clever: 'Rain-delay scrimmage (+15)',
+    krillion: 'Away bus pancake detour (+120)',
+  },
+  {
+    category: '2026 Global Culture',
+    prompt: 'Name a country that qualified or event featured in 2026 sports',
+    surface: 'USA / Brazil / Hockey (+10)',
+    clever: 'Ski Mountaineering (+15)',
+    krillion: 'First-time debut qualifier (+120)',
+  },
+  {
+    category: 'Music & Media',
+    prompt: 'Name an artist, album, or show our crew replayed in 2026',
+    surface: 'Taylor Swift / Drake (+10)',
+    clever: 'Indie breakthrough album (+15)',
+    krillion: 'That 1-song YouTube rabbit hole (+120)',
+  },
+];
+
+const faqs = [
+  {
+    q: 'Why turn a 2026 Wrapped or Year in Review into a Krillion game instead of a slideshow?',
+    a: 'Passive slide recaps get skimmed in ten seconds and forgotten. A playable Year in Review Krillion forces friends, partners, or club members to actually recall the trips, inside jokes, dishes, and Discord moments from 2026 under a timer—and our Answer Notes reveal the backstory only when someone lands the memory.',
+  },
+  {
+    q: 'How many rounds and what timer work best for a recap dive?',
+    a: 'Across the highest-played real recap games built on CustomKrillion, 5 to 8 rounds consistently beat bloated 15-round lists. Use 40s for relaxed friend/couple gifts so players have time to type personal memories, and 25s for competitive Discord servers, club banquets, or global 2026 trivia nights.',
+  },
+  {
+    q: 'Can I include personal photos or turn my recap into a vertical video?',
+    a: 'You can pair your 6-character /d/ link with a Canva cover card (/templates/canva-template/) for printed QR gifts, and export a suspenseful 9:16 vertical clip in our Reel Studio (/reel-studio/) to post a "How well do you remember our 2026?" teaser on TikTok or Instagram Stories.',
+  },
+  {
+    q: 'What if friends guess a 2026 memory I forgot to put in the answer list?',
+    a: 'Every unmatched guess automatically shows up in your private Creator Dashboard under Top Missed Words. Promote funny or legitimate forgotten memories with one click—your shared /d/ link updates live with zero broken URLs.',
+  },
+  {
+    q: 'Does this link still work next year for future recaps?',
+    a: 'Yes! Your published /d/ link stays live permanently, and this evergreen /templates/year-in-review/ hub lets you clone fresh end-of-year, semester, or birthday recaps anytime with zero sign-up.',
+  },
+  {
+    q: 'Can we run our New Year’s Eve or club recap live on a TV or voice call?',
+    a: 'Yes. Share the 6-character /d/ link for asynchronous Top 20 bragging rights, or spin up a live 2–24 player Puffer Party room (/puffer-party/) during your New Year’s Eve party or Discord countdown.',
+  },
+];
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    name: title,
+    url: 'https://customkrillion.com/templates/year-in-review/',
+    description,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'HowTo',
+    name: 'How to Make a Playable 2026 Wrapped / Year in Review Krillion',
+    step: [
+      {
+        '@type': 'HowToStep',
+        name: 'Pick a recap blueprint (Friend, Club/Discord, or Global 2026)',
+        text: 'Choose 5–8 tight categories from trips, dishes, #overheard moments, music, or global 2026 events.',
+      },
+      {
+        '@type': 'HowToStep',
+        name: 'Add 60-char Answer Notes and turn on Gift Envelope',
+        text: 'Attach short timestamps, dates, or funny backstories to each answer so every guess unlocks a mini-memory.',
+      },
+      {
+        '@type': 'HowToStep',
+        name: 'Share one 6-char /d/ link for Top 20 New Year’s bragging rights',
+        text: 'Drop the short link into your group chat, Discord server, or printed QR card and promote forgotten memories live.',
+      },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Custom Krillion Maker', item: 'https://customkrillion.com/' },
+      { '@type': 'ListItem', position: 2, name: 'Templates', item: 'https://customkrillion.com/templates/' },
+      {
+        '@type': 'ListItem',
+        position: 3,
+        name: 'Year in Review & 2026 Wrapped',
+        item: 'https://customkrillion.com/templates/year-in-review/',
+      },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map((f) => ({
+      '@type': 'Question',
+      name: f.q,
+      acceptedAnswer: { '@type': 'Answer', text: f.a },
+    })),
+  },
+];
+---
+
+<BaseLayout title={title} description={description} canonicalPath="/templates/year-in-review/" jsonLd={jsonLd}>
+  <header class="ck-subpage-header">
+    <a href="/" class="ck-subpage-brand">CUSTOM KRILLION</a>
+    <nav class="ck-breadcrumbs" aria-label="Breadcrumb">
+      <a href="/">Maker Home</a>
+      <span aria-hidden="true">/</span>
+      <a href="/templates/">Templates</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Year in Review &amp; 2026 Wrapped</span>
+    </nav>
+    <p class="ck-subpage-eyebrow">NEW YEAR’S EVE · GROUP RECAP · ANSWER NOTES ENABLED</p>
+    <h1>2026 Wrapped &amp; Year in Review Krillion Template</h1>
+    <p class="hero-lead">
+      Turn your crew’s best trips, group-chat chaos, club events, and 2026 pop-culture obsessions into an interactive
+      deep-sea recap. Inspired by the highest-played real yearly dives on CustomKrillion—every single top creator kept{' '}
+      <strong>Answer Notes ON</strong> and ran <strong>5–8 tight rounds</strong> at 25s–40s.
+    </p>
+  </header>
+
+  <MakerStudio presetId="year-in-review" client:load />
+
+  <div class="seo-prose">
+    <section class="seo-section">
+      <h2>3 Proven Year-in-Review Blueprints (From Top Played Recaps)</h2>
+      <p>
+        Rather than forcing a generic trivia sheet, pick the recap format that matches your audience. All three below
+        work right out of the Maker above with zero logins required for players:
+      </p>
+
+      <div tabindex="0" role="region" aria-labelledby="tbl-yir-blueprints" class="table-wrapper">
+        <table style="--label-2: 'Best Settings'; --label-3: 'High-Engagement Rounds'; --label-4: 'Scoring Tip';">
+          <caption id="tbl-yir-blueprints">Top 3 Winning Year-in-Review &amp; 2026 Wrapped Formats</caption>
+          <thead>
+            <tr>
+              <th>Recap Blueprint</th>
+              <th>Best Settings</th>
+              <th>High-Engagement Rounds</th>
+              <th>Scoring Tip</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              blueprints.map((bp) => (
+                <tr>
+                  <th scope="row">{bp.track}</th>
+                  <td>{bp.timer}</td>
+                  <td>{bp.rounds}</td>
+                  <td>{bp.scoringTip}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <OceanVisuals variant="autocorrect-flow" />
+    </section>
+
+    <AdNative />
+
+    <section class="seo-section">
+      <h2>Copy-Paste 2026 Recap Prompt Ideas &amp; Tier Ladders</h2>
+      <p>
+        Stuck on how to grade your own memories into 6 ocean tiers? Use these ready-made prompts as your starting point
+        and swap in real names, dates, or quotes via Bulk Paste Lines:
+      </p>
+
+      <div tabindex="0" role="region" aria-labelledby="tbl-yir-prompts" class="table-wrapper">
+        <table
+          style="--label-2: 'Sample Prompt'; --label-3: 'Surface (+10)'; --label-4: 'Too Clever (+15)'; --label-5: 'Krillion (+120)';"
+        >
+          <caption id="tbl-yir-prompts">Year in Review Custom Krillion Prompt Ladder Examples</caption>
+          <thead>
+            <tr>
+              <th>Group Type</th>
+              <th>Sample Prompt</th>
+              <th>Surface (+10)</th>
+              <th>Too Clever (+15)</th>
+              <th>Krillion (+120)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              promptExamples.map((row) => (
+                <tr>
+                  <th scope="row">{row.category}</th>
+                  <td>{row.prompt}</td>
+                  <td>{row.surface}</td>
+                  <td>{row.clever}</td>
+                  <td>{row.krillion}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <div class="ck-steps-grid">
+        <article class="ck-step-card">
+          <h3>Keep Answer Notes Short &amp; Punchy</h3>
+          <p>
+            You have 60 characters per Answer Note—just enough for a date stamp, city, or one-line roast that pops up
+            the moment a friend hits that memory.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <h3>Drop It Into New Year’s Group Chats</h3>
+          <p>
+            Post the 6-character <code>/d/</code> link in iMessage, WhatsApp, or Discord via{' '}
+            <a href="/friends/">Friends 1v1</a>—or run a live 24-seat party blitz during countdown night.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <h3>Wrap It With a Canva QR Card</h3>
+          <p>
+            Want a sleek cover slide or printable card for a partner gift? Follow our{' '}
+            <a href="/templates/canva-template/">Canva Template QR workflow</a>—or jump straight to{' '}
+            <a href="/templates/birthday-gift/">Birthday &amp; Couple Gifts</a>.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <h3>Still Celebrating the Holidays?</h3>
+          <p>
+            Play 5 festive trivia rounds first in our ad-free <a href="/christmas-krillion/">Christmas Krillion</a>{' '}
+            edition, then switch right back here for your New Year’s 2026 recap!
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section class="ck-faq seo-section" aria-labelledby="yir-faq-heading">
+      <h2 id="yir-faq-heading">2026 Wrapped &amp; Year in Review Krillion FAQ</h2>
+      {
+        faqs.map((item) => (
+          <details>
+            <summary>{item.q}</summary>
+            <p>{item.a}</p>
+          </details>
+        ))
+      }
+    </section>
+  </div>
+</BaseLayout>

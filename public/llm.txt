@@ -3,8 +3,8 @@
 Free browser-based Custom Krillion Maker, 4-stage Smart Autocorrect engine, Answer Notes, 6-character short-link friend leaderboards, and 9:16 Promo Reel Studio.
 
 Canonical entry: https://customkrillion.com/
-Discord & Templates hubs: /discord/, /templates/, /friends/, /prompts/
-Themed editions: /medical-krillion/, /law-krillion/, /ap-gov-krillion/, /apush-krillion/, /chemistry-krillion/, /science-krillion/, /biology-krillion/, /history-krillion/, /mun-krillion/, /sports-krillion/, /nfl-krillion/, /geography-krillion/, /pokemon-krillion/, /music-krillion/, /movie-krillion/, /minecraft-krillion/, /christmas-krillion/
+Discord & Templates hubs: /discord/, /templates/, /templates/canva-template/, /templates/year-in-review/, /friends/, /prompts/
+Themed editions: /medical-krillion/, /law-krillion/, /ap-gov-krillion/, /apush-krillion/, /chemistry-krillion/, /science-krillion/, /biology-krillion/, /history-krillion/, /mun-krillion/, /sports-krillion/, /nfl-krillion/, /geography-krillion/, /pokemon-krillion/, /marvel-krillion/, /music-krillion/, /movie-krillion/, /minecraft-krillion/, /christmas-krillion/
 Puffer Party multiplayer & custom hot-potato arena: /puffer-party/, /puffer-party/categories/, /puffer-party/classroom/
 Editorial playbooks & guides: /guides/, /guides/how-to-design-rarity-word-games/, /guides/classroom-retrieval-warmup-playbook/, /guides/fuzzy-spelling-matching-for-trivia/
 Full AI index: https://customkrillion.com/llms.txt

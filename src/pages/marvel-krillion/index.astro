@@ -1,0 +1,132 @@
+---
+import VerticalEditionPage from '../../components/VerticalEditionPage.astro';
+
+const title = 'Marvel Krillion – Play Comics & MCU Rarity Trivia Free';
+const description =
+  'Play Marvel Krillion free online: 5 deep-cut rounds on heroes, villains, cosmic artifacts, teams & Earth-616 realms with MCU/comic aliases and Smart Autocorrect.';
+
+const overviewParagraphs = [
+  'Marvel Krillion turns decades of Marvel comics and MCU lore into five fast 25-second deep-sea rarity dives. Unlike multiple-choice fan quizzes that hand you four options, typing Spider-Man, Iron Man, Thanos, Vibranium, Avengers, or Wakanda leaves you stranded in +10 Plankton—while digging past mainstream blockbusters into Earth-616 deep cuts plunges your submarine toward 10,900m Challenger Deep.',
+  'Built directly around the two biggest complaints players vent about Marvel trivia variants—rigid dictionaries missing hero aliases and the “Expert Curse” where moviegoers and hardcore comic readers collide—every round balances MCU household names (+10/+15) against genuine comic pulls (+60/+90/+120) like Beta Ray Bill, Annihilus, Ultimate Nullifier, X-Statix, and Weirdworld.',
+  'Every single entry ships with a concise 60-character lore note instead of AI-generated filler, and Smart Autocorrect accepts natural fan shorthand and accent-free typing: Cap, Spidey, Tony Stark, Peter Parker, Dr. Strange, Mjolnir (no umlaut needed), GOTG, SHIELD, AIM, X-Men, and Earth-616 / 616.',
+];
+
+const tips = [
+  {
+    title: 'Beat the "Expert Curse" by Skipping MCU Headliners',
+    body: 'Hardcore Marvel fans often burn 8 seconds thinking of Wolverine, Loki, Doctor Doom, or Infinity Gauntlet—all crowded at the surface (+10/+15). Jump straight to cult comic pulls like Doop, Paste-Pot Pete, Nega-Bands, or Great Lakes Avengers.',
+  },
+  {
+    title: 'Civilian Names & Fan Shorthands Count Automatically',
+    body: 'Short on time? Typing Spidey, Cap, Bucky, Wanda, T’Challa, Dr Strange, Mjolnir, F4, or GOTG maps cleanly to the canonical entry with full tier credit under the 25-second countdown.',
+  },
+  {
+    title: 'Host a Movie-Night or Discord Server Lore Battle',
+    body: 'Launch a live 2–24 seat Puffer Party room directly from the button above—or share a 6-char /d/ link into your Discord server so fans can argue over missed comic deep cuts on the Creator Top Missed board.',
+  },
+  {
+    title: 'Build an MCU-Only, X-Men, or Spider-Verse Custom Deck',
+    body: 'Tap Customize in Maker to clone all 5 rounds, click Clear All on any round (2-step guarded), and swap in Spider-Man villains, X-Men eras, or Phase 1–6 release trivia in minutes.',
+  },
+];
+
+const faqs = [
+  {
+    q: 'Do comic nicknames and MCU civilian names count in Marvel Krillion?',
+    a: 'Yes! Smart Autocorrect maps popular aliases directly—including Cap / Steve Rogers, Spidey / Peter Parker, Tony Stark, Bucky Barnes, Wanda, Dr Strange, T’Challa, Mjolnir (without umlauts), GOTG, SHIELD, and Earth-616 / 616.',
+  },
+  {
+    q: 'How is Marvel Krillion different from other Marvel rarity games like Variant?',
+    a: 'First, it is 100% free and unlimited with zero daily lockouts. Second, every answer includes a hand-curated 60-character lore note rather than raw AI lists. Third, one tap clones the deck into MakerStudio so you can remix X-Men, Spider-Verse, or MCU-only rounds for friends.',
+  },
+  {
+    q: 'What topics are covered across the 5 Marvel Krillion rounds?',
+    a: 'Round 1 covers heroes and vigilantes (MCU + Comics), Round 2 tests villains and anti-heroes, Round 3 drills weapons, artifacts, and metals, Round 4 spans teams and agencies, and Round 5 explores Marvel planets, realms, and alternate Earths.',
+  },
+  {
+    q: 'What if I type a deep-cut comic character that is not in the default deck?',
+    a: 'If you hit "no echo" on a favorite obscure hero, click Customize in Maker to publish your own expanded /d/ link—and your friends’ unmatched guesses will land in your Creator Top Missed board for one-tap promotion.',
+  },
+  {
+    q: 'Is Marvel Krillion affiliated with Marvel Entertainment or Disney?',
+    a: 'No. This is an independent, unofficial fan-made trivia game and custom maker toolkit built for community game nights and group chats. Not affiliated with or endorsed by Marvel Entertainment or The Walt Disney Company.',
+  },
+];
+
+const multiverseRef = [
+  {
+    scope: 'Earth-616',
+    label: 'Prime Comics Continuity',
+    tip: 'Home to classic Fantastic Four, X-Men, Doop, Man-Thing & Annihilus arcs',
+  },
+  {
+    scope: 'Earth-199999 / MCU',
+    label: 'Cinematic Universe',
+    tip: 'Expect mainstream picks like Thanos, Wakanda & Infinity Stones in +10/+15 tiers',
+  },
+  {
+    scope: 'Earth-1610',
+    label: 'Ultimate Universe',
+    tip: 'Alternate comic origin line that launched Miles Morales & The Maker',
+  },
+  {
+    scope: 'Otherworld / Mojoverse',
+    label: 'Pocket & Multiversal Realms',
+    tip: 'Reliable +90/+120 Deep Cut anchors for Round 5 when everyone picks Asgard',
+  },
+];
+---
+
+<VerticalEditionPage
+  deckId="marvel-krillion"
+  title={title}
+  description={description}
+  disclaimerBanner={{
+    heading: 'Unofficial Marvel Fan Trivia Edition',
+    body: 'Independent community-curated comic & MCU rarity game. Not affiliated with, sponsored by, or endorsed by Marvel Entertainment or Disney.',
+  }}
+  overviewHeading="From MCU Blockbusters to Earth-616 Deep Cuts (5 Curated Rounds)"
+  overviewParagraphs={overviewParagraphs}
+  roundTableCaption="Marvel Krillion · All 5 Heroes, Villains, Artifacts, Teams & Realms Rounds"
+  tipsHeading="How to Score +120 in Marvel Krillion (Beating the Expert Curse)"
+  tips={tips}
+  faqHeading="Marvel Krillion FAQ"
+  faqs={faqs}
+>
+  <section slot="study-reference" class="seo-section ck-faq" aria-labelledby="marvel-ref-heading">
+    <h2 id="marvel-ref-heading">Spoiler-Safe Marvel Continuity &amp; Fandom Quick Guide</h2>
+    <p>
+      Want a spoiler-safe refresher on why certain picks score higher? Expand the guide below after playing, or browse
+      more deep-cut presets in <a href="/templates/fandom/">Fandom Deep-Cut Maker</a> and{' '}
+      <a href="/movie-krillion/">Movie Krillion</a>.
+    </p>
+    <details>
+      <summary>Spoiler-Safe Cheat Sheet: Earth-616 vs. MCU &amp; Alternate Realms</summary>
+      <div style="padding-top: 0.75rem;">
+        <div tabindex="0" role="region" aria-labelledby="tbl-marvel-ref" class="table-wrapper">
+          <table style="--label-2: 'Continuity / Label'; --label-3: 'How It Scores in Marvel Krillion';">
+            <caption id="tbl-marvel-ref">Marvel Continuity Guide for Rarity Calibration</caption>
+            <thead>
+              <tr>
+                <th>Designation</th>
+                <th>Continuity / Label</th>
+                <th>How It Scores in Marvel Krillion</th>
+              </tr>
+            </thead>
+            <tbody>
+              {
+                multiverseRef.map((item) => (
+                  <tr>
+                    <th scope="row">{item.scope}</th>
+                    <td>{item.label}</td>
+                    <td>{item.tip}</td>
+                  </tr>
+                ))
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </details>
+  </section>
+</VerticalEditionPage>

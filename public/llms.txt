@@ -16,7 +16,9 @@
 - `https://customkrillion.com/prompts/` — 15 Graded 6-Tier Word Packs & Random Prompt Generator
 - `https://customkrillion.com/discord/` — Krillion on Discord Guide (Official Activity vs. No-Bot `/c/` Embeds & Live Voice Rooms)
 - `https://customkrillion.com/friends/` — Friends 1v1 Hub + Short-Code Joiner (iMessage, WhatsApp & Group Chats)
-- `https://customkrillion.com/templates/` — All 22 Custom Krillion Templates, Modded JSON Copy & 30-Second DIY Guide (Zero `.html` Downloads)
+- `https://customkrillion.com/templates/` — All 25 Custom Krillion Templates, Modded JSON Copy & 30-Second DIY Guide (Zero `.html` Downloads)
+- `https://customkrillion.com/templates/canva-template/` — Krillion Canva Template Alternative (Free Playable Game + Printable 6-Char QR Card)
+- `https://customkrillion.com/templates/year-in-review/` — 2026 Wrapped & Year in Review Krillion Template (Friend, Club Recap & Global 2026 Blueprints)
 - `https://customkrillion.com/templates/birthday-gift/` — Birthday & Partner Gift Custom Krillion Template
 - `https://customkrillion.com/templates/club-pr/` — Campus Club Rush & Student Org PR Template
 - `https://customkrillion.com/templates/classroom/` — Teacher Bell-Ringer & Classroom Icebreaker Template
@@ -34,6 +36,7 @@
 - `https://customkrillion.com/nfl-krillion/` — Playable 5-Round Unofficial NFL Krillion Edition (Teams, Legends, Schemes, Rules & Iconic Games)
 - `https://customkrillion.com/geography-krillion/` — Playable 5-Round World Countries, Capitals, Rivers & Islands Krillion Edition
 - `https://customkrillion.com/pokemon-krillion/` — Playable 5-Round Unofficial Pokémon Krillion (PokéKrillion) Fan Trivia Edition
+- `https://customkrillion.com/marvel-krillion/` — Playable 5-Round Unofficial Marvel Krillion Edition (Comics & MCU Heroes, Villains, Artifacts, Teams & Earth-616 Realms)
 - `https://customkrillion.com/music-krillion/` — Playable 5-Round Music Krillion Edition (Instruments, Subgenres, Theory, Artists & Studio Gear)
 - `https://customkrillion.com/movie-krillion/` — Playable 5-Round Movie Krillion Edition (Best Picture Films, Directors, Movements, Festivals & Camera Craft)
 - `https://customkrillion.com/minecraft-krillion/` — Playable 5-Round Unofficial Fan-Made Sandbox Trivia Edition (Mobs, Redstone, Biomes & Enchants)

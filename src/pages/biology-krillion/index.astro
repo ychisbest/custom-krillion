@@ -1,14 +1,14 @@
 ---
 import VerticalEditionPage from '../../components/VerticalEditionPage.astro';
 
-const title = 'Biology Krillion – Play Cell, Genetics & Ecology Trivia Free';
+const title = 'AP Bio & Biology Krillion – Free Cell, Genetics & Ecology Review';
 const description =
-  'Play Biology Krillion free across 5 AP Bio & pre-med rounds: organelles, human organs, genetics, ecology & pioneers with Smart Autocorrect. Play or remix now.';
+  'Play AP Bio & Biology Krillion free across 5 active-recall rounds: organelles, human organs, genetics, ecology & pioneers. Includes AP Biology Units 1–8 cheat sheet.';
 
 const overviewParagraphs = [
-  'Biology Krillion transforms cell biology, human anatomy, Mendelian and molecular genetics, and ecosystem dynamics into a 25-second deep-ocean recall dive with zero multiple-choice hints. Whether you searched for biology krillion for an AP Biology warm-up, an IB Bio review block, GCSE science prep, or pre-med study nights, all five rounds play immediately in any browser with zero sign-up.',
+  'Biology Krillion transforms cell biology, human anatomy, Mendelian and molecular genetics, and ecosystem dynamics into a 25-second deep-ocean recall dive with zero multiple-choice hints. Whether you searched for biology krillion or ap bio krillion for a Semester 1 final review, an IB Bio warm-up, GCSE science prep, or pre-med study nights, all five rounds play immediately in any browser with zero sign-up.',
   'Because depth scores follow rarity across the 6 ocean tiers rather than clock speed alone, universal first-second picks like Mitochondria, Nucleus, Heart, Gene, Mitosis, Rainforest, and Photosynthesis only earn +10 Plankton meters. Even reliable classroom staples—Golgi Apparatus, Endoplasmic Reticulum, Pancreas, Punnett Square, Coral Reef, and Gregor Mendel—top out in Too Clever (+15). Breaking past the 3,800m Abyssal Zone into +90 Deep Cut and +120 One in a Krillion territory requires deeper pulls like Plasmodesmata, Loop of Henle, Islets of Langerhans, Epistasis, Trophic Cascade, Quorum Sensing, and Carl Woese.',
-  'Under the 25-second timer, Smart Autocorrect automatically accepts essential biology shorthands including DNA for Deoxyribonucleic acid, RNA for Ribonucleic acid, ATP for Adenosine triphosphate, ER for Endoplasmic Reticulum, SA Node, CRISPR, and PCR, alongside singular/plural forms like Mitochondrion/Mitochondria and forgiving typo matching on long multi-word terms.',
+  'Under the timer, Smart Autocorrect automatically accepts essential biology shorthands including DNA for Deoxyribonucleic acid, RNA for Ribonucleic acid, ATP for Adenosine triphosphate, ER for Endoplasmic Reticulum, SA Node, CRISPR, and PCR, alongside singular/plural forms like Mitochondrion/Mitochondria and forgiving typo matching on long multi-word terms. Teachers running full-period review can click Customize in Maker to bump the timer to 40s or 60s and expand up to 30+ custom unit prompts.',
 ];
 
 const tips = [
@@ -21,23 +21,70 @@ const tips = [
     body: 'Mitochondria, Photosynthesis, Charles Darwin, and Heart are guaranteed Plankton (+10). Pivot immediately toward specific structures—Bowman’s Capsule, Casparian Strip, Spliceosome, or Mycorrhizae—to sink toward Challenger Deep.',
   },
   {
-    title: 'Use Biology Krillion as a 3-Minute Class Warm-Up',
-    body: 'Project this 5-round biology deck before lab day or click Customize in Maker to switch the timer to 40s or Untimed and drop a 6-character /d/ link into Google Classroom or Canvas with no student logins.',
+    title: 'Run a 40s–60s Semester Review Bell-Ringer',
+    body: 'Our most-played classroom biology review dives use a 60s timer across organelles, homeostasis, photosynthesis, cellular respiration, and mutations. Click Customize in Maker to extend the timer and share one /d/ link in Google Classroom.',
   },
   {
     title: 'Clone Into Unit-Specific AP Bio or Anatomy Decks',
-    body: 'Need a quiz exclusively on Cellular Respiration, Mendelian Genetics, or Cranial Nerves? Open this deck in MakerStudio, trim extra rounds, and paste unit vocabulary straight through Bulk Paste Lines.',
+    body: 'Need a quiz exclusively on AP Bio Unit 3 (Cellular Energetics) or Unit 6 (Gene Expression)? Open this deck in MakerStudio, trim extra rounds, and paste unit vocabulary straight through Bulk Paste Lines.',
+  },
+];
+
+const apBioUnits = [
+  {
+    unit: 'Unit 1 · Chemistry of Life',
+    core: 'Water polarity, hydrogen bonding, macromolecules & functional groups',
+    rareSample: 'Phosphodiester bond, Amphipathic, Chitin',
+  },
+  {
+    unit: 'Unit 2 · Cell Structure & Function',
+    core: 'Organelles, fluid mosaic membrane, tonicity & SA:V ratio',
+    rareSample: 'Plasmodesmata, Aquaporin, Peroxisome',
+  },
+  {
+    unit: 'Unit 3 · Cellular Energetics',
+    core: 'Enzymes, ATP, photosynthesis & cellular respiration',
+    rareSample: 'RuBisCO, Chemiosmosis, Allosteric inhibition',
+  },
+  {
+    unit: 'Unit 4 · Cell Communication & Cycle',
+    core: 'Signal transduction, feedback loops, mitosis & checkpoints',
+    rareSample: 'Quorum sensing, Cyclin-CDK, Apoptosis',
+  },
+  {
+    unit: 'Unit 5 · Heredity',
+    core: 'Meiosis, crossing over, Mendelian ratios & chromosomal inheritance',
+    rareSample: 'Epistasis, Nondisjunction, Genomic imprinting',
+  },
+  {
+    unit: 'Unit 6 · Gene Expression & Regulation',
+    core: 'DNA replication, transcription, translation, operons & mutations',
+    rareSample: 'Topoisomerase, Spliceosome, Lac operon',
+  },
+  {
+    unit: 'Unit 7 · Natural Selection',
+    core: 'Adaptation, Hardy-Weinberg equilibrium, phylogeny & speciation',
+    rareSample: 'Genetic drift, Bottleneck effect, Cladogram',
+  },
+  {
+    unit: 'Unit 8 · Ecology',
+    core: 'Energy flow, keystone species, population curves & disruptions',
+    rareSample: 'Trophic cascade, Mycorrhizae, Eutrophication',
   },
 ];
 
 const faqs = [
   {
+    q: 'Does Biology Krillion work for AP Biology and IB Biology exam prep?',
+    a: 'Yes! The 5 built-in rounds cover organelles, human organs, genetics/biotech, ecology, and metabolic processes—overlapping all 8 AP Biology units. Use the spoiler-safe AP Bio Units 1–8 cheat sheet below or clone the deck in MakerStudio to focus on one exact unit before FRQs or semester finals.',
+  },
+  {
     q: 'Are abbreviations like DNA, RNA, ATP, ER, and PCR accepted in Biology Krillion?',
     a: 'Yes! Smart Autocorrect maps DNA, RNA, ATP, ER, PCR, CRISPR, and SA Node directly to their full biological terms alongside singular/plural variants like Mitochondrion/Mitochondria and Alveolus/Alveoli.',
   },
   {
-    q: 'What biology topics are included across the 5 rounds?',
-    a: 'Round 1 covers cell organelles and macromolecules, Round 2 drills human organs and physiological structures, Round 3 spans genetics and biotechnology, Round 4 focuses on biomes and trophic ecology, and Round 5 tests metabolic processes and famous biologists.',
+    q: 'What timer setting works best for classroom AP Bio reviews?',
+    a: 'For quick warm-ups, 25s keeps energy high. For full Semester 1 or Unit Review quizzes with multi-word terms like Cellular Respiration or Endoplasmic Reticulum, switch the timer to 40s or 60s inside MakerStudio—matching what our highest-played teacher review decks use.',
   },
   {
     q: 'Is Biology Krillion free for teachers and AP/A-Level classrooms?',
@@ -59,14 +106,53 @@ const faqs = [
   title={title}
   description={description}
   disclaimerBanner={{
-    heading: 'Educational Biology Study Edition',
-    body: 'Curated for AP Bio, IB, GCSE, A-Level & pre-med recall drills. Built independently for classroom and group-study review.',
+    heading: 'Educational AP Bio & Biology Study Edition',
+    body: 'Curated independently for AP Biology (Units 1–8), IB Bio, GCSE, A-Level & pre-med recall drills. Not affiliated with or endorsed by the College Board.',
   }}
-  overviewHeading="Active Biology Recall From Organelles to Epistasis & Ecology"
+  overviewHeading="AP Bio & Biology Active Recall: From Organelles to Epistasis & Ecology"
   overviewParagraphs={overviewParagraphs}
   roundTableCaption="Biology Krillion · All 5 Cell, Genetics & Ecology Rounds Breakdown"
-  tipsHeading="How to Dive Deeper in Biology Krillion & Run Classroom Drills"
+  tipsHeading="How to Dive Deeper in AP Bio Krillion & Run Classroom Drills"
   tips={tips}
-  faqHeading="Biology Krillion FAQ"
+  faqHeading="AP Bio & Biology Krillion FAQ"
   faqs={faqs}
-/>
+>
+  <section slot="study-reference" class="seo-section ck-faq" aria-labelledby="apbio-ref-heading">
+    <h2 id="apbio-ref-heading">Spoiler-Safe AP Biology Units 1–8 Quick Reference Sheet</h2>
+    <p>
+      Reviewing for a unit test or semester final? Expand the collapsible table below after finishing your dive to
+      check which high-value terms push your score past Plankton (+10). Pair this with{' '}
+      <a href="/chemistry-krillion/">Chemistry Krillion</a>, <a href="/medical-krillion/">Medical Krillion</a>, or our{' '}
+      <a href="/guides/classroom-retrieval-warmup-playbook/">Classroom Retrieval Warmup Playbook</a>.
+    </p>
+
+    <details>
+      <summary>Spoiler-Safe Cheat Sheet: All 8 AP Biology Units &amp; Rare Deep-Cut Terms</summary>
+      <div style="padding-top: 0.75rem;">
+        <div tabindex="0" role="region" aria-labelledby="tbl-apbio-units" class="table-wrapper">
+          <table style="--label-2: 'Core Exam Topics'; --label-3: 'Rare / Deep-Cut Recall Ideas';">
+            <caption id="tbl-apbio-units">AP Biology Units 1–8 Active Recall Blueprint</caption>
+            <thead>
+              <tr>
+                <th>AP Bio Unit</th>
+                <th>Core Exam Topics</th>
+                <th>Rare / Deep-Cut Recall Ideas</th>
+              </tr>
+            </thead>
+            <tbody>
+              {
+                apBioUnits.map((u) => (
+                  <tr>
+                    <th scope="row">{u.unit}</th>
+                    <td>{u.core}</td>
+                    <td>{u.rareSample}</td>
+                  </tr>
+                ))
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </details>
+  </section>
+</VerticalEditionPage>

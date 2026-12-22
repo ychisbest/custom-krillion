@@ -1,0 +1,311 @@
+---
+import MakerStudio from '../../../components/MakerStudio.tsx';
+import OceanVisuals from '../../../components/OceanVisuals.astro';
+import AdNative from '../../../components/ads/AdNative.astro';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+
+const title = 'Krillion Canva Template Alternative – Free Playable Game & QR Card';
+const description =
+  'Skip static Canva slides and paid Etsy PDFs. Make a free, playable custom Krillion on your phone with auto-scoring, Top 20 leaderboard, 9:16 TikTok teaser export & a 6-char QR link.';
+
+const comparisonRows = [
+  {
+    feature: 'Auto-Scoring & Rarity Tiers',
+    canva: 'None — players manually read slides',
+    etsy: 'Static PDF/PNG or external Canva Pro link',
+    ck: 'Built-in 6-tier ocean meter (+10 to +120) with instant depth score',
+  },
+  {
+    feature: 'Spoiler Protection',
+    canva: 'Hard — next slide or grid leaks answers',
+    etsy: 'Requires manual click-to-reveal editing',
+    ck: 'Blind typing round with live reveal notes after each guess',
+  },
+  {
+    feature: 'Paywall / Free Recipient Access',
+    canva: 'Canva Pro graphics lock free users',
+    etsy: '$2–$8 download + extra Canva account friction',
+    ck: '100% free, zero logins on iOS Safari, Android Chrome & desktop',
+  },
+  {
+    feature: 'Mobile Editing & Typos',
+    canva: 'Pinch-zooming tiny slide boxes on mobile',
+    etsy: 'Desktop-first layout customization',
+    ck: 'Phone-native Maker + Smart Autocorrect for fast thumbs',
+  },
+  {
+    feature: 'Shared Friend Leaderboard',
+    canva: 'None — scores stay in chat screenshots',
+    etsy: 'None',
+    ck: 'Live Top 20 Cloudflare D1 board behind one 6-char /d/ link',
+  },
+  {
+    feature: 'QR Code & Gift Card Pairing',
+    canva: 'Long URLs make dense, unscannable QRs',
+    etsy: 'Manual link pasting into generic PDF',
+    ck: 'Tiny 6-char /d/ link makes crisp printable QR codes for Canva cards',
+  },
+];
+
+const workflows = [
+  {
+    useCase: 'Digital Birthday or Anniversary Card',
+    canvaRole: 'Design a free 5×7 "Open Me" cover card or coupon page',
+    ckRole: 'Paste your 6-char /d/ link or QR code inside the card',
+    bonus: 'Enable Gift Envelope + 60-char secret Answer Notes',
+  },
+  {
+    useCase: 'TikTok / Reels Countdown Teaser',
+    canvaRole: 'Skip manual slide keyframing & timeline syncing',
+    ckRole: 'Export a vertical clip straight from 9:16 Reel Studio',
+    bonus: 'Built-in TikTok/IG safe zones & fake "no echo" bluff hooks',
+  },
+  {
+    useCase: 'Campus Booth & Party Night Display',
+    canvaRole: 'Drop your QR code onto a club flyer or TV welcome slide',
+    ckRole: 'Run live 24-seat Puffer Party or async /d/ leaderboard',
+    bonus: 'Update missed campus jokes live without reprinting flyers',
+  },
+  {
+    useCase: 'Classroom Review & Warmup',
+    canvaRole: 'No need to duplicate Google Slides for every unit',
+    ckRole: 'Paste unit vocab via Bulk Paste Lines (40s/60s timer)',
+    bonus: 'Zero student accounts on school Chromebooks',
+  },
+];
+
+const faqs = [
+  {
+    q: 'Why do people search for a Krillion Canva template when making a gift or party game?',
+    a: 'Most creators discover Custom Krillion on TikTok or Reddit and want an aesthetic "Open Me" card, QR flyer, or vertical teaser clip to wrap around their quiz. Canva is great for printable covers, but static Canva slides cannot hide spoilers, grade rarity tiers, forgive typos, or host a live friend leaderboard—which is why pairing a free playable /d/ link with a simple Canva cover works dramatically better.',
+  },
+  {
+    q: 'Is there a free Canva template alternative that works right on my phone?',
+    a: 'Yes! Build your entire playable dive directly in the Maker above on iPhone Safari or Android Chrome—zero app downloads, zero Canva Pro paywalls, and zero pinching tiny text boxes. Your draft auto-saves every 300ms so switching tabs to check photos or song names never wipes your work.',
+  },
+  {
+    q: 'How do I put my Custom Krillion game into a Canva birthday card or PDF coupon?',
+    a: 'Step 1: Publish your custom dive above to get a clean 6-character link (like customkrillion.com/d/abc123/). Step 2: Inside Canva, open any free 5×7 card or story layout and use Canva’s free QR generator (or hyperlink a button) with that short URL. Because /d/ links are tiny, the QR code stays crisp and easy to scan—unlike 2,000-character hash URLs.',
+  },
+  {
+    q: 'Can I make a TikTok or Instagram Reel teaser without keyframing slides in Canva?',
+    a: 'Yes. Open our 9:16 Promo Reel Studio (/reel-studio/) to generate vertical teaser videos automatically—complete with animated typing, fake "no echo" traps, golden One in a Krillion reveals, and safe-zone guides for TikTok/Reels overlays. Export directly to MP4 (WebM fallback) at no cost.',
+  },
+  {
+    q: 'What if I want to edit answers AFTER printing a Canva QR card or sharing the PDF?',
+    a: 'Because your printed QR code points to a live Cloudflare D1 /d/ short link, you never need to re-design or re-print your Canva card. Open your private Creator Manage Link anytime to fix a tier, add an inside joke, or promote funny missed guesses live—the exact same QR code loads the updated game immediately.',
+  },
+  {
+    q: 'Do I have to pay for an Etsy Krillion template download?',
+    a: 'No. Every scenario preset here—Birthday Gift, 2026 Year in Review, Club Rush PR, Classroom, and Fandom—is 100% free with zero watermarks or Canva Pro element locks. You can also export and back up your deck as clean JSON anytime.',
+  },
+];
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    name: title,
+    url: 'https://customkrillion.com/templates/canva-template/',
+    description,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'HowTo',
+    name: 'How to Pair a Free Playable Custom Krillion With Any Canva Card or Flyer',
+    step: [
+      {
+        '@type': 'HowToStep',
+        name: 'Build your playable game in the phone-friendly Maker',
+        text: 'Pick Birthday Gift, Year in Review, or Start Blank above, add 3–5 rounds with optional Answer Notes, and set Smart Autocorrect.',
+      },
+      {
+        '@type': 'HowToStep',
+        name: 'Publish a tiny 6-character /d/ short link',
+        text: 'Skip 2,000-character hash URLs so your QR code stays crisp, scannable, and permanently editable even after printing.',
+      },
+      {
+        '@type': 'HowToStep',
+        name: 'Drop the QR code into a free Canva cover or record a 9:16 teaser',
+        text: 'Paste your /d/ link into Canva’s free QR generator for cards and flyers, or export a ready-to-post vertical video in Reel Studio.',
+      },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Custom Krillion Maker', item: 'https://customkrillion.com/' },
+      { '@type': 'ListItem', position: 2, name: 'Templates', item: 'https://customkrillion.com/templates/' },
+      {
+        '@type': 'ListItem',
+        position: 3,
+        name: 'Canva Template Alternative',
+        item: 'https://customkrillion.com/templates/canva-template/',
+      },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map((f) => ({
+      '@type': 'Question',
+      name: f.q,
+      acceptedAnswer: { '@type': 'Answer', text: f.a },
+    })),
+  },
+];
+---
+
+<BaseLayout title={title} description={description} canonicalPath="/templates/canva-template/" jsonLd={jsonLd}>
+  <header class="ck-subpage-header">
+    <a href="/" class="ck-subpage-brand">CUSTOM KRILLION</a>
+    <nav class="ck-breadcrumbs" aria-label="Breadcrumb">
+      <a href="/">Maker Home</a>
+      <span aria-hidden="true">/</span>
+      <a href="/templates/">Templates</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Canva Template Alternative</span>
+    </nav>
+    <p class="ck-subpage-eyebrow">FREE PLAYABLE ALTERNATIVE · PRINTABLE QR CARDS · ZERO PRO PAYWALL</p>
+    <h1>Krillion Canva Template Alternative — Playable Game + QR Card</h1>
+    <p class="hero-lead">
+      Static Canva slides cannot auto-score rarity tiers, hide spoilers, or keep a live friend leaderboard—and Etsy
+      templates often lock recipients behind Canva Pro elements. Build a <strong>real playable Krillion</strong> below
+      in 3 minutes, then paste the tiny <strong>6-char <code>/d/</code> QR code</strong> straight into any free Canva
+      card, party flyer, or coupon PDF.
+    </p>
+  </header>
+
+  <MakerStudio presetId="birthday-gift" client:load />
+
+  <div class="seo-prose">
+    <section class="seo-section">
+      <h2>Why a Playable <code>/d/</code> Link Beats Static Canva Slides &amp; Etsy PDFs</h2>
+      <p>
+        Searches for <strong>krillion canva template</strong> usually come from two creator goals: gifting a
+        personalized “Open Me” digital card to a partner or best friend, or designing a TikTok teaser/party flyer to
+        share a custom quiz. Doing the <em>gameplay</em> inside Canva forces you to duplicate dozens of slides by hand
+        with zero typo forgiveness—while keeping the cover design in Canva and the playable logic on CustomKrillion
+        gives you both great presentation and real game mechanics.
+      </p>
+
+      <div tabindex="0" role="region" aria-labelledby="tbl-canva-cmp" class="table-wrapper">
+        <table
+          style="--label-2: 'Static Canva Slides'; --label-3: 'Paid Etsy PDF'; --label-4: 'CustomKrillion /d/ + QR';"
+        >
+          <caption id="tbl-canva-cmp">Canva Slide Decks vs. Paid Etsy PDFs vs. Free Playable CustomKrillion</caption>
+          <thead>
+            <tr>
+              <th>Creator Need</th>
+              <th>Static Canva Slides</th>
+              <th>Paid Etsy PDF</th>
+              <th>CustomKrillion <code>/d/</code> + QR</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              comparisonRows.map((row) => (
+                <tr>
+                  <th scope="row">{row.feature}</th>
+                  <td>{row.canva}</td>
+                  <td>{row.etsy}</td>
+                  <td>{row.ck}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <OceanVisuals variant="depth-scale" />
+    </section>
+
+    <AdNative />
+
+    <section class="seo-section">
+      <h2>Best Way to Use Canva <em>Together</em> With CustomKrillion (4 Workflows)</h2>
+      <p>
+        You do not have to choose between aesthetic presentation and real scoring. Here is the exact split workflow
+        creators use for birthdays, campus events, and viral short videos:
+      </p>
+
+      <div tabindex="0" role="region" aria-labelledby="tbl-canva-wf" class="table-wrapper">
+        <table style="--label-2: 'What Canva Handles'; --label-3: 'What CustomKrillion Handles'; --label-4: 'Pro Tip';">
+          <caption id="tbl-canva-wf">Recommended Canva + CustomKrillion Companion Workflows</caption>
+          <thead>
+            <tr>
+              <th>Use Case</th>
+              <th>What Canva Handles</th>
+              <th>What CustomKrillion Handles</th>
+              <th>Pro Tip</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              workflows.map((wf) => (
+                <tr>
+                  <th scope="row">{wf.useCase}</th>
+                  <td>{wf.canvaRole}</td>
+                  <td>{wf.ckRole}</td>
+                  <td>{wf.bonus}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <div class="ck-steps-grid">
+        <article class="ck-step-card">
+          <span class="ck-section-kicker">STEP 01 · BUILD MOBILE-FIRST</span>
+          <h3>Start From Gift, Year-in-Review, or Blank</h3>
+          <p>
+            Use the pre-loaded Maker above, try our <a href="/templates/year-in-review/">2026 Wrapped / Recap</a>
+            template for New Year’s Eve, or open <a href="/?blank=1#studio-workbench">+ Start Blank</a> with zero sample
+            words to delete.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <span class="ck-section-kicker">STEP 02 · ADD PERSONAL LORE</span>
+          <h3>Attach 60-Char Answer Notes &amp; Envelope</h3>
+          <p>
+            Every answer row supports a secret memory note popup when found—perfect for inside jokes you would normally
+            squeeze onto a crowded Canva card back. See more tips in our{' '}
+            <a href="/templates/birthday-gift/">Birthday Gift Template</a>.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <span class="ck-section-kicker">STEP 03 · CLEAN QR CODE</span>
+          <h3>Paste Your 6-Char <code>/d/</code> Link Into Canva</h3>
+          <p>
+            Unlike 2,000-character hash URLs that turn QR codes into unscannable black squares, our short{' '}
+            <code>/d/xxxxxx/</code> URL generates a minimal, high-contrast QR code that scans instantly from a printed
+            card or projector slide.
+          </p>
+        </article>
+        <article class="ck-step-card">
+          <span class="ck-section-kicker">STEP 04 · SKIP VIDEO TIMELINES</span>
+          <h3>Export a 9:16 TikTok Teaser in One Tap</h3>
+          <p>
+            Instead of animating text boxes slide-by-slide inside Canva, jump into our{' '}
+            <a href="/reel-studio/">9:16 Promo Reel Studio</a> to record auto-typed rounds, fake <em>no echo</em>{' '}
+            bluffs, and downloadable 1080p MP4 clips.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section class="ck-faq seo-section" aria-labelledby="canva-faq-heading">
+      <h2 id="canva-faq-heading">Krillion Canva Template &amp; QR Card FAQ</h2>
+      {
+        faqs.map((item) => (
+          <details>
+            <summary>{item.q}</summary>
+            <p>{item.a}</p>
+          </details>
+        ))
+      }
+    </section>
+  </div>
+</BaseLayout>

@@ -188,6 +188,8 @@ assert.equal(classifyRouteGroup('/friends/'), 'friends');
 assert.equal(classifyRouteGroup('/discord/'), 'discord');
 assert.equal(classifyRouteGroup('/templates/'), 'template');
 assert.equal(classifyRouteGroup('/templates/classroom/'), 'template');
+assert.equal(classifyRouteGroup('/templates/canva-template/'), 'template');
+assert.equal(classifyRouteGroup('/templates/year-in-review/'), 'template');
 assert.equal(classifyRouteGroup('/medical-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/sports-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/geography-krillion/'), 'vertical');
@@ -201,6 +203,7 @@ assert.equal(classifyRouteGroup('/history-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/apush-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/chemistry-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/pokemon-krillion/'), 'vertical');
+assert.equal(classifyRouteGroup('/marvel-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/music-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/movie-krillion/'), 'vertical');
 assert.equal(classifyRouteGroup('/nfl-krillion/'), 'vertical');
@@ -213,7 +216,7 @@ assert.equal(classifyRouteGroup('/guides/'), 'guide');
 assert.equal(classifyRouteGroup('/guides/how-to-design-rarity-word-games/'), 'guide');
 
 // 10. Curated vertical decks structure & domain matcher checks
-assert.equal(VERTICAL_DECK_LIST.length, 17);
+assert.equal(VERTICAL_DECK_LIST.length, 18);
 for (const deck of VERTICAL_DECK_LIST) {
   assert.equal(deck.dive.prompts.length, 5, `${deck.id} must have 5 prompts`);
   for (const prompt of deck.dive.prompts) {
@@ -267,6 +270,13 @@ assert.equal(matchGuessAgainstAnswers('schlenk', chemDeck.dive.prompts[3].answer
 const pokeDeck = getVerticalDeck('pokemon-krillion')!;
 assert.equal(matchGuessAgainstAnswers('alomomola', pokeDeck.dive.prompts[0].answers, 'smart').entry?.tier, 'krillion');
 assert.equal(matchGuessAgainstAnswers('pokeball', pokeDeck.dive.prompts[4].answers, 'smart').entry?.text, 'Poké Ball');
+
+const marvelDeck = getVerticalDeck('marvel-krillion')!;
+assert.equal(matchGuessAgainstAnswers('spidey', marvelDeck.dive.prompts[0].answers, 'smart').entry?.text, 'Spider-Man');
+assert.equal(matchGuessAgainstAnswers('doop', marvelDeck.dive.prompts[0].answers, 'smart').entry?.tier, 'krillion');
+assert.equal(matchGuessAgainstAnswers('paste-pot pete', marvelDeck.dive.prompts[1].answers, 'smart').entry?.tier, 'krillion');
+assert.equal(matchGuessAgainstAnswers('mjolnir', marvelDeck.dive.prompts[2].answers, 'smart').entry?.text, 'Mjolnir');
+assert.equal(matchGuessAgainstAnswers('616', marvelDeck.dive.prompts[4].answers, 'smart').entry?.text, 'Earth-616');
 
 const musicDeck = getVerticalDeck('music-krillion')!;
 assert.equal(matchGuessAgainstAnswers('808', musicDeck.dive.prompts[4].answers, 'smart').entry?.text, 'TR-808');

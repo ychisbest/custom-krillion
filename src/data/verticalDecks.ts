@@ -18,7 +18,8 @@ export type VerticalDeckId =
   | 'pokemon-krillion'
   | 'music-krillion'
   | 'movie-krillion'
-  | 'nfl-krillion';
+  | 'nfl-krillion'
+  | 'marvel-krillion';
 
 export type VerticalDeckCategory = 'school' | 'clubs' | 'fandom' | 'friends';
 
@@ -3526,6 +3527,7 @@ export const VERTICAL_DECK_LIST: VerticalDeckMeta[] = [
   VERTICAL_DECKS['geography-krillion'],
   VERTICAL_DECKS['minecraft-krillion'],
   VERTICAL_DECKS['pokemon-krillion'],
+  VERTICAL_DECKS['marvel-krillion'],
   VERTICAL_DECKS['music-krillion'],
   VERTICAL_DECKS['movie-krillion'],
   VERTICAL_DECKS['christmas-krillion'],

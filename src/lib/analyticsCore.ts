@@ -90,6 +90,7 @@ export function classifyRouteGroup(rawPath: string): RouteGroup {
     p === '/apush-krillion/' ||
     p === '/chemistry-krillion/' ||
     p === '/pokemon-krillion/' ||
+    p === '/marvel-krillion/' ||
     p === '/music-krillion/' ||
     p === '/movie-krillion/' ||
     p === '/nfl-krillion/' ||

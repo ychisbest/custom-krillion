@@ -1186,6 +1186,36 @@ export const SCENARIO_TEMPLATES: ScenarioTemplate[] = [
       ],
     },
   },
+  {
+    id: 'year-in-review',
+    badge: '2026 Recap',
+    title: 'Year in Review / 2026 Wrapped',
+    subtitle: 'Personal, group-chat & club yearly recap rounds + Answer Notes + Finale card',
+    accent: '#ffd166',
+    route: '/templates/year-in-review/',
+    config: {
+      title: 'Our 2026 Wrapped · Year in Review Dive',
+      subtitle: 'Relive the trips, inside jokes, songs & chaos — rarer memories sink deeper',
+      creatorName: 'Recap Host',
+      timerSeconds: 40,
+      defaultMatchMode: 'smart',
+      revealBestAfterRound: true,
+      gift: {
+        enabled: true,
+        recipientName: 'Our Crew',
+        senderName: '2026 Host',
+        introMessage:
+          'Welcome to our 2026 Year in Review! Dig past the obvious highlights to unlock hidden memory notes from all year.',
+        finaleMessage:
+          'Cheers to every deep-cut memory of 2026 — screenshot your depth and drop it in the group chat for 2027!',
+      },
+      prompts: [
+        packToPrompt('couple-birthday-memories', 'Name a trip, hangout spot, or tradition we repeated in 2026'),
+        packToPrompt('pop-artists-hits', 'Name an artist, album, or song that owned our 2026 playlists'),
+        packToPrompt('campus-clubs-rush', 'Name an event, club moment, or running joke from our 2026 chat'),
+      ],
+    },
+  },
 ];
 
 export const REEL_PRESETS: Array<{ id: string; label: string; script: ReelScript }> = [
